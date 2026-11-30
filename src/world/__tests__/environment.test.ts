@@ -1,3 +1,4 @@
+import { Color } from 'three'
 import { describe, expect, it } from 'vitest'
 import { WORLD } from '../../config/world'
 import { TIMES_OF_DAY } from '../types'
@@ -87,7 +88,7 @@ describe('night and weather', () => {
 
   it('weather keeps the fog the colour of the horizon, so the distance fades into the sky', () => {
     for (const t of TIMES_OF_DAY) {
-      for (const w of ['clear', 'overcast', 'fog'] as const) {
+      for (const w of ['clear', 'overcast', 'fog', 'thunderstorm'] as const) {
         const look = environmentFor(t, w)
         expect(look.fogColor, `${t} ${w}`).toBe(look.horizonColor)
       }
@@ -104,6 +105,18 @@ describe('night and weather', () => {
     expect(fog.fogScale).toBeLessThan(0.25)
     expect(fog.cloudScale).toBeLessThan(1)
     expect(fog.stars).toBe(0)
+  })
+
+  it('a thunderstorm is darker than overcast, with dense cloud and closer haze', () => {
+    for (const t of TIMES_OF_DAY) {
+      const over = environmentFor(t, 'overcast')
+      const storm = environmentFor(t, 'thunderstorm')
+      expect(storm.sunIntensity).toBeLessThan(over.sunIntensity)
+      expect(storm.cloudScale).toBeGreaterThan(over.cloudScale)
+      expect(storm.fogScale).toBeLessThan(over.fogScale)
+      expect(storm.stars).toBe(0)
+      expect(new Color(storm.zenithColor).getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(new Color(environmentFor(t, 'clear').zenithColor).getHSL({ h: 0, s: 0, l: 0 }).l)
+    }
   })
 
   it('is pure and cached: the same input returns the same object, clear is the plain look', () => {

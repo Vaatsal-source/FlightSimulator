@@ -276,3 +276,12 @@ kbd {
   opacity: 0;
   background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(6, 10, 18, 0.5) 82%, rgba(2, 4, 8, 0.78) 100%);
 }
+
+/* Lightning (opacity is set from fxBus). */
+.lightning-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 35%, #ffffff 0%, #dfe8ff 55%, #b9c9ff 100%);
+}

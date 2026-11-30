@@ -15,6 +15,7 @@ import { Hud } from './Hud'
 import { GroundOpsPanel } from './GroundOpsPanel'
 import { InstrumentPanel } from './Instruments'
 import { MainMenu } from './MainMenu'
+import { LightningFlash } from './LightningFlash'
 import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
 import { MultiplayerLobby } from './MultiplayerLobby'
@@ -459,6 +460,7 @@ export function GameUI() {
   const overlay = useGameStore((s) => s.overlay)
   const paused = useGameStore((s) => s.paused)
   const showHud = useGameStore((s) => s.settings.showHud)
+  const weather = useGameStore((s) => s.settings.weather)
   // The 3D flight deck replaces the flat gauges in the cockpit view.
   const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
   const online = useMultiplayerStore(
@@ -474,6 +476,7 @@ export function GameUI() {
       {screen === 'flight' && (
         <>
           <SpeedVignette />
+          {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />

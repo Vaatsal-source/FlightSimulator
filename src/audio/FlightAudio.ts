@@ -4,8 +4,16 @@
  * touchdown, ring passes and crashes. Driven once per frame by update().
  */
 
+import { fxBus } from '../state/fxBus'
 import { getAudioContext } from './context'
-import { SoundEventDetector, soundLevels, type AudioFrame, type SoundEvent } from './soundModel'
+import { SoundEventDetector, sampleLevels, soundLevels, spooldownSlice, type AudioFrame, type SoundEvent } from './soundModel'
+
+interface Loop {
+  src: AudioBufferSourceNode
+  gain: GainNode
+  /** Present on the engine loop: dulls it at low power. */
+  filter: BiquadFilterNode | null
+}
 
 interface Graph {
   ctx: AudioContext
@@ -22,6 +30,13 @@ interface Graph {
   whineGain: GainNode
   roarGain: GainNode
   afterburnerGain: GainNode
+  rainGain: GainNode
+  /** Recorded engine loops (public/audio): null until loaded, and they stay null if the files are absent (the synthesised sound is used). */
+  power: Loop | null
+  roar: Loop | null
+  /** Recorded one-shots. */
+  spooldown: AudioBuffer | null
+  touchdown: AudioBuffer | null
   sources: AudioScheduledSourceNode[]
 }
 
@@ -125,6 +140,16 @@ function build(ctx: AudioContext): Graph {
   abFilter.connect(afterburnerGain).connect(master)
   loopNoise(ctx, noise, sources, abFilter)
 
+  // Rain: a steady bright hiss, a little louder with speed (it hits the canopy harder).
+  const rainFilter = ctx.createBiquadFilter()
+  rainFilter.type = 'bandpass'
+  rainFilter.frequency.value = 5200
+  rainFilter.Q.value = 0.5
+  const rainGain = ctx.createGain()
+  rainGain.gain.value = 0
+  rainFilter.connect(rainGain).connect(master)
+  loopNoise(ctx, noise, sources, rainFilter)
+
   return {
     ctx,
     noise,
@@ -141,7 +166,82 @@ function build(ctx: AudioContext): Graph {
     whineGain,
     roarGain,
     afterburnerGain,
+    rainGain,
+    power: null,
+    roar: null,
+    spooldown: null,
+    touchdown: null,
   }
+}
+
+/** Recorded audio files, if the game has them: tried in this order, the first that exists and decodes is used. */
+const FORMATS = ['wav', 'mp3', 'ogg']
+
+async function loadBuffer(ctx: AudioContext, name: string): Promise<AudioBuffer | null> {
+  for (const ext of FORMATS) {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}audio/${name}.${ext}`)
+      // A missing file on a single-page host comes back as the page itself: only accept real audio.
+      if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('audio')) continue
+      return await ctx.decodeAudioData(await res.arrayBuffer())
+    } catch {
+      // not there, or not decodable: try the next one
+    }
+  }
+  return null
+}
+
+function startLoop(g: Graph, buffer: AudioBuffer, filtered = false): Loop {
+  const src = g.ctx.createBufferSource()
+  src.buffer = buffer
+  src.loop = true
+  const gain = g.ctx.createGain()
+  gain.gain.value = 0
+  let filter: BiquadFilterNode | null = null
+  if (filtered) {
+    filter = g.ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 600
+    src.connect(filter).connect(gain).connect(g.master)
+  } else src.connect(gain).connect(g.master)
+  src.start(0, Math.random() * buffer.duration)
+  g.sources.push(src)
+  return { src, gain, filter }
+}
+
+/** Start loading every recording; each one is used as soon as it arrives. */
+function loadSamples(g: Graph): void {
+  void loadBuffer(g.ctx, 'jet-power').then((b) => b && (g.power = startLoop(g, b, true)))
+  void loadBuffer(g.ctx, 'jet-roar').then((b) => b && (g.roar = startLoop(g, b)))
+  void loadBuffer(g.ctx, 'engine-spooldown').then((b) => (g.spooldown = b))
+  void loadBuffer(g.ctx, 'touchdown-roar').then((b) => (g.touchdown = b))
+}
+
+/** Play part of a recorded one-shot once, from `offset` for `duration` seconds, with short fades so the cut is clean. */
+function playSlice(g: Graph, buffer: AudioBuffer, offset: number, duration: number, gain: number): void {
+  const t = g.ctx.currentTime
+  const len = Math.min(duration, buffer.duration - offset)
+  if (len <= 0.05) return
+  const src = g.ctx.createBufferSource()
+  src.buffer = buffer
+  const env = g.ctx.createGain()
+  env.gain.setValueAtTime(0.0001, t)
+  env.gain.linearRampToValueAtTime(gain, t + 0.12)
+  env.gain.setValueAtTime(gain, t + Math.max(0.12, len - 0.5))
+  env.gain.linearRampToValueAtTime(0.0001, t + len)
+  src.connect(env).connect(g.master)
+  src.start(t, offset, len)
+}
+
+/** Play a recorded one-shot at a level, optionally pitched. */
+function playBuffer(g: Graph, buffer: AudioBuffer, gain: number, rate = 1): void {
+  const src = g.ctx.createBufferSource()
+  src.buffer = buffer
+  src.playbackRate.value = rate
+  const env = g.ctx.createGain()
+  env.gain.value = gain
+  src.connect(env).connect(g.master)
+  src.start()
 }
 
 /** Short decaying burst of filtered noise. */
@@ -157,6 +257,31 @@ function noiseBurst(g: Graph, type: BiquadFilterType, freq: number, gain: number
   env.gain.exponentialRampToValueAtTime(0.0001, t + duration)
   src.connect(filter).connect(env).connect(g.master)
   src.start(t, Math.random() * 1.5, duration)
+}
+
+/** A clap of thunder: a long low rumble that swells and rolls away, a sharp crack in front of it when it is near. */
+function thunder(g: Graph, power: number): void {
+  const t = g.ctx.currentTime
+  const dur = 2.5 + 4 * power
+  const src = g.ctx.createBufferSource()
+  src.buffer = g.noise
+  src.loop = true
+  const low = g.ctx.createBiquadFilter()
+  low.type = 'lowpass'
+  low.frequency.setValueAtTime(420 + 500 * power, t)
+  low.frequency.exponentialRampToValueAtTime(90, t + dur)
+  const env = g.ctx.createGain()
+  const peak = 0.25 + 0.75 * power
+  env.gain.setValueAtTime(0.0001, t)
+  env.gain.exponentialRampToValueAtTime(peak, t + 0.15 + 0.5 * (1 - power))
+  // A rolling second swell.
+  env.gain.exponentialRampToValueAtTime(peak * 0.45, t + dur * 0.45)
+  env.gain.exponentialRampToValueAtTime(peak * 0.7, t + dur * 0.6)
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+  src.connect(low).connect(env).connect(g.master)
+  src.start(t, Math.random() * 1.5)
+  src.stop(t + dur + 0.1)
+  if (power > 0.55) noiseBurst(g, 'bandpass', 1400, 0.5 * power, 0.25)
 }
 
 /** Pitched tone with an exponential decay, optionally sliding in pitch. */
@@ -184,8 +309,20 @@ function play(g: Graph, e: SoundEvent): void {
       // Electric flap motor whine.
       tone(g, 'sawtooth', 160, 210, 0.06, 1.2)
       break
+    case 'throttleCut': {
+      // The recorded wind-down, once, the part of it that matches how far the throttle came back.
+      const slice = g.spooldown ? spooldownSlice(e.from, e.to) : null
+      if (g.spooldown && slice) playSlice(g, g.spooldown, slice.offset, slice.duration, slice.gain)
+      break
+    }
+    case 'engineStop':
+      // Shut down on the ground: the engine winds down (the recorded spool-down, when there is one).
+      if (g.spooldown) playBuffer(g, g.spooldown, 0.7)
+      break
     case 'touchdown': {
       const firm = Math.min(1, e.sink / 3)
+      // The recorded touchdown: the thump and the roar of the roll-out, louder for a firmer landing at speed.
+      if (g.touchdown && e.groundSpeed > 20) playBuffer(g, g.touchdown, Math.min(0.9, 0.3 + 0.3 * firm + e.groundSpeed / 250), 0.9 + Math.min(0.25, e.groundSpeed / 400))
       tone(g, 'sine', 90, 40, 0.25 + 0.5 * firm, 0.3)
       if (e.groundSpeed > 15) noiseBurst(g, 'bandpass', 1800, 0.12 + 0.2 * firm, 0.35)
       break
@@ -225,7 +362,10 @@ export class FlightAudio {
     const events = this.detector.detect(frame, dt)
     const ctx = getAudioContext()
     if (!ctx || ctx.state !== 'running') return
-    this.graph ??= build(ctx)
+    if (!this.graph) {
+      this.graph = build(ctx)
+      loadSamples(this.graph)
+    }
     const g = this.graph
     const t = ctx.currentTime
     const lv = soundLevels(frame)
@@ -241,10 +381,35 @@ export class FlightAudio {
     g.rollGain.gain.setTargetAtTime(lv.rollGain, t, SMOOTH)
     g.hornGain.gain.setTargetAtTime(lv.hornOn ? 0.06 : 0, t, 0.02)
     g.whineOsc.frequency.setTargetAtTime(lv.whineFreq, t, 0.15)
-    g.whineGain.gain.setTargetAtTime(lv.whineGain, t, 0.15)
-    g.roarGain.gain.setTargetAtTime(lv.roarGain, t, 0.2)
+    // With the recorded engine loaded, the synthesised jet steps back (a trace of the whine stays); the piston trainer keeps its own.
+    const recorded = g.power !== null
+    const sm = sampleLevels(frame)
+    const live = frame.frozen ? 0 : 1
+    if (g.power) {
+      g.power.src.playbackRate.setTargetAtTime(sm.powerRate, t, 0.2)
+      g.power.gain.gain.setTargetAtTime(sm.powerGain * live, t, 0.25)
+      g.power.filter?.frequency.setTargetAtTime(sm.powerCutoff, t, 0.25)
+    }
+    if (g.roar) {
+      g.roar.src.playbackRate.setTargetAtTime(sm.roarRate, t, 0.3)
+      g.roar.gain.gain.setTargetAtTime(sm.roarGain * live, t, sm.roarGain > 0 ? 0.12 : 0.5)
+    }
+    g.whineGain.gain.setTargetAtTime(lv.whineGain * (recorded ? 0.3 : 1), t, 0.15)
+    g.roarGain.gain.setTargetAtTime(lv.roarGain * (recorded ? 0.15 : 1), t, 0.2)
     // The afterburner lights with a thump and fades out slowly.
-    g.afterburnerGain.gain.setTargetAtTime(lv.afterburnerGain, t, lv.afterburnerGain > 0 ? 0.08 : 0.4)
+    g.afterburnerGain.gain.setTargetAtTime(lv.afterburnerGain * (g.roar ? 0.25 : 1), t, lv.afterburnerGain > 0 ? 0.08 : 0.4)
+
+    // Rain, and the thunder that is due (the strike was seen a few seconds ago; sound takes its time).
+    g.rainGain.gain.setTargetAtTime(frame.frozen ? 0 : fxBus.rain * (0.06 + 0.1 * Math.min(1, frame.airspeed / 120)), t, 0.4)
+    if (fxBus.thunder.length > 0) {
+      const now = performance.now()
+      for (let i = fxBus.thunder.length - 1; i >= 0; i--) {
+        if (fxBus.thunder[i].due <= now) {
+          if (!frame.frozen) thunder(g, fxBus.thunder[i].power)
+          fxBus.thunder.splice(i, 1)
+        }
+      }
+    }
 
     if (!frame.frozen) for (const e of events) play(g, e)
   }

@@ -2,9 +2,53 @@ import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, type BufferGeometry, type Material, type Mesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CARRIER_DECK, CARRIER_SHIP, CATAPULT } from '../../config/carrier'
+import { CARRIER_DECK, CARRIER_HEADING_DEG, CARRIER_SHIP, CATAPULT } from '../../config/carrier'
+import type { AircraftRenderState } from '../../simulation/types'
+import { createAircraftRig } from '../aircraft'
+import type { AircraftRig } from '../aircraft/rigTypes'
 import { fxBus } from '../../state/fxBus'
 import { PuffSystem } from '../effects/PuffSystem'
+
+/**
+ * Fighters parked on the deck: where each stands in the ship's frame (x to port, z toward the bow, metres) and how far it is turned
+ * from the ship's heading (degrees). They stand on the port strip beside the landing lane, nose to bow, a little skewed as on a real deck.
+ */
+const PARKED: { x: number; z: number; yaw: number }[] = [
+  { x: 27, z: -205, yaw: 8 },
+  { x: 30, z: -160, yaw: -12 },
+  { x: 26, z: -112, yaw: 6 },
+  { x: 31, z: -60, yaw: -9 },
+  { x: 27, z: 8, yaw: 10 },
+  { x: 29, z: 68, yaw: -7 },
+]
+/** They are built when the camera comes within this distance of the ship, and dropped again beyond the larger one (m). */
+const PARKED_NEAR = 5000
+const PARKED_FAR = 7500
+
+/** The F-22 stands with its CG this high above the deck (the gear's wheel-bottom point). */
+const F22_CG_HEIGHT = 1.9
+
+function parkedState(x: number, z: number, y: number, headingDeg: number): AircraftRenderState {
+  const half = (-headingDeg * Math.PI) / 360
+  return {
+    position: { x, y, z },
+    orientation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) },
+    velocity: { x: 0, y: 0, z: 0 },
+    surfaces: { elevator: 0, aileron: 0, rudder: 0, flaps: 0 },
+    engineRpm: 0,
+    aircraftId: 'f22',
+    n1: 0,
+    afterburner: false,
+    gearPosition: 1,
+    speedbrakePosition: 0,
+    thrustVector: 0,
+    airspeed: 0,
+    onGround: true,
+    crashed: false,
+    frozen: true,
+    teleportId: 0,
+  } as AircraftRenderState
+}
 
 /** The ship drawn beyond this distance is not worth its triangles (the sea haze has swallowed it long before). */
 const DRAW_DISTANCE = 45000
@@ -112,18 +156,49 @@ export function Carrier() {
     [disposables],
   )
 
-  // The ship is a long way from most of the world: only draw it when the camera is within sight of it.
+  // The ship is a long way from most of the world: only draw it when the camera is within sight of it. The parked fighters are
+  // built only when the camera comes close, and taken down again when it leaves.
+  const parked = useMemo(() => ({ group: new Group(), rigs: [] as AircraftRig[] }), [])
+  useEffect(
+    () => () => {
+      for (const r of parked.rigs) {
+        parked.group.remove(r.root)
+        r.dispose()
+      }
+      parked.rigs.length = 0
+    },
+    [parked],
+  )
   useEffect(() => {
     let raf = 0
     const tick = () => {
       const dx = camera.position.x - CARRIER_SHIP.x
       const dz = camera.position.z - CARRIER_SHIP.z
       root.visible = dx * dx + dz * dz < DRAW_DISTANCE * DRAW_DISTANCE
+      const d2 = dx * dx + dz * dz
+      if (parked.rigs.length === 0 && d2 < PARKED_NEAR * PARKED_NEAR) {
+        const c = Math.cos(CARRIER_SHIP.rotationY)
+        const s = Math.sin(CARRIER_SHIP.rotationY)
+        for (const p of PARKED) {
+          const rig = createAircraftRig('f22', false)
+          const wx = CARRIER_SHIP.x + p.x * c + p.z * s
+          const wz = CARRIER_SHIP.z - p.x * s + p.z * c
+          rig.update(parkedState(wx, wz, CARRIER_DECK.height + F22_CG_HEIGHT, CARRIER_HEADING_DEG + p.yaw), 'chase', 0)
+          parked.group.add(rig.root)
+          parked.rigs.push(rig)
+        }
+      } else if (parked.rigs.length > 0 && d2 > PARKED_FAR * PARKED_FAR) {
+        for (const r of parked.rigs) {
+          parked.group.remove(r.root)
+          r.dispose()
+        }
+        parked.rigs.length = 0
+      }
       raf = window.setTimeout(tick, 500) as unknown as number
     }
     tick()
     return () => window.clearTimeout(raf)
-  }, [camera, root])
+  }, [camera, root, parked])
 
   // Catapult steam: puffs rise from the slot along the track as the shuttle runs down it.
   // Start from the last shot already fired, so a new flight does not replay it.
@@ -166,6 +241,7 @@ export function Carrier() {
   return (
     <>
       <primitive object={root} />
+      <primitive object={parked.group} />
       <primitive object={steam.mesh} />
     </>
   )

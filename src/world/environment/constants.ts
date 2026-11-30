@@ -134,13 +134,36 @@ const lum = (hex: number): number => {
 
 /** `hex` pulled towards a grey of its own brightness (lifted by `lift`), `k` of the way. */
 function greyed(hex: number, k: number, lift = 0): number {
-  const l = Math.min(1, lum(hex) + lift)
+  const l = Math.max(0, Math.min(1, lum(hex) + lift))
   const grey = new Color().setRGB(l, l * 1.02, l * 1.05)
   return new Color(hex).lerp(grey, k).getHex()
 }
 
 function weatherLook(base: EnvironmentLook, weather: Weather): EnvironmentLook {
   if (weather === 'clear') return base
+  if (weather === 'thunderstorm') {
+    // A low black ceiling of cloud: the sun is gone, the light is flat and dim, the haze is close and the sea is slate.
+    const dark = (hex: number) => greyed(hex, 0.9, -0.2)
+    const horizon = dark(base.horizonColor)
+    return {
+      ...base,
+      fogColor: horizon,
+      horizonColor: horizon,
+      zenithColor: dark(base.zenithColor),
+      sunIntensity: base.sunIntensity * 0.3,
+      hemiSkyColor: dark(base.hemiSkyColor),
+      hemiIntensity: base.hemiIntensity * 1.3,
+      waterDeep: dark(base.waterDeep),
+      waterShallow: dark(base.waterShallow),
+      waterLight: base.waterLight * 0.8,
+      cloudColor: dark(base.cloudColor),
+      cloudShade: dark(base.cloudShade),
+      cloudShadeIntensity: 1,
+      stars: 0,
+      cloudScale: 3.6,
+      fogScale: 0.4,
+    }
+  }
   const fog = weather === 'fog'
   const k = fog ? 0.8 : 0.62
   const lift = fog ? 0.12 : 0

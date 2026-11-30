@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SoundEventDetector, soundLevels, type AudioFrame } from '../soundModel'
+import { SPOOLDOWN_FULL, SPOOLDOWN_IDLE, SoundEventDetector, sampleLevels, soundLevels, spooldownSlice, type AudioFrame } from '../soundModel'
 
 const DT = 1 / 60
 
@@ -106,5 +106,88 @@ describe('SoundEventDetector', () => {
     expect(d.detect(frame({ throttle: 0.5, frozen: true }), DT)).toEqual([])
     // A restart (new teleportId) must not replay a "throttle" or "touchdown" event.
     expect(d.detect(frame({ teleportId: 2, onGround: false, throttle: 0.9 }), DT)).toEqual([])
+  })
+})
+
+describe('recorded engine loops', () => {
+  const jet = (o: Partial<AudioFrame>) => sampleLevels(frame({ engineKind: 'afterburningTurbofan', ...o }))
+
+  it('one steady loop covers idle to full power: quieter and lower at idle, louder and higher at power', () => {
+    const idle = jet({ n1: 0.25 })
+    const full = jet({ n1: 1 })
+    expect(idle.powerGain).toBeGreaterThan(0)
+    // Ground idle is quiet and dull; power is many times louder and brighter.
+    expect(idle.powerGain).toBeLessThan(0.12)
+    expect(full.powerGain).toBeGreaterThan(idle.powerGain * 6)
+    expect(full.powerCutoff).toBeGreaterThan(idle.powerCutoff * 5)
+    expect(full.powerRate).toBeGreaterThan(idle.powerRate)
+  })
+
+  it('the take-off roar comes in only at the top of the range and with the afterburner, and only once the aircraft is moving', () => {
+    const rolling = { airspeed: 70, groundSpeed: 70 }
+    expect(jet({ n1: 0.6, ...rolling }).roarGain).toBe(0)
+    expect(jet({ n1: 1, ...rolling }).roarGain).toBeGreaterThan(0.3)
+    expect(jet({ n1: 1, afterburner: true, ...rolling }).roarGain).toBeGreaterThan(jet({ n1: 1, ...rolling }).roarGain)
+    // Standing still at full power, even in afterburner (held on the brakes or the catapult): no roll, no roar.
+    expect(jet({ n1: 1, afterburner: true, airspeed: 0, groundSpeed: 0 }).roarGain).toBe(0)
+    expect(jet({ n1: 1, afterburner: true, airspeed: 30, groundSpeed: 30 }).roarGain).toBeGreaterThan(0)
+  })
+
+  it('are silent for a piston, a stopped engine or a wreck', () => {
+    expect(sampleLevels(frame({ n1: 1 })).powerGain).toBe(0)
+    expect(jet({ n1: 1, engineRunning: false }).powerGain).toBe(0)
+    expect(jet({ n1: 1, crashed: true, afterburner: true }).roarGain).toBe(0)
+  })
+
+  it('an engine shut down on the ground sounds the spool-down once', () => {
+    const d = new SoundEventDetector()
+    d.detect(frame({ engineKind: 'afterburningTurbofan', engineRunning: true }), DT)
+    const events = d.detect(frame({ engineKind: 'afterburningTurbofan', engineRunning: false }), DT)
+    expect(events).toContainEqual({ type: 'engineStop' })
+    expect(d.detect(frame({ engineKind: 'afterburningTurbofan', engineRunning: false }), DT)).toEqual([])
+  })
+})
+
+describe('throttle cuts', () => {
+  const run = (throttles: number[]) => {
+    const d = new SoundEventDetector()
+    d.detect(frame({ engineKind: 'afterburningTurbofan', throttle: throttles[0] }), DT)
+    return throttles.slice(1).flatMap((throttle) => d.detect(frame({ engineKind: 'afterburningTurbofan', throttle }), DT)).filter((e) => e.type === 'throttleCut')
+  }
+
+  it('a cut sounds once, however long the throttle then stays low', () => {
+    const cuts = run([1, 0.6, 0.6, 0.6, 0.6, 0.6])
+    expect(cuts).toEqual([{ type: 'throttleCut', from: 1, to: 0.6 }])
+  })
+
+  it('a slow, continuous cut sounds in steps along the way, never twice for the same stretch', () => {
+    const cuts = run([1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5]) as { from: number; to: number }[]
+    expect(cuts.length).toBeGreaterThan(1)
+    for (let i = 1; i < cuts.length; i++) expect(cuts[i].from).toBeCloseTo(cuts[i - 1].to, 5)
+    expect(cuts[0].from).toBe(1)
+    expect(cuts[cuts.length - 1].to).toBeGreaterThanOrEqual(0.5)
+  })
+
+  it('raising the throttle makes no cut sound, and a tiny cut is ignored', () => {
+    expect(run([0.3, 0.6, 1])).toEqual([])
+    expect(run([1, 0.96, 0.93])).toEqual([])
+  })
+})
+
+describe('spool-down slices', () => {
+  it('play more of the recording for a bigger cut, starting where that power is in it', () => {
+    const small = spooldownSlice(1, 0.8)!
+    const big = spooldownSlice(1, 0)!
+    expect(big.duration).toBeGreaterThan(small.duration * 3)
+    expect(big.gain).toBeGreaterThan(small.gain)
+    // A cut from full power starts at the full-power point; the whole range ends at the idle point.
+    expect(small.offset).toBeCloseTo(SPOOLDOWN_FULL, 5)
+    expect(big.offset + big.duration).toBeCloseTo(SPOOLDOWN_IDLE, 5)
+    // A cut from half power starts further into the recording.
+    expect(spooldownSlice(0.5, 0)!.offset).toBeGreaterThan(SPOOLDOWN_FULL + 1)
+  })
+
+  it('there is none for a cut too small to hear', () => {
+    expect(spooldownSlice(0.5, 0.45)).toBeNull()
   })
 })

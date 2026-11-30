@@ -21,5 +21,11 @@ export interface CrashEvent {
 export const fxBus = {
   /** performance.now() of the last catapult shot, and where the track starts and which way it points. */
   catapult: { firedAt: -1, x: 0, z: 0, headingDeg: 0, length: 0 },
+  /** The last lightning flash (performance.now()), how bright it was (0..1) and how far away (m). */
+  lightning: { at: -1e9, strength: 0, distance: 0 },
+  /** Thunder on its way: when each clap is due (performance.now()) and how loud it is (0..1). The audio plays and removes them. */
+  thunder: [] as { due: number; power: number }[],
+  /** How hard it is raining (0..1); the audio plays the rain from this. */
+  rain: 0,
   crash: { id: 0, kind: 'impact', x: 0, y: 0, z: 0, speed: 0, size: 10 } as CrashEvent,
 }

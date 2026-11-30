@@ -68,6 +68,36 @@ export function HowItWorks() {
         </section>
 
         <section className="guide-section">
+          <h3>Aircraft carrier: catapult launch and arrested landing</h3>
+          <p>
+            Only the <strong>F-22</strong> and the <strong>FS-1 trainer</strong> can use the carrier. Choose it under{' '}
+            <strong>Fly</strong>: select the airport <em>Colossus (FSAC)</em> on the map or in the list, then start{' '}
+            <strong>Quick Flight</strong> or Take-off for a launch, or Landing for an approach.
+          </p>
+          <ol className="guide-steps">
+            <li>
+              <strong>On the catapult.</strong> You start held at the stern end of the deck. The engines run and the
+              shuttle holds you in place, even at full power.
+            </li>
+            <li>
+              <strong>Full power.</strong> Hold <kbd>R</kbd> until the throttle is at 100% (the F-22 lights its
+              afterburner above 95%). The shot is refused below 90%.
+            </li>
+            <li>
+              <strong>Launch.</strong> Press <kbd>L</kbd>. The shuttle throws you down the track and you leave the bow
+              at flying speed in about three seconds. Hold the stick roughly level, then ease back a little to climb
+              away and raise the gear (<kbd>G</kbd>).
+            </li>
+          </ol>
+          <p>
+            <strong>Landing.</strong> Land on the deck heading the way the ship points (runway 12). Arresting wires lie across the first
+            part of the deck, and a touchdown on them is caught and stopped automatically ("Wire caught"). Land past them
+            and it is a <em>bolter</em>: push the throttle up and go around. Land with the landing assist (<kbd>0</kbd>)
+            for a stable approach, then flare as usual. Do not land on the left or right edge: there is sea beyond it.
+          </p>
+        </section>
+
+        <section className="guide-section">
           <h3>What keeps you in the air</h3>
           <ul>
             <li>

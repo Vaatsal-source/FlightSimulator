@@ -28,6 +28,6 @@ export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night'
 export const TIMES_OF_DAY: readonly TimeOfDay[] = ['morning', 'noon', 'evening', 'night']
 
 /** Weather presets: they change the light, the haze and the cloud cover (the flight model has no wind yet). */
-export type Weather = 'clear' | 'overcast' | 'fog'
+export type Weather = 'clear' | 'overcast' | 'fog' | 'thunderstorm'
 
-export const WEATHERS: readonly Weather[] = ['clear', 'overcast', 'fog']
+export const WEATHERS: readonly Weather[] = ['clear', 'overcast', 'fog', 'thunderstorm']

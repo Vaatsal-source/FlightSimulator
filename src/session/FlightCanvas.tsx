@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlightAudio } from '../audio/FlightAudio'
 import { QUALITY_PROFILES } from '../config/quality'
+import { WIND_SETTINGS } from '../game/wind'
 import { KeyboardControls } from '../input/keyboard'
 import { useGameStore } from '../state/gameStore'
 import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multiplayerStore'
@@ -94,8 +95,9 @@ export function FlightCanvas() {
   // Declared before the reset effect so a fresh flight starts with the right wind.
   const wind = useGameStore((s) => s.settings.wind)
   useEffect(() => {
-    session.setWindSetting(wind)
-  }, [session, wind])
+    // A thunderstorm brings its own wind: one step stronger than the setting (never more than strong).
+    session.setWindSetting(weather === 'thunderstorm' ? WIND_SETTINGS[Math.min(WIND_SETTINGS.length - 1, WIND_SETTINGS.indexOf(wind) + 1)] : wind)
+  }, [session, wind, weather])
 
   // Start and every restart: back to the spawn, no stale state.
   useEffect(() => {

@@ -8,6 +8,7 @@ import { Windsocks } from './airport/Windsocks'
 import { Carrier } from './airport/Carrier'
 import { CrashEffects } from './effects/CrashEffects'
 import { SonicEffects } from './effects/SonicEffects'
+import { Storm } from './effects/Storm'
 import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
 import { JetBridge } from './airport/JetBridge'
@@ -78,6 +79,7 @@ function WorldContent({
       <CrashEffects renderState={renderState} terrain={terrain} />
       <SpeedStreaks renderState={renderState} quality={quality} />
       <SonicEffects renderState={renderState} />
+      {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}
     </>

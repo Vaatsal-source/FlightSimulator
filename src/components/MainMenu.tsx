@@ -106,7 +106,7 @@ function ReadyCard() {
             className={w === weather ? 'mm-chip active' : 'mm-chip'}
             onClick={() => updateSettings({ weather: w })}
           >
-            {cap(w)}
+            {w === 'thunderstorm' ? 'Storm' : cap(w)}
           </button>
         ))}
       </div>

@@ -109,7 +109,7 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     u.uSunDir.value.copy(look.sunDirection)
     u.uSunColor.value.copy(displayColor(look.sunColor))
     u.uStars.value = look.stars
-    u.uCirrus.value = detail !== 'lite' && weather !== 'fog' ? 1 : 0
+    u.uCirrus.value = detail !== 'lite' && weather !== 'fog' && weather !== 'thunderstorm' ? 1 : 0
   }, [resources, timeOfDay, weather, detail])
 
   useEffect(
