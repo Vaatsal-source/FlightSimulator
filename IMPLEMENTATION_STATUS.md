@@ -219,3 +219,5 @@ three 0.186.1, @react-three/fiber 9.8.2 (no drei), zustand 5.0.15, Vitest 5.0.5,
 - `docs/gpt-cockpit-prompt.md`: prompt for generating a better cockpit GLB (names and budgets match what the game expects).
 
 - F-22 sound barrier: `world/effects/SonicEffects.tsx` (Prandtl-Glauert mist ring + wing sheet, peak at Mach 1, thins above ~9 km) and a firm camera thump when crossing Mach 1 (`CameraRig.lastMach`). F-22 only.
+
+- Main menu intro (CSS only, `MainMenu.css`): a diagonal curtain wipe, the background settling in from a blurred zoom, the logo contrail drawing itself while the aircraft glides along it, the title dropping in, the buttons popping in one after another (the primary one then pulses softly), the cards rising, the footer fading in. `prefers-reduced-motion` turns it all off.
