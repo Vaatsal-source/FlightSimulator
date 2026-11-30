@@ -34,6 +34,7 @@ const KEYS = {
   engines: ['KeyN'],
   parkingBrake: ['KeyK'],
   pushback: ['KeyT'],
+  launch: ['KeyL'],
 } as const
 
 const FLIGHT_CODES: ReadonlySet<string> = new Set(Object.values(KEYS).flat())
@@ -66,6 +67,8 @@ export class KeyboardControls {
   engineToggles = 0
   parkingBrakeToggles = 0
   pushbackToggles = 0
+  /** Catapult launch requests (L). */
+  launchPresses = 0
 
   /** True for codes this controller uses (callers preventDefault on them). */
   static isFlightKey(code: string): boolean {
@@ -92,6 +95,8 @@ export class KeyboardControls {
       this.parkingBrakeToggles++
     } else if ((KEYS.pushback as readonly string[]).includes(code)) {
       this.pushbackToggles++
+    } else if ((KEYS.launch as readonly string[]).includes(code)) {
+      this.launchPresses++
     }
   }
 

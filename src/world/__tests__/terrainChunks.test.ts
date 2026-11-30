@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
+
+/** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
 import { WORLD } from '../../config/world'
 import { runwayEnds } from '../../game/airportGeometry'
 import {
@@ -89,7 +92,7 @@ describe('terrain chunks', () => {
     const sampler = createTerrainSampler()
     const rnd = lcg(5)
     let worst = 0
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       const points = [a.center, ...runwayEnds(a).map((e) => e.threshold)]
       for (const p of points) {
         const c = chunk(0, Math.floor((p.x - ROOT_MIN) / LEAF_SIZE), Math.floor((p.z - ROOT_MIN) / LEAF_SIZE))

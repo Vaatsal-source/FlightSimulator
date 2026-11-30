@@ -208,3 +208,14 @@ three 0.186.1, @react-three/fiber 9.8.2 (no drei), zustand 5.0.15, Vitest 5.0.5,
 ## Latest
 - F-22 canopy: glass bubble plus thin frame bows placed behind the pilot (none ahead of the eye); looking back shows wings, tails and spine.
 - GPU cost: terrain and sky value-noise now read one baked, tileable texture (`src/world/environment/noiseTexture.ts`) instead of per-pixel hashing. Not measured on real hardware yet (needs F3 numbers from an Iris Xe machine).
+
+- Aircraft carrier ("Colossus", FSAC): `config/carrier.ts` (deck lane 435 x 46 m, deck 32.68 m above the sea, heading 120, at 43000/-11000), model baked by `scripts/prepare-carrier.mjs` (1.8x real size), drawn by `world/airport/Carrier.tsx`. The deck is solid, paved ground in `terrainSampler`; it is an AirportDef of class carrier (no plateau, taxiways or scenery). Arresting wires in `FlightSession.updateArrestingGear` (touchdown 30-260 m from the stern end; 22 m/s^2). Only aircraft with `minDeck` (trainer, F-22) can use it. Tests: `session/__tests__/carrier.test.ts`.
+- Water: far waves skip their work beyond range; the water is solid beyond ~600 m (see-through sea floor chunks showed as dark squares); sun glitter capped.
+- Raw Sketchfab copies in `public/models/gerald_r_ford_aircraft_carrier` and `public/models/terrain_with_mountains_rivers_and_forest` are ~120 MB and would be deployed; originals are also in `assets-src/` (git-ignored).
+
+- Carrier now 2.5x (scale constants in `config/carrier.ts`, K = scale/1.8 from the 1.8x measurements). Catapult: `L` (keyboard.launchPresses) -> `FlightSession.fireCatapult/updateCatapult`; held at the cat by zeroing ground speed; shot is constant acceleration to 1.18 x rotate speed over `CATAPULT.length`; steam in `Carrier.tsx` via `fxBus.catapult`.
+- Crashes: `simulation/wreck.ts` (pure; impact/skid/ditch classified from the crash reason) moves the visible aircraft after impact (`FlightSession.startWreck` + `syncRenderState`); effects in `world/effects/CrashEffects.tsx` (PuffSystem pools, debris) driven by `state/fxBus.ts`; camera shake in `CameraRig`; the results screen waits 7 s after a crash. Tests: `simulation/__tests__/wreck.test.ts`.
+- Speed: camera FOV widens with airspeed (`CameraRig`), `world/effects/SpeedStreaks.tsx` (world-fixed air streaks, count by quality), `components/SpeedVignette.tsx` (edge darkening via telemetry).
+- `docs/gpt-cockpit-prompt.md`: prompt for generating a better cockpit GLB (names and budgets match what the game expects).
+
+- F-22 sound barrier: `world/effects/SonicEffects.tsx` (Prandtl-Glauert mist ring + wing sheet, peak at Mach 1, thins above ~9 km) and a firm camera thump when crossing Mach 1 (`CameraRig.lastMach`). F-22 only.

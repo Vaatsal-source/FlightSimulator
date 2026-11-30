@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
+
+/** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
 import { airportLayout, inRect, runwayEnds } from '../../game/airportGeometry'
 import { buildAirportPlan, papiColors, planToWorld, type BuildingPlacement } from '../airport/plan'
 
@@ -7,7 +10,7 @@ const whiteCount = (deg: number) => papiColors(deg).filter(Boolean).length
 
 describe('airport render plan', () => {
   it('produces a plan for every airport', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       const p = buildAirportPlan(a)
       expect(p.pavement.length).toBeGreaterThanOrEqual(6)
       expect(p.markings.length).toBeGreaterThan(20)
@@ -20,7 +23,7 @@ describe('airport render plan', () => {
   })
 
   it('designators match runwayEnds and read upright on approach', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       const p = buildAirportPlan(a)
       const ends = runwayEnds(a)
       expect(p.designators.map((d) => d.text)).toEqual(ends.map((e) => e.designator))
@@ -34,7 +37,7 @@ describe('airport render plan', () => {
   })
 
   it('PAPI is on the left of each end, abeam the aim point', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       const ends = runwayEnds(a)
       const p = buildAirportPlan(a)
       p.papi.forEach((papi, i) => {
@@ -60,7 +63,7 @@ describe('airport render plan', () => {
   })
 
   it('buildings are inside the flat zone and off paved areas', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       const lay = airportLayout(a)
       const p = buildAirportPlan(a)
       const check = (b: BuildingPlacement) => {

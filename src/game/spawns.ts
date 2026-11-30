@@ -6,6 +6,7 @@
 
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import { HOME_AIRPORT_ID } from '../config/airports'
+import { CATAPULT } from '../config/carrier'
 import { SPAWNS } from '../config/world'
 import type { SpawnState } from '../simulation/types'
 import { GLIDE_SLOPE_DEG, getRunwayEnd, headingVector } from './airportGeometry'
@@ -90,14 +91,16 @@ export function spawnFor(mode: GameMode, place: FlightPlace, aircraftId: Aircraf
     }
   }
   const base = mode === 'takeoff' ? SPAWNS.takeoff : SPAWNS.freeFlight
+  // On a carrier the aircraft sits at the catapult, not at the runway's usual line-up point.
+  const lineup = end.airport.class === 'carrier' ? CATAPULT.start : LINEUP_OFFSET
   return {
     ...base,
     // The trainer starts Free Flight clean, as before; everything else with take-off flaps.
     flaps: mode === 'freeFlight' && !jet ? base.flaps : ac.takeoffFlaps,
     position: {
-      x: end.threshold.x + d.x * LINEUP_OFFSET,
+      x: end.threshold.x + d.x * lineup,
       y: end.airport.elevation,
-      z: end.threshold.z + d.z * LINEUP_OFFSET,
+      z: end.threshold.z + d.z * lineup,
     },
     headingDeg: end.headingDeg,
   }

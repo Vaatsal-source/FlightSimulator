@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { AIRPORTS, getAirport } from '../../config/airports'
+
+/** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
 import {
   GLIDE_SLOPE_DEG,
   airportLayout,
@@ -42,7 +45,7 @@ describe('runway geometry', () => {
   })
 
   it('gives every airport a second runway: parallels get L / R, crossing runways their own numbers', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       const ends = runwayEnds(a).map((e) => e.designator)
       expect(ends.length, a.id).toBeGreaterThanOrEqual(4)
       expect(new Set(ends).size, a.id).toBe(ends.length)
@@ -50,7 +53,7 @@ describe('runway geometry', () => {
     expect(runwayEnds(getAirport('harbor')).map((e) => e.designator)).toEqual(['09R', '27L', '09C', '27C', '09L', '27R'])
     expect(runwayEnds(getAirport('central')).map((e) => e.designator)).toEqual(['36', '18', '09', '27'])
     // Secondary runways are parallel to the primary or cross it at 90 degrees.
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       for (const r of a.runways) expect(Math.abs((r.headingDeg - a.runways[0].headingDeg) % 90), a.id).toBe(0)
     }
   })
@@ -72,7 +75,7 @@ describe('runway geometry', () => {
   })
 
   it('every runway centreline and apron is paved, and nothing is paved far away', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       expect(isPavedAt(a.center.x, a.center.z), a.id).toBe(true)
       const apron = airportLayout(a).apron
       expect(isPavedAt(apron.cx, apron.cz), a.id).toBe(true)
@@ -86,8 +89,8 @@ describe('runway geometry', () => {
   })
 
   it('airports are far enough apart that their flat zones never overlap', () => {
-    for (const a of AIRPORTS) {
-      for (const b of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
+      for (const b of LAND_AIRPORTS) {
         if (a === b) continue
         expect(Math.hypot(a.center.x - b.center.x, a.center.z - b.center.z), `${a.id}-${b.id}`).toBeGreaterThan(8000)
       }
@@ -134,7 +137,7 @@ describe('spawns', () => {
   })
 
   it('lines up on any runway end and starts landings on a 3 degree final', () => {
-    for (const a of AIRPORTS) {
+    for (const a of LAND_AIRPORTS) {
       for (const end of runwayEnds(a)) {
         const place = { airportId: a.id, runwayEnd: end.designator }
         const t = spawnFor('takeoff', place)

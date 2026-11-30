@@ -73,7 +73,7 @@ if (process.argv.includes('--probe')) {
 }
 
 const REAL_LENGTH = 333 // m, the real ship
-const KING = 1.8 // "king sized": this much bigger than the real one
+const KING = 2.5 // "king sized": this much bigger than the real one
 const before = doc.getRoot().listMeshes().reduce((n, m) => n + m.listPrimitives().reduce((k, p) => k + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0)
 
 // Colour only: the normal and metal/rough maps are about 40 MB of the 60 and add little at sea-level viewing distances.

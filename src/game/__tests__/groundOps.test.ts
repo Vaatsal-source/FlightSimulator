@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
+
+/** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
 import { airportLayout, airportRunways, endsOf, headingVector, inRect, isPavedAt } from '../airportGeometry'
 import { distanceToRoute, GroundOps, planTaxiRoute, routeDistance, TAXI_SPEED_LIMIT, type GroundInputs, type TaxiRoute } from '../groundOps'
 
@@ -9,7 +12,7 @@ function place(airportId: string, runwayEnd: string) {
   return { airportId, runwayEnd }
 }
 
-const primaryEnds = AIRPORTS.flatMap((a) => endsOf(airportRunways(a)[0]).map((e) => ({ airport: a, end: e })))
+const primaryEnds = LAND_AIRPORTS.flatMap((a) => endsOf(airportRunways(a)[0]).map((e) => ({ airport: a, end: e })))
 
 describe('taxi route planning', () => {
   it.each(primaryEnds.map((p) => [p.airport.code, p.end.designator, p] as const))('%s runway %s: stand, taxiway, hold line and line-up make sense', (_code, _rw, p) => {

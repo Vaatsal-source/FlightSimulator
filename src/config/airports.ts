@@ -179,7 +179,7 @@ export const AIRPORTS: readonly AirportDef[] = [
   },
   {
     id: CARRIER_ID,
-    code: 'FSCV',
+    code: 'FSAC',
     name: 'Colossus (carrier)',
     class: 'carrier',
     center: { x: CARRIER_DECK_CENTER.x, z: CARRIER_DECK_CENTER.z },

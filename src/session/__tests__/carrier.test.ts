@@ -29,20 +29,32 @@ describe('aircraft carrier', () => {
     expect(getAircraft('a350').minDeck).toBeUndefined()
   })
 
-  it('an F-22 starts on the deck and rolls without sinking into it', () => {
+  it('an F-22 is held on the catapult, refused a shot without full power, and shot off the bow without sinking into the deck', () => {
     const session = new FlightSession({ mode: 'takeoff', aircraft: 'f22', place, onFinish: () => {} })
     session.reset('takeoff', place)
     const s = () => session.physics.state
-    session.keyboard.keyDown('KeyR')
-    let lowest = Infinity
-    for (let t = 0; t < 6; t += FRAME) {
-      session.frame(FRAME, false)
-      lowest = Math.min(lowest, s().position.y)
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds; t += FRAME) {
+        session.frame(FRAME, false)
+        lowest = Math.min(lowest, s().position.y)
+      }
     }
+    let lowest = Infinity
+    // Engines running at the cat: with the brake held by the shuttle, even full power does not move it.
+    session.keyboard.keyDown('KeyR')
+    run(1)
+    session.keyboard.keyDown('KeyL') // too early: not at full power yet
+    run(0.5)
+    expect(useAutopilotStore.getState().message).toMatch(/full throttle first/)
+    run(5)
+    expect(s().groundSpeed).toBeLessThan(2)
+    session.keyboard.keyUp('KeyL')
+    session.keyboard.keyDown('KeyL') // now at full power
+    run(6)
     expect(s().crashed).toBe(false)
+    expect(s().groundSpeed).toBeGreaterThan(getAircraft('f22').speeds.rotate)
     // The CG rides on the gear above the deck: never below the deck surface.
     expect(lowest).toBeGreaterThan(CARRIER_DECK.height)
-    expect(s().onGround || s().position.y > CARRIER_DECK.height).toBe(true)
   })
 
   it('catches an F-22 landing in the wire zone and stops it on the deck', () => {

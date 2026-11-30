@@ -1,8 +1,10 @@
 import { useEffect, useMemo } from 'react'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, type BufferGeometry, type Material, type Mesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CARRIER_DECK, CARRIER_SHIP } from '../../config/carrier'
+import { CARRIER_DECK, CARRIER_SHIP, CATAPULT } from '../../config/carrier'
+import { fxBus } from '../../state/fxBus'
+import { PuffSystem } from '../effects/PuffSystem'
 
 /** The ship drawn beyond this distance is not worth its triangles (the sea haze has swallowed it long before). */
 const DRAW_DISTANCE = 45000
@@ -15,6 +17,8 @@ const DRAW_DISTANCE = 45000
 export function Carrier() {
   const camera = useThree((s) => s.camera)
 
+  const steam = useMemo(() => new PuffSystem(120, false), [])
+  useEffect(() => () => steam.dispose(), [steam])
   const { root, disposables } = useMemo(() => {
     const root = new Group()
     root.name = 'carrier'
@@ -29,6 +33,9 @@ export function Carrier() {
     const dash = new BoxGeometry(0.7, 0.04, 12)
     const bar = new BoxGeometry(14, 0.04, 1.2)
     const lamp = new BoxGeometry(0.6, 0.5, 0.6)
+    const slot = new BoxGeometry(0.5, 0.04, CATAPULT.length)
+    const slotMat = new MeshBasicMaterial({ color: 0x08090a, toneMapped: false })
+    disposables.push(slot, slotMat)
     const white = new MeshBasicMaterial({ color: 0xf2f2f2, toneMapped: false })
     const green = new MeshBasicMaterial({ color: 0x35ff6b, toneMapped: false, fog: false })
     const red = new MeshBasicMaterial({ color: 0xff3b30, toneMapped: false, fog: false })
@@ -47,6 +54,8 @@ export function Carrier() {
     const dashes: [number, number, number][] = []
     for (let z = -half + 30; z < half - 20; z += 26) dashes.push([0, 0.06, z])
     place(dash, white, dashes)
+    // The catapult track: a dark slot from the holding point to the end of the shot.
+    place(slot, slotMat, [[0, 0.08, -half + CATAPULT.start + CATAPULT.length / 2]])
     place(bar, white, [[0, 0.06, -half + 8], [0, 0.06, half - 8]])
     // Edge lights: green on the starboard side, red on the port side (the bow is +z, port is +x), amber across the stern.
     const w = CARRIER_DECK.width / 2 - 1
@@ -116,5 +125,48 @@ export function Carrier() {
     return () => window.clearTimeout(raf)
   }, [camera, root])
 
-  return <primitive object={root} />
+  // Catapult steam: puffs rise from the slot along the track as the shuttle runs down it.
+  // Start from the last shot already fired, so a new flight does not replay it.
+  const shot = useMemo(() => ({ seen: fxBus.catapult.firedAt, t0: 0, next: 0, colA: steam.colour(0xffffff), colB: steam.colour(0xcfd6dc) }), [steam])
+  useFrame((_, dt) => {
+    const c = fxBus.catapult
+    if (c.firedAt !== shot.seen) {
+      shot.seen = c.firedAt
+      shot.t0 = c.firedAt
+      shot.next = 0
+    }
+    const total = 70
+    if (c.firedAt > 0 && shot.next < total) {
+      const elapsed = (performance.now() - shot.t0) / 1000
+      const dir = { x: Math.sin((c.headingDeg * Math.PI) / 180), z: -Math.cos((c.headingDeg * Math.PI) / 180) }
+      while (shot.next < total && (shot.next / total) * 2.6 <= elapsed) {
+        const s = (shot.next / total) * c.length
+        const side = shot.next % 2 === 0 ? 1 : -1
+        steam.spawn({
+          x: c.x + dir.x * s - dir.z * side * 0.7,
+          y: CARRIER_DECK.height + 0.4,
+          z: c.z + dir.z * s + dir.x * side * 0.7,
+          vx: -dir.z * side * 2.5 + (Math.random() - 0.5) * 1.5,
+          vy: 3 + Math.random() * 3,
+          vz: dir.x * side * 2.5 + (Math.random() - 0.5) * 1.5,
+          size0: 1.6,
+          size1: 7 + Math.random() * 3,
+          life: 2.4 + Math.random() * 0.8,
+          alpha: 0.5,
+          color0: shot.colA,
+          color1: shot.colB,
+          gravity: 0.6,
+          drag: 0.55,
+        })
+        shot.next++
+      }
+    }
+    steam.update(Math.min(dt, 0.05))
+  })
+  return (
+    <>
+      <primitive object={root} />
+      <primitive object={steam.mesh} />
+    </>
+  )
 }

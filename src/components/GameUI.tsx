@@ -15,6 +15,7 @@ import { Hud } from './Hud'
 import { GroundOpsPanel } from './GroundOpsPanel'
 import { InstrumentPanel } from './Instruments'
 import { MainMenu } from './MainMenu'
+import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
 import { MultiplayerLobby } from './MultiplayerLobby'
 import { useMultiplayerStore } from '../state/multiplayerStore'
@@ -472,6 +473,7 @@ export function GameUI() {
       {screen === 'multiplayer' && <MultiplayerLobby />}
       {screen === 'flight' && (
         <>
+          <SpeedVignette />
           {showHud && <Hud />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />

@@ -17,7 +17,9 @@ import { createChallenge, type Challenge } from '../game/challenges'
 import { newTurnaround, type GateServices } from '../game/gateServices'
 import { ArrivalOps, planArrivalRoute } from '../game/arrivalOps'
 import { AIRPORTS } from '../config/airports'
-import { ARRESTING_GEAR, CARRIER_ID, onCarrierDeck } from '../config/carrier'
+import { ARRESTING_GEAR, CARRIER_ID, CATAPULT, onCarrierDeck } from '../config/carrier'
+import { fxBus } from '../state/fxBus'
+import { Wreck, classifyCrash } from '../simulation/wreck'
 import { GroundTraffic, type TrafficPose } from '../game/groundTraffic'
 import { PUSH_DISTANCE, Pushback, pushbackTarget } from '../game/pushback'
 import { windFor, type WindSetting, type WindState } from '../game/wind'
@@ -39,8 +41,10 @@ import { publishTelemetry, resetTelemetry, type NavInfo } from '../state/telemet
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 
 const TELEMETRY_INTERVAL = 1 / 30
-/** Real seconds between the flight being decided and the results screen. */
-const RESULT_DELAY = { success: 1.2, failure: 2.5 } as const
+/** Real seconds between the flight being decided and the results screen (a crash is left time to play out first). */
+const RESULT_DELAY = { success: 1.2, failure: 7 } as const
+/** Online a crash only raises the respawn panel, so it does not wait for the whole wreck to play out. */
+const ONLINE_FAILURE_DELAY = 2.5
 const RAD2DEG = 180 / Math.PI
 /** Stick input (from the keys) that takes over from the autopilot. */
 const PILOT_OVERRIDE = 0.15
@@ -110,6 +114,13 @@ export class FlightSession {
   /** Gate departure: the ground-operations state machine, null in other modes. */
   private groundOps: { update(i: GroundInputs & { servicesDone?: boolean }): GroundView; readonly view: GroundView } | null = null
   private parkingBrake = false
+  /** The carrier catapult: held at the start of the track, then firing until the aircraft has its launch speed or runs out of track. */
+  private catapult: { phase: 'ready' | 'firing'; startX: number; startZ: number; speed: number; accel: number } | null = null
+  private launchSeen = 0
+  /** After a crash: the visible aircraft carries on from the impact (tumbles, skids or sinks). */
+  private wreck: Wreck | null = null
+  /** The last live state before each step, so a crash knows what it hit the ground with. */
+  private readonly lastLive = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
   /** The turnaround at the stand (gate departure), and otherwise the plain load the aircraft flies with. */
   private services: GateServices | null = null
   private loading: Loading | null = null
@@ -268,6 +279,16 @@ export class FlightSession {
       this.parkingBrake = false
       useGroundStore.getState().setRoute(null)
     }
+    this.catapult = null
+    this.wreck = null
+    this.launchSeen = this.keyboard.launchPresses
+    if (place.airportId === CARRIER_ID && (mode === 'takeoff' || mode === 'freeFlight') && this.physics.state.onGround) {
+      // On the cat: held by the shuttle until the pilot has full power and calls for the shot.
+      const s = this.physics.state
+      this.catapult = { phase: 'ready', startX: s.position.x, startZ: s.position.z, speed: 0, accel: 0 }
+      this.parkingBrake = true
+      useAutopilotStore.setState({ message: 'On the catapult: full throttle, then press L to launch' })
+    }
     this.loading = this.services ? null : defaultLoading(this.aircraftId)
     this.burnAccum = 0
     this.outOfFuel = false
@@ -282,6 +303,10 @@ export class FlightSession {
     this.renderState.frozen = frozen
     if (frozen) return
     const alpha = this.timestep.advance(frameDt, this.stepOnce)
+    if (this.physics.state.crashed) {
+      this.wreck ??= this.startWreck()
+      this.wreck.step(frameDt)
+    }
     this.syncRenderState(alpha)
 
     this.telemetryClock += frameDt
@@ -292,7 +317,7 @@ export class FlightSession {
 
     const result = this.challenge.result
     if (result && !this.reported) {
-      this.resultDelay ??= RESULT_DELAY[result.outcome]
+      this.resultDelay ??= result.outcome === 'failure' && this.multiplayerStart ? ONLINE_FAILURE_DELAY : RESULT_DELAY[result.outcome]
       this.resultDelay -= frameDt
       if (this.resultDelay <= 0) {
         this.reported = true
@@ -578,6 +603,7 @@ export class FlightSession {
     this.handleGroundKeys()
     this.runServices(dt)
     if (this.parkingBrake) controls.brakes = 1
+    else if (this.catapult?.phase === 'firing') controls.brakes = 0
     this.handleAssistRequest()
     if (this.landingAssist.active) this.applyLandingAssist(controls, dt)
     else this.applyAutopilot(controls, dt)
@@ -605,6 +631,20 @@ export class FlightSession {
     }
     this.physics.setControls(controls)
     this.applyWind(this.physics.state.simTime)
+    {
+      const l = this.lastLive
+      const st = this.physics.state
+      l.px = st.position.x
+      l.py = st.position.y
+      l.pz = st.position.z
+      l.vx = st.velocity.x
+      l.vy = st.velocity.y
+      l.vz = st.velocity.z
+      l.qx = st.orientation.x
+      l.qy = st.orientation.y
+      l.qz = st.orientation.z
+      l.qw = st.orientation.w
+    }
     this.physics.step()
     const prev = this.physics.previousState
     if (this.physics.state.onGround && !prev.onGround) {
@@ -612,7 +652,53 @@ export class FlightSession {
     }
     this.keyboard.syncGear(this.physics.state.controls.gear)
     this.updateArrestingGear(dt)
+    this.updateCatapult(dt)
     this.challenge.update(this.physics.state, dt)
+  }
+
+  /** The pilot calls for the shot: with full power the shuttle takes the aircraft down the track to a speed that is safely flying. */
+  private fireCatapult(): void {
+    const cat = this.catapult
+    if (!cat || cat.phase !== 'ready') return
+    const s = this.physics.state
+    if (s.controls.throttle < 0.9 || !s.engine.running) {
+      useAutopilotStore.setState({ message: 'Catapult: set full throttle first' })
+      return
+    }
+    // Launch speed: well above rotation speed, reached at the end of the track at a constant pull.
+    cat.speed = getAircraft(this.aircraftId).speeds.rotate * 1.18
+    cat.accel = (cat.speed * cat.speed) / (2 * CATAPULT.length)
+    cat.phase = 'firing'
+    this.parkingBrake = false
+    const end = getRunwayEnd(this.place.airportId, this.place.runwayEnd)
+    fxBus.catapult = { firedAt: performance.now(), x: cat.startX, z: cat.startZ, headingDeg: end.headingDeg, length: CATAPULT.length }
+    useAutopilotStore.setState({ message: 'Launch!' })
+  }
+
+  /** While the shuttle pulls: constant acceleration along the deck until launch speed or the end of the track. */
+  private updateCatapult(dt: number): void {
+    const cat = this.catapult
+    if (!cat) return
+    const s = this.physics.state
+    if (cat.phase === 'ready') {
+      // The shuttle holds the aircraft against full power until the shot.
+      if (s.onGround) {
+        s.velocity.x = 0
+        s.velocity.z = 0
+      }
+      return
+    }
+    const end = getRunwayEnd(this.place.airportId, this.place.runwayEnd)
+    const d = headingVector(end.headingDeg)
+    const run = (s.position.x - cat.startX) * d.x + (s.position.z - cat.startZ) * d.z
+    const v = s.velocity
+    const speed = v.x * d.x + v.z * d.z
+    if (!s.onGround || run >= CATAPULT.length || speed >= cat.speed) {
+      this.catapult = null
+      return
+    }
+    v.x += d.x * cat.accel * dt
+    v.z += d.z * cat.accel * dt
   }
 
   /** The carrier's arresting wires: a touchdown in their zone is caught and stopped; a touchdown past them is a bolter. */
@@ -668,8 +754,14 @@ export class FlightSession {
       if (this.pushback) this.endPushback()
       else this.beginPushback()
     }
+    if (kb.launchPresses !== this.launchSeen) {
+      this.launchSeen = kb.launchPresses
+      this.fireCatapult()
+    }
     if (kb.parkingBrakeToggles !== this.parkingTogglesSeen) {
       this.parkingTogglesSeen = kb.parkingBrakeToggles
+      // The shuttle holds the aircraft: only the launch lets it go.
+      if (this.catapult?.phase === 'ready') return
       // The brake stays on until the turnaround is finished.
       if (!(this.parkingBrake && this.services !== null && !this.services.view.ready)) this.parkingBrake = !this.parkingBrake
     }
@@ -737,11 +829,49 @@ export class FlightSession {
     this.keyboard.reset({ throttle: c.throttle, flaps: c.flaps, trim: c.trim, gear: c.gear, speedbrake: c.speedbrake })
   }
 
+  /** The crash has just happened: work out what kind it was, start the wreck on its way and tell the effects. */
+  private startWreck(): Wreck {
+    const s = this.physics.state
+    const l = this.lastLive
+    const speed = Math.hypot(l.vx, l.vz)
+    const kind = classifyCrash(s.crashReason, speed, Math.max(0, -l.vy))
+    const size = getAircraft(this.aircraftId).geometry.length
+    const wreck = new Wreck({
+      kind,
+      reason: s.crashReason,
+      position: { x: l.px, y: l.py, z: l.pz },
+      orientation: { x: l.qx, y: l.qy, z: l.qz, w: l.qw },
+      velocity: { x: l.vx, y: l.vy, z: l.vz },
+      size,
+      heightAt: (x, z) => this.terrainTarget.heightAt(x, z),
+      seed: Math.round(l.px * 7 + l.pz * 13) | 0,
+    })
+    const e = fxBus.crash
+    e.id++
+    e.kind = kind
+    e.x = l.px
+    e.y = l.py
+    e.z = l.pz
+    e.speed = Math.hypot(l.vx, l.vy, l.vz)
+    e.size = size
+    return wreck
+  }
+
   private syncRenderState(alpha: number): void {
     const s = this.physics.state
     const r = this.renderState
     // A crashed aircraft no longer steps, so interpolating would jitter.
     interpolatePose(this.physics.previousState, s, s.crashed ? 1 : alpha, r)
+    if (this.wreck) {
+      const w = this.wreck
+      r.position.x = w.position.x
+      r.position.y = w.position.y
+      r.position.z = w.position.z
+      r.orientation.x = w.orientation.x
+      r.orientation.y = w.orientation.y
+      r.orientation.z = w.orientation.z
+      r.orientation.w = w.orientation.w
+    }
     r.velocity.x = s.velocity.x
     r.velocity.y = s.velocity.y
     r.velocity.z = s.velocity.z

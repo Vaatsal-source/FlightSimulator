@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
+
+/** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
 import { airportRunways, endsOf, inRect, isPavedAt } from '../airportGeometry'
 import { ArrivalOps, planArrivalRoute } from '../arrivalOps'
 import type { GroundInputs } from '../groundOps'
 
-const primaryEnds = AIRPORTS.flatMap((a) => endsOf(airportRunways(a)[0]).map((e) => ({ airport: a, end: e })))
+const primaryEnds = LAND_AIRPORTS.flatMap((a) => endsOf(airportRunways(a)[0]).map((e) => ({ airport: a, end: e })))
 const angleDiff = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180)
 
 describe('arrival route', () => {

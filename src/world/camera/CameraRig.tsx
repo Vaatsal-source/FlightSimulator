@@ -4,6 +4,7 @@ import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { getAircraft, type AircraftId } from '../../config/aircraftCatalog'
 import type { CameraMode } from '../../game/types'
 import type { AircraftRenderState, TerrainSampler } from '../../simulation/types'
+import { fxBus } from '../../state/fxBus'
 import { getTelemetry } from '../../state/telemetry'
 import { HeadMotion, LOOK_PITCH_MAX, LOOK_PITCH_MIN, LOOK_YAW_LIMIT } from '../cockpit/headMotion'
 
@@ -18,6 +19,10 @@ const ORBIT_MIN_K = 0.6
 const ORBIT_MAX_K = 6
 const ORBIT_START_K = 3
 const FAR_PLANE = 60000
+/** The view widens with speed (degrees at full speed), which is most of what makes a fast aircraft feel fast. */
+const SPEED_FOV: Record<CameraMode, number> = { chase: 6, cockpit: 9, free: 0 }
+const SPEED_FOV_FROM = 70
+const SPEED_FOV_TO = 330
 
 // Scratch objects (no per-frame allocation).
 const _q = new Quaternion()
@@ -43,6 +48,13 @@ interface RigState {
   yaw: number
   pitch: number
   dist: number
+  /** Extra field of view from speed (deg), eased. */
+  fovKick: number
+  /** The last crash the camera has felt, and how hard it is still shaking. */
+  crashSeen: number
+  shake: number
+  /** Mach number last frame, to feel the sound barrier go by. */
+  lastMach: number
 }
 
 interface CameraRigProps {
@@ -74,6 +86,10 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     yaw: 0,
     pitch: 0.25,
     dist: 25,
+    fovKick: 0,
+    crashSeen: fxBus.crash.id,
+    shake: 0,
+    lastMach: 0,
   })
 
   // Free-look pointer controls.
@@ -158,7 +174,9 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
 
     // Projection settings. The near plane scales with the aircraft so a 67 m
     // airliner keeps depth precision at 100 m while the cockpit stays tight.
-    const fov = FOV[mode]
+    const sp = rs.crashed ? 0 : Math.max(0, Math.min(1, (rs.airspeed - SPEED_FOV_FROM) / (SPEED_FOV_TO - SPEED_FOV_FROM)))
+    r.fovKick += (SPEED_FOV[mode] * sp * sp * (3 - 2 * sp) - r.fovKick) * (1 - Math.exp(-2.2 * dt))
+    const fov = FOV[mode] + r.fovKick
     const near = mode === 'cockpit' ? 0.15 : Math.min(1, Math.max(0.2, length * 0.012))
     if (camera.fov !== fov || camera.near !== near || camera.far !== FAR_PLANE) {
       camera.fov = fov
@@ -235,6 +253,23 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
       const floor = terrain.heightAt(camera.position.x, camera.position.z) + MIN_ABOVE_GROUND
       if (camera.position.y < floor) camera.position.y = floor
       camera.lookAt(p.x, p.y, p.z)
+    }
+    // The F-22 feels the sound barrier: a short, firm thump as it crosses Mach 1, either way.
+    const mach = getTelemetry().mach
+    if (rs.aircraftId === 'f22' && !rs.crashed && (r.lastMach - 1) * (mach - 1) < 0 && Math.abs(mach - r.lastMach) < 0.2) r.shake = Math.max(r.shake, 0.3)
+    r.lastMach = mach
+    // A crash shakes the camera, hard at first, over about a second.
+    if (fxBus.crash.id !== r.crashSeen) {
+      r.crashSeen = fxBus.crash.id
+      r.shake = Math.min(1, fxBus.crash.speed / 110)
+    }
+    if (r.shake > 0.01) {
+      const k = r.shake * (mode === 'cockpit' ? 0.4 : 1.1)
+      camera.position.x += (Math.random() - 0.5) * k
+      camera.position.y += (Math.random() - 0.5) * k
+      camera.position.z += (Math.random() - 0.5) * k
+      if (mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.12 * r.shake)
+      r.shake *= Math.exp(-2.8 * dt)
     }
     r.mode = mode
   })

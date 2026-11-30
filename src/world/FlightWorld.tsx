@@ -6,6 +6,9 @@ import { Airports } from './airport/Airports'
 import { AirportProps } from './airport/AirportProps'
 import { Windsocks } from './airport/Windsocks'
 import { Carrier } from './airport/Carrier'
+import { CrashEffects } from './effects/CrashEffects'
+import { SonicEffects } from './effects/SonicEffects'
+import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
 import { JetBridge } from './airport/JetBridge'
 import { TaxiRoute } from './airport/TaxiRoute'
@@ -72,6 +75,9 @@ function WorldContent({
       <TrafficFleet terrain={terrain} profile={profile} />
       {rings && <Rings course={rings} />}
       <AircraftModel renderState={renderState} cameraMode={cameraMode} shadows={profile.shadows} />
+      <CrashEffects renderState={renderState} terrain={terrain} />
+      <SpeedStreaks renderState={renderState} quality={quality} />
+      <SonicEffects renderState={renderState} />
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}
     </>
