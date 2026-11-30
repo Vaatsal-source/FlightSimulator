@@ -17,6 +17,8 @@ export interface GovernorOptions {
   slowMs?: number
   /** Frames shorter than this (ms, smoothed) for a while mean there is headroom. */
   fastMs?: number
+  /** Frames still longer than this (ms, smoothed) at the lowest resolution count as stuck (the cue to lower the quality tier). Default: slowMs. */
+  stuckMs?: number
 }
 
 const STEP_DOWN = 0.85
@@ -43,12 +45,14 @@ export class ResolutionGovernor {
   private readonly max: number
   private readonly slow: number
   private readonly fast: number
+  private readonly stuck: number
 
   constructor(o: GovernorOptions) {
     this.max = o.max
     this.min = Math.min(o.min ?? 0.5, o.max)
     this.slow = o.slowMs ?? 31
     this.fast = o.fastMs ?? 25
+    this.stuck = o.stuckMs ?? this.slow
     this.scale = Math.min(this.max, Math.max(this.min, o.start ?? o.max))
     this.ceiling = this.max
   }
@@ -73,7 +77,7 @@ export class ResolutionGovernor {
     this.clock += ms / 1000
     this.ema += (ms - this.ema) * 0.04
     this.since += ms / 1000
-    if (this.scale <= this.min + 1e-6 && this.ema > this.slow) this.floorTime += ms / 1000
+    if (this.scale <= this.min + 1e-6 && this.ema > this.stuck) this.floorTime += ms / 1000
     else this.floorTime = 0
     if (this.since < 1) return this.scale
     this.since = 0

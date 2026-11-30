@@ -68,4 +68,29 @@ describe('resolution governor', () => {
     expect(g.current).toBe(0.6)
     expect(run(g, 8, 60)).toBeGreaterThan(0.6)
   })
+  describe('smooth mode (60 fps target)', () => {
+    const smooth = () => new ResolutionGovernor({ max: 1.25, min: 0.7, slowMs: 19, fastMs: 15, stuckMs: 31 })
+
+    it('steps down for 22 ms frames, which the default mode would accept', () => {
+      expect(run(new ResolutionGovernor({ max: 1.25, min: 0.7 }), 22, 40)).toBe(1.25)
+      expect(run(smooth(), 22, 40)).toBeLessThan(1.25)
+    })
+
+    it('does not call 22 ms frames stuck (no quality-tier drop), but does for 40 ms', () => {
+      const g = smooth()
+      run(g, 22, 60)
+      expect(g.current).toBe(0.7)
+      expect(g.stuckSeconds).toBe(0)
+      run(g, 40, 30)
+      expect(g.stuckSeconds).toBeGreaterThan(10)
+    })
+
+    it('climbs back only with real headroom', () => {
+      const g = smooth()
+      run(g, 22, 60)
+      const low = g.current
+      expect(run(g, 17, 60)).toBe(low)
+      expect(run(g, 12, 120)).toBeGreaterThan(low)
+    })
+  })
 })

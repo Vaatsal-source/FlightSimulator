@@ -244,7 +244,8 @@ const FRAGMENT_COLOR = /* glsl */ `
       col *= 1.0 - uCloudShade * shadow;
     }
   }
-  {
+  // The grain fades to nothing at 3.5 km, so beyond that (most of the screen from altitude) it is not computed at all.
+  if (dist < 3500.0) {
     float px = max(dist * 0.0018 * 2.5, 0.2);
     float lv = log2(px / 0.2);
     float s0 = 0.2 * exp2(floor(lv));

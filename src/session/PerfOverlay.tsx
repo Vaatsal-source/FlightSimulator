@@ -1,7 +1,7 @@
 import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useState } from 'react'
 import { useGameStore } from '../state/gameStore'
-import { readPerf, recordFrame, resetPerf, setPerfGpu, setPerfRenderer, type PerfSnapshot } from './perfStats'
+import { readPerf, recordFrame, resetPerf, setPerfCpu, setPerfGpu, setPerfRenderer, type PerfSnapshot } from './perfStats'
 
 /** Inside the Canvas: records frame time and renderer counters. Cheap; always mounted. */
 export function PerfProbe() {
@@ -52,6 +52,29 @@ export function PerfProbe() {
       }
     })
     return () => {
+      offBefore()
+      offAfter()
+    }
+  }, [renderer])
+  // CPU time per frame: from the start of the frame to its end, and how much of that is the renderer handing draw calls to the driver.
+  useEffect(() => {
+    const original = renderer.render.bind(renderer)
+    let submit = 0
+    let t0 = 0
+    renderer.render = (...args: Parameters<typeof original>) => {
+      const a = performance.now()
+      original(...args)
+      submit += performance.now() - a
+    }
+    const offBefore = addEffect(() => {
+      t0 = performance.now()
+      submit = 0
+    })
+    const offAfter = addAfterEffect(() => {
+      if (t0 > 0) setPerfCpu(performance.now() - t0, submit)
+    })
+    return () => {
+      renderer.render = original
       offBefore()
       offAfter()
     }
@@ -122,6 +145,7 @@ export function PerfOverlay() {
         `geom ${snap.geometries}   tex ${snap.textures}`,
         `quality ${quality}   res ${snap.scale.toFixed(2)}x${snap.software ? '  (software rendering)' : ''}`,
         `gpu ${snap.gpuMs === null ? 'n/a' : snap.gpuMs.toFixed(1) + ' ms'}   ${snap.renderer.replace(/ANGLE \(|\)/g, '').slice(0, 44)}`,
+        snap.cpuMs === null ? null : `cpu ${snap.cpuMs.toFixed(1)} ms (draw submit ${(snap.renderMs ?? 0).toFixed(1)})`,
         snap.heapMb !== null ? `heap ${snap.heapMb.toFixed(0)} MB` : null,
         'F3 hides',
       ]

@@ -58,7 +58,7 @@ Then open the local URL Vite prints (usually http://localhost:5173). Pick **Gate
 Open **Settings** to tune it, and press `F3` in flight to see what is happening.
 
 - **Quality** (Low, Medium, High): shadows, tree and cloud counts, view distance, anti-aliasing and the detail of the airliner models. Medium and High use the high-detail A320 and A220 models; Low uses lighter ones.
-- **Resolution:** *Auto* lowers the render resolution when frames run long (never below 85% on a real GPU) and raises it again when there is room; *Native* always renders at full sharpness.
+- **Resolution:** *Auto* lowers the render resolution when frames run long (never below 85% on a real GPU) and raises it again when there is room; *Smooth* aims for 60 fps instead (it lowers the render resolution above about 52 fps, down to 70%, and only raises it with real headroom); *Native* always renders at full sharpness.
 - **Smooth cockpit screens:** the live cockpit displays are redrawn a couple per frame in turn, so they do not cause a periodic frame hitch. Terrain and sky share one baked noise texture instead of computing noise per pixel, and the ocean's far waves cost nothing beyond their range.
 - **Auto quality:** off by default. When on, the game also lowers the quality level by itself if it still cannot keep up at the lowest resolution.
 - **No GPU:** if the browser reports software rendering (SwiftShader, llvmpipe and similar), the game starts at a low resolution on the Low quality level. Enabling hardware acceleration in the browser is the biggest single improvement.

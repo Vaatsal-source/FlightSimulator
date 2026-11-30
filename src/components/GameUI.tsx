@@ -295,7 +295,7 @@ function SettingsPanel() {
           <Segmented
             label="Resolution"
             value={settings.resolution}
-            options={['auto', 'native'] as const}
+            options={['auto', 'smooth', 'native'] as const}
             onChange={(resolution) => updateSettings({ resolution })}
           />
         </Field>

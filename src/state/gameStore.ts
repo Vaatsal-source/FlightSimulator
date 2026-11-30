@@ -39,8 +39,8 @@ export interface Settings {
   weather: Weather
   /** Strength of the wind (its direction depends on the airport). */
   wind: WindSetting
-  /** 'auto' lowers the render resolution when frames run long; 'native' always renders at full sharpness (unless there is no GPU). */
-  resolution: 'auto' | 'native'
+  /** 'auto' lowers the render resolution when frames run long (down to 85%); 'smooth' aims for 60 fps and may go down to 70%; 'native' always renders at full sharpness (unless there is no GPU). */
+  resolution: 'auto' | 'smooth' | 'native'
   /** 'on' lets the game lower the quality tier by itself when it cannot keep up at the lowest resolution. */
   autoQuality: 'off' | 'on'
   /** Flight assists (tail-strike guard on the take-off roll). Always on in Flight School. */
@@ -179,7 +179,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     timeOfDay: oneOf(r.timeOfDay, TIMES_OF_DAY, d.timeOfDay),
     weather: oneOf(r.weather, WEATHERS, d.weather),
     wind: oneOf(r.wind, WIND_SETTINGS, d.wind),
-    resolution: oneOf(r.resolution, ['auto', 'native'] as const, d.resolution),
+    resolution: oneOf(r.resolution, ['auto', 'smooth', 'native'] as const, d.resolution),
     autoQuality: oneOf(r.autoQuality, ['off', 'on'] as const, d.autoQuality),
     assists: bool(r.assists, d.assists),
     voiceCallouts: bool(r.voiceCallouts, d.voiceCallouts),

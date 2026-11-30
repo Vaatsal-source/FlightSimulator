@@ -10,6 +10,9 @@ varying vec3 vDir;
 void main() {
   vDir = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // Pinned to the far end of the depth range: the sky is drawn last and only where nothing nearer has been drawn, so the
+  // GPU skips shading every pixel that terrain, cockpit or aircraft already cover.
+  gl_Position.z = gl_Position.w * 0.99999;
 }
 `
 
@@ -93,7 +96,7 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       side: BackSide,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
       fog: false,
     })
@@ -125,5 +128,5 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     if (ref.current) ref.current.position.copy(camera.position)
   })
 
-  return <mesh ref={ref} geometry={resources.geometry} material={resources.material} renderOrder={-1000} frustumCulled={false} />
+  return <mesh ref={ref} geometry={resources.geometry} material={resources.material} renderOrder={1000} frustumCulled={false} />
 }

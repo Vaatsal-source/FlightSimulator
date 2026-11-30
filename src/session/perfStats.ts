@@ -24,6 +24,9 @@ export interface PerfSnapshot {
   /** GPU time per frame (ms, smoothed) when the browser can measure it, else null; and the graphics card's name. */
   gpuMs: number | null
   renderer: string
+  /** CPU time per frame (ms, smoothed): all JavaScript in the frame, and the part of it spent submitting draw calls to the driver. Null until measured. */
+  cpuMs: number | null
+  renderMs: number | null
 }
 
 const WINDOW = 240 // frames kept for the percentile stats
@@ -39,9 +42,17 @@ let scale = 1
 let software = false
 let gpuMs: number | null = null
 let renderer = ''
+let cpuMs: number | null = null
+let renderMs: number | null = null
 
 export function setPerfGpu(ms: number): void {
   gpuMs = gpuMs === null ? ms : gpuMs + (ms - gpuMs) * 0.1
+}
+
+/** One frame's CPU time: everything in the frame, and the draw submission inside it. */
+export function setPerfCpu(totalMs: number, submitMs: number): void {
+  cpuMs = cpuMs === null ? totalMs : cpuMs + (totalMs - cpuMs) * 0.1
+  renderMs = renderMs === null ? submitMs : renderMs + (submitMs - renderMs) * 0.1
 }
 
 export function setPerfRenderer(name: string): void {
@@ -70,7 +81,7 @@ export function resetPerf(): void {
 
 export function readPerf(): PerfSnapshot {
   if (count === 0) {
-    return { fps: 0, frameMs: 0, worstMs: 0, low1Fps: 0, drawCalls, triangles, geometries, textures, heapMb: null, scale, software, gpuMs, renderer }
+    return { fps: 0, frameMs: 0, worstMs: 0, low1Fps: 0, drawCalls, triangles, geometries, textures, heapMb: null, scale, software, gpuMs, renderer, cpuMs, renderMs }
   }
   const sample = Array.from(frames.subarray(0, count)).sort((a, b) => a - b)
   const mean = sample.reduce((a, b) => a + b, 0) / count
@@ -93,5 +104,7 @@ export function readPerf(): PerfSnapshot {
     software,
     gpuMs,
     renderer,
+    cpuMs,
+    renderMs,
   }
 }

@@ -7,7 +7,7 @@ import {
   InstancedMesh,
   LinearFilter,
   Object3D,
-  PlaneGeometry,
+  CircleGeometry,
   ShaderMaterial,
   UniformsLib,
   UniformsUtils,
@@ -126,7 +126,8 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
   const cullDistance = profile.fogFar * 1.05
 
   const resources = useMemo(() => {
-    const geometry = new PlaneGeometry(1, 1)
+    // A round sprite instead of a square: the puff texture is transparent in the corners, which would be shaded for nothing.
+    const geometry = new CircleGeometry(0.5, 14)
     const texture = makePuffTexture()
     const material = new ShaderMaterial({
       uniforms: UniformsUtils.merge([

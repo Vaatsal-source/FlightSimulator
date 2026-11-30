@@ -166,7 +166,7 @@ export function FlightCanvas() {
       >
         <SimulationDriver session={session} audio={audio} />
         <PerfProbe />
-        <AdaptiveResolution max={maxDpr} software={software} native={resolution === 'native'} onStuck={lowerQuality} />
+        <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
         <FlightWorld
           renderState={session.renderState}
           terrain={terrain}
