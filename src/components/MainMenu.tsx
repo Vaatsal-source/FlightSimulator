@@ -19,7 +19,6 @@ const BACKDROP = `${import.meta.env.BASE_URL}BackdropImageMenu.jpg`
 
 /** Stroke paths for the 24 x 24 button icons. */
 const ICONS = {
-  gate: 'M3 17h18M5 17l2-9h4l1 4h5l2 5M9 8V5h3',
   quick: 'M5 4l14 8-14 8z',
   pick: 'M4 6h16M4 12h10M4 18h16',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8l-2-.5-1 3 2 1v2l-2 1 1 3 2-.5L7.5 18l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
@@ -143,7 +142,6 @@ export function MainMenu() {
   const openOverlay = useGameStore((s) => s.openOverlay)
 
   const actions: Action[] = [
-    { label: 'Gate Departure', hint: 'Cold and dark at the stand: start up, taxi, take off', icon: ICONS.gate, run: () => startFlight('gate') },
     { label: 'Quick Flight', hint: 'Straight onto the runway in your current aircraft', icon: ICONS.quick, run: () => startFlight('freeFlight') },
     { label: 'Fly', hint: 'Choose your aircraft, airport and runway', icon: ICONS.pick, run: goToModeSelect },
     { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => openOverlay('settings') },

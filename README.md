@@ -51,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Then open the local URL Vite prints (usually http://localhost:5173). Pick **Gate Departure** for the full experience, or **Quick Flight** to start on the runway.
+Then open the local URL Vite prints (usually http://localhost:5173). Pick **Quick Flight** to start on the runway, or **Fly** to choose your aircraft and airport (Gate Departure is in there).
 
 ## Performance
 
@@ -159,7 +159,7 @@ git push origin main
 4. Under **Environment Variables**, add `VITE_MP_SERVER_URL` only when you have the Render URL (step 3 below). It is not needed for single-player.
 5. **Deploy.** You get `https://<project>.vercel.app`. Every push to `main` redeploys; other branches get preview URLs.
 
-Check it: open the URL, choose **Gate Departure**, and look for the cockpit and airport after the loading screen. The first load downloads the airliner models (about 1 MB) and builds the terrain, so give it a few seconds.
+Check it: open the URL, choose **Quick Flight**, and look for the cockpit and airport after the loading screen. The first load downloads the airliner models (about 1 MB) and builds the terrain, so give it a few seconds.
 
 ### 3. Server on Render (optional)
 
