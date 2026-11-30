@@ -117,7 +117,7 @@ const landing = resample(readWav(SRC + '166417__pmedig__landing_atr_72_1.wav').m
 
 fs.mkdirSync(OUT, { recursive: true })
 // Seconds are into each file; chosen from its loudness over time (idle tail, steady full power, spool-down, steady take-off roar, touchdown).
-writeWav('jet-power.wav', normalise(loopify(slice(engines, 18, 42), 2.0)))
+writeWav('jet-power.wav', normalise(loopify(slice(engines, 21, 42), 2.0)))
 writeWav('engine-spooldown.wav', normalise(fade(slice(engines, 66.5, 74.5), 0.05, 1.2)))
 writeWav('jet-roar.wav', normalise(loopify(slice(takeoff, 34, 47), 2.0)))
 writeWav('touchdown-roar.wav', normalise(fade(slice(landing, 4.2, 11.0), 0.02, 1.8)))

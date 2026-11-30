@@ -8,7 +8,7 @@
 
 import { Color, LinearMipmapLinearFilter, MeshLambertMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector4 } from 'three'
 import { AIRPORTS } from '../../config/airports'
-import { TILE } from './tileTerrain'
+import { TILE, VALLEY } from './tileTerrain'
 import { getNoiseTexture, NOISE_GLSL } from '../environment/noiseTexture'
 
 const PALETTE = {
@@ -67,6 +67,9 @@ uniform vec2 uAirports[AIRPORT_COUNT];
 uniform sampler2D uTileTex;
 uniform vec4 uTileBox;
 uniform float uTileOn;
+uniform sampler2D uValleyTex;
+uniform vec4 uValleyBox;
+uniform float uValleyOn;
 
 float tHash(vec2 p) {
   p = mod(p, 4096.0);
@@ -86,6 +89,10 @@ const FRAGMENT_COLOR = /* glsl */ `
   float dist = length(vTerrainPos - cameraPosition);
   float forest = vBiome.x;
   float dry = vBiome.y;
+#ifdef TERRAIN_SOLID_SEA
+  // Beyond 600 m the animated sea is opaque, so the sea floor under it can never be seen: do not shade it.
+  if (h < -1.5 && dist > 650.0) discard;
+#endif
 
   float macro = tNoise(wp * 0.0021);
   float mid = tNoise(wp * 0.017);
@@ -115,34 +122,58 @@ const FRAGMENT_COLOR = /* glsl */ `
     float fieldW = flatLand * lowland * (1.0 - forest) * step(3.8, h)
       * (1.0 - smoothstep(7000.0, 16000.0, dist)) * smoothstep(1500.0, 3200.0, airDist);
     if (fieldW > 0.01) {
-      vec2 q = mat2(0.8660, -0.5, 0.5, 0.8660) * wp;
-      vec2 cellSize = vec2(230.0, 160.0);
-      vec2 g = q / cellSize;
-      vec2 id = floor(g);
+      // Organic, not a grid: the ground is bent by low-frequency noise (so the boundaries curve), the fields lie in rows whose width
+      // varies and whose joints are staggered, and the direction of the rows turns slowly from one district to the next.
+      vec2 bend = vec2(tNoise(wp * 0.0017 + 11.0), tNoise(wp * 0.0017 + 37.0)) - 0.5;
+      // The small wobble (a metre-scale kink in the boundaries) is lost beyond a few km, so it is not read there.
+      float wobbleW = 1.0 - smoothstep(1500.0, 3500.0, dist);
+      vec2 wobble = wobbleW > 0.0 ? (vec2(tNoise(wp * 0.011 + 3.0), tNoise(wp * 0.011 + 9.0)) - 0.5) * wobbleW : vec2(0.0);
+      vec2 wq = wp + bend * 520.0 + wobble * 70.0;
+      float ang = 0.3 + 1.6 * tNoise(wp * 0.00006 + 5.0);
+      vec2 q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * wq;
+      float rowH = 170.0;
+      float row = floor(q.y / rowH);
+      float cellW = 120.0 + 260.0 * tHash(vec2(row, 7.3));
+      vec2 g = vec2((q.x + tHash(vec2(row, 1.9)) * cellW) / cellW, q.y / rowH);
+      vec2 id = vec2(floor(g.x), row);
       vec2 f = fract(g);
       float h1 = tHash(id + 3.7);
       float h2 = tHash(id + 41.3);
-      vec3 crop = h1 < 0.22 ? vec3(0.30, 0.52, 0.18)
-                : h1 < 0.42 ? vec3(0.70, 0.60, 0.27)
-                : h1 < 0.58 ? vec3(0.46, 0.35, 0.22)
-                : h1 < 0.80 ? vec3(0.52, 0.66, 0.30)
-                : vec3(0.22, 0.40, 0.17);
-      crop *= 0.88 + 0.24 * h2;
-      // Ploughed rows, only close up.
+      float h3 = tHash(id + 87.9);
+      // Fresh green, wheat, ploughed earth, pasture, young crop, and now and then a copse.
+      vec3 crop = h1 < 0.20 ? vec3(0.28, 0.50, 0.17)
+                : h1 < 0.38 ? vec3(0.74, 0.64, 0.30)
+                : h1 < 0.52 ? vec3(0.44, 0.33, 0.21)
+                : h1 < 0.74 ? vec3(0.46, 0.62, 0.27)
+                : h1 < 0.88 ? vec3(0.34, 0.52, 0.20)
+                : vec3(0.13, 0.25, 0.10);
+      crop *= 0.86 + 0.28 * h2;
+      crop = mix(crop, crop * vec3(1.08, 1.0, 0.86), h3 * 0.6);
+      // Mottling across each field, and (close up) rows at an angle of their own.
+      // (averages out to 1.0 at range, where each pixel covers many of its blotches)
+      float mottleW = 1.0 - smoothstep(2500.0, 4000.0, dist);
+      crop *= 1.0 + (mottleW > 0.0 ? (tNoise(wp * 0.05 + h2 * 20.0) - 0.5) * 0.24 * mottleW : 0.0);
 #ifdef TERRAIN_LITE
       float rowFade = 0.0;
 #else
       float rowFade = 1.0 - smoothstep(300.0, 1800.0, dist);
 #endif
-      float rows = sin((h2 > 0.5 ? q.x : q.y) * 1.1) * 0.5 + 0.5;
-      crop *= 1.0 - 0.10 * rows * rowFade * step(0.3, h1) * (1.0 - step(0.58, h1) * step(h1, 0.62));
+      float woods = step(0.88, h1);
+      if (rowFade > 0.0) {
+        float ra = h3 * 3.14159;
+        float rows = sin(dot(q, vec2(cos(ra), sin(ra))) * 1.1) * 0.5 + 0.5;
+        crop *= 1.0 - 0.10 * rows * rowFade * (1.0 - woods) * step(0.2, h1) * (1.0 - step(0.52, h1) * step(h1, 0.56));
+      }
+      if (woods > 0.5 && dist < 3000.0) crop = mix(crop, crop * (0.7 + 0.6 * tNoise(wp * 0.18)), 1.0 - smoothstep(1500.0, 3000.0, dist));
       // Hedgerows along the edges.
-      vec2 edgeDist = min(f, 1.0 - f) * cellSize;
-      float e = min(edgeDist.x, edgeDist.y);
-      float aa = length(fwidth(q)) * 1.2;
-      float hedge = 1.0 - smoothstep(0.9 + aa * 0.5, 2.6 + aa, e);
-      hedge *= 1.0 - smoothstep(2500.0, 9000.0, dist);
-      crop = mix(crop, vec3(0.14, 0.26, 0.11), hedge * 0.75);
+      if (dist < 9000.0) {
+        vec2 edgeDist = min(f, 1.0 - f) * vec2(cellW, rowH);
+        float e = min(edgeDist.x, edgeDist.y);
+        float aa = length(fwidth(q)) * 1.2;
+        float hedge = 1.0 - smoothstep(0.9 + aa * 0.5, 2.6 + aa, e);
+        hedge *= 1.0 - smoothstep(2500.0, 9000.0, dist);
+        crop = mix(crop, vec3(0.14, 0.26, 0.11), hedge * 0.75);
+      }
       col = mix(col, crop * (0.92 + 0.16 * macro), fieldW * 0.9);
     }
   }
@@ -155,6 +186,16 @@ const FRAGMENT_COLOR = /* glsl */ `
     if (tw > 0.0) {
       vec3 tc = texture2D(uTileTex, tq).rgb;
       col = mix(col, tc * 1.08, tw * 0.88);
+    }
+  }
+  // The river valley: its painted ground, with the river channels in blue.
+  if (uValleyOn > 0.5 && h > 2.0) {
+    vec2 vq = (wp - uValleyBox.xy) / (2.0 * uValleyBox.z) + 0.5;
+    vec2 ved = min(vq, 1.0 - vq) * 2.0 * uValleyBox.z;
+    float vw = smoothstep(0.0, uValleyBox.w, min(ved.x, ved.y));
+    if (vw > 0.0) {
+      vec3 vc = texture2D(uValleyTex, vq).rgb;
+      col = mix(col, vc * 1.08, vw);
     }
   }
 
@@ -174,6 +215,17 @@ const FRAGMENT_COLOR = /* glsl */ `
   if (h < 0.0) {
     col = mix(uSand, uSeabed, smoothstep(0.0, -6.0, h));
     col = mix(col, uSeabedDeep, smoothstep(-6.0, -60.0, h));
+  }
+
+  // The shoreline: sand darkened where the waves reach, a line of foam that washes up and back, and turquoise shallows.
+  if (dist < 4500.0 && h > -4.0 && h < 1.6) {
+    float swash = 0.3 + 0.28 * sin(uTime * 0.75 + tNoise(wp * 0.012) * 6.2832);
+    float lap = 1.0 - smoothstep(0.0, 0.4, abs(h - swash));
+    float lace = 0.5 + 0.5 * tNoise(wp * 0.45 + vec2(uTime * 0.05, 0.0));
+    float near = 1.0 - smoothstep(1200.0, 4500.0, dist);
+    col *= mix(1.0, 0.78, (1.0 - smoothstep(0.25, 1.5, h)) * step(0.0, h));
+    col = mix(col, vec3(0.93, 0.96, 0.97), lap * lace * near * 0.8 * step(-0.2, h));
+    col = mix(col, vec3(0.2, 0.62, 0.64), (1.0 - smoothstep(-3.5, 0.0, h)) * step(h, 0.0) * 0.55 * near);
   }
 
   // Close-up detail: blotches at a few metres, grain below a metre.
@@ -232,34 +284,45 @@ const FRAGMENT_NORMAL = /* glsl */ `
 `
 
 /** Shared terrain material; dispose it when the terrain unmounts. */
-export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full'): MeshLambertMaterial {
+export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', solidSea = false): MeshLambertMaterial {
   const lite = detail === 'lite'
-  const defines = lite ? '#define TERRAIN_LITE\n' : detail === 'mid' ? '#define TERRAIN_MID\n' : ''
+  const defines = (lite ? '#define TERRAIN_LITE\n' : detail === 'mid' ? '#define TERRAIN_MID\n' : '') + (solidSea ? '#define TERRAIN_SOLID_SEA\n' : '')
   // Lambert, not PBR: the ground is matte, and this skips the specular terms for every pixel of the screen it covers.
   const material = new MeshLambertMaterial({ color: 0xffffff })
   const uniforms: Record<string, { value: Color }> = {}
   for (const [name, hex] of Object.entries(PALETTE)) uniforms[name] = { value: new Color(hex) }
   // Animated from outside: the clock and how strong the cloud shadows are (weather and time of day).
   const live = { uTime: { value: 0 }, uCloudShade: { value: 0.16 } }
-  const tile = { uTileTex: { value: null as Texture | null }, uTileBox: { value: new Vector4(TILE.cx, TILE.cz, TILE.half, TILE.fade) }, uTileOn: { value: 0 } }
-  // The tile's colour map streams in after the terrain starts; until it arrives the procedural colours show.
+  const tile = {
+    uTileTex: { value: null as Texture | null },
+    uTileBox: { value: new Vector4(TILE.cx, TILE.cz, TILE.half, TILE.fade) },
+    uTileOn: { value: 0 },
+    uValleyTex: { value: null as Texture | null },
+    uValleyBox: { value: new Vector4(VALLEY.cx, VALLEY.cz, VALLEY.half, VALLEY.fade) },
+    uValleyOn: { value: 0 },
+  }
+  // The tiles' colour maps stream in after the terrain starts; until they arrive the procedural colours show.
   let disposed = false
-  new TextureLoader().load(`${import.meta.env.BASE_URL}terrain/tile-colour.webp`, (tex) => {
-    if (disposed) {
-      tex.dispose()
-      return
-    }
-    tex.flipY = false
-    tex.colorSpace = SRGBColorSpace
-    tex.minFilter = LinearMipmapLinearFilter
-    tex.anisotropy = 4
-    tex.needsUpdate = true
-    tile.uTileTex.value = tex
-    tile.uTileOn.value = 1
-  })
+  const loadColour = (file: string, tex: { value: Texture | null }, on: { value: number }) =>
+    new TextureLoader().load(`${import.meta.env.BASE_URL}terrain/${file}`, (t) => {
+      if (disposed) {
+        t.dispose()
+        return
+      }
+      t.flipY = false
+      t.colorSpace = SRGBColorSpace
+      t.minFilter = LinearMipmapLinearFilter
+      t.anisotropy = 4
+      t.needsUpdate = true
+      tex.value = t
+      on.value = 1
+    })
+  loadColour('tile-colour.webp', tile.uTileTex, tile.uTileOn)
+  loadColour('valley-colour.webp', tile.uValleyTex, tile.uValleyOn)
   material.addEventListener('dispose', () => {
     disposed = true
     tile.uTileTex.value?.dispose()
+    tile.uValleyTex.value?.dispose()
   })
   material.userData.live = live
   material.onBeforeCompile = (shader) => {
@@ -276,6 +339,6 @@ ${VERTEX_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_COLOR}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAGMENT_NORMAL}`)
   }
-  material.customProgramCacheKey = () => `flysim-terrain-v9-${detail}`
+  material.customProgramCacheKey = () => `flysim-terrain-v14-${detail}${solidSea ? '-s' : ''}`
   return material
 }

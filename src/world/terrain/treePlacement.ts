@@ -10,6 +10,7 @@
  * suitable land, clumped into woods by forestAt.
  */
 
+import { CITY, CITY_HALF_EXTENT } from '../../config/city'
 import { AIRPORT_BLEND, AIRPORT_FLAT_ZONE, APPROACH_CORRIDOR, DEPARTURE_CORRIDOR, WORLD, type Rect } from '../../config/world'
 import type { TerrainSampler } from '../../simulation/types'
 import { mulberry32 } from '../util/random'
@@ -33,6 +34,8 @@ function grow(r: Rect, m: number): Rect {
   return { minX: r.minX - m, maxX: r.maxX + m, minZ: r.minZ - m, maxZ: r.maxZ + m }
 }
 const NO_TREES: readonly Rect[] = [
+  // The city, and a margin round it.
+  { minX: CITY.x - CITY_HALF_EXTENT - 80, maxX: CITY.x + CITY_HALF_EXTENT + 80, minZ: CITY.z - CITY_HALF_EXTENT - 80, maxZ: CITY.z + CITY_HALF_EXTENT + 80 },
   grow(AIRPORT_FLAT_ZONE, AIRPORT_BLEND * 0.5),
   grow(APPROACH_CORRIDOR, 150),
   grow(DEPARTURE_CORRIDOR, 150),

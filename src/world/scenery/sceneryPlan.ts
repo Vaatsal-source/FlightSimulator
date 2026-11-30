@@ -7,6 +7,7 @@
  */
 
 import { AIRPORTS } from '../../config/airports'
+import { BUILDING_VARIANTS, buildingName, CITY, CITY_HALF_EXTENT, type BuildingKind } from '../../config/city'
 import { WORLD } from '../../config/world'
 import type { TerrainSampler } from '../../simulation/types'
 import { treesExcludedAt } from '../terrain/treePlacement'
@@ -22,10 +23,23 @@ export interface House {
   color: [number, number, number]
 }
 
+/** A townhouse on a village's main street (a larger model, drawn only close up). */
+export interface TownBuilding {
+  x: number
+  z: number
+  yaw: number
+  /** Which townhouse of the library (1-based). */
+  variant: number
+}
+
 export interface Village {
   x: number
   z: number
   houses: House[]
+  /** Direction of the main street (rad): the street runs along (cos, sin). */
+  theta: number
+  /** Townhouses along the main street, where the village is big enough to be a town. */
+  centre: TownBuilding[]
   /** The big building (church / hall / silo) at the centre, if any. */
   landmark: { x: number; z: number; r: number; h: number } | null
 }
@@ -132,7 +146,121 @@ function planVillage(rand: () => number, x: number, z: number): Village {
     }
   }
   const landmark = rand() < 0.7 ? { x: x + uz * 26, z: z - ux * 26, r: 3 + rand() * 1.5, h: 14 + rand() * 10 } : null
-  return { x, z, houses, landmark }
+  return { x, z, houses, theta, centre: [], landmark }
+}
+
+/** The way a model's front faces, relative to its +z axis (the Quaternius townhouses face +z). */
+const FRONT = 0
+
+/**
+ * Where the big villages get townhouses: two or three along the main street, close to it, facing it. Uses a stream of its own, so the
+ * rest of the village (and everything planned after it) is exactly as it was before there were townhouses.
+ */
+function planTownCentre(v: Village): void {
+  if (v.houses.length < 10) return
+  const rand = rng((Math.imul(Math.round(v.x), 73856093) ^ Math.imul(Math.round(v.z), 19349663)) >>> 0)
+  if (rand() > 0.75) return
+  const ux = Math.cos(v.theta)
+  const uz = Math.sin(v.theta)
+  const count = v.houses.length >= 16 ? 3 : 2
+  for (let k = 0; k < count; k++) {
+    const side = k % 2 === 0 ? 1 : -1
+    const u = (k - (count - 1) / 2) * 30 + (rand() - 0.5) * 6
+    const off = side * (11 + rand() * 2)
+    const x = v.x + ux * u - uz * off
+    const z = v.z + uz * u + ux * off
+    // Local +z toward the street: (sin yaw, cos yaw) = side * (uz, -ux).
+    const yaw = Math.atan2(side * uz, -side * ux) + FRONT
+    v.centre.push({ x, z, yaw, variant: 1 + Math.floor(rand() * BUILDING_VARIANTS.townhouse) })
+  }
+  // The ordinary houses that would stand where the townhouses do give way to them.
+  v.houses = v.houses.filter((h) => v.centre.every((c) => Math.hypot(h.x - c.x, h.z - c.z) > 22))
+}
+
+export interface CityLot {
+  x: number
+  z: number
+  yaw: number
+  /** A building of the library, by name. */
+  name: string
+  /** Stretch across the footprint and in height. */
+  sxz: number
+  sy: number
+}
+
+export interface CityStreet {
+  /** One block of street, end to end (m, world), and its width. */
+  x0: number
+  z0: number
+  x1: number
+  z1: number
+  width: number
+}
+
+export interface CityPlan {
+  lots: CityLot[]
+  streets: CityStreet[]
+}
+
+/** The city: skyscrapers in the middle, towers round them, then mid-rise blocks and low-rise buildings at the edge. Pure and deterministic. */
+export function planCity(): CityPlan {
+  const rand = rng(0xc17e5)
+  const c = Math.cos(CITY.yaw)
+  const s = Math.sin(CITY.yaw)
+  /** Grid coordinates (in metres from the centre) to the world. */
+  const world = (ox: number, oz: number) => ({ x: CITY.x + ox * c + oz * s, z: CITY.z - ox * s + oz * c })
+  const half = (CITY.blocks - 1) / 2
+  const pick = (kind: BuildingKind) => buildingName(kind, 1 + Math.floor(rand() * BUILDING_VARIANTS[kind]))
+  const lots: CityLot[] = []
+  for (let i = -half; i <= half; i++) {
+    for (let j = -half; j <= half; j++) {
+      const d = Math.hypot(i, j) / (half * 1.25)
+      if (d > 0.5 && rand() < 0.08) continue
+      const r = rand()
+      let kind: BuildingKind
+      let sxz: number
+      let sy: number
+      if (d < 0.3) {
+        kind = 'skyscraper'
+        sxz = 1.15 + rand() * 0.4
+        sy = 0.85 + rand() * 0.35
+      } else if (d < 0.58) {
+        kind = r < 0.55 ? 'skyscraper' : 'tower'
+        sxz = kind === 'skyscraper' ? 1.1 + rand() * 0.35 : 1.7 + rand() * 0.7
+        sy = kind === 'skyscraper' ? 0.62 + rand() * 0.3 : 0.85 + rand() * 0.35
+      } else if (d < 0.86) {
+        kind = r < 0.5 ? 'tower' : 'midrise'
+        sxz = kind === 'tower' ? 1.6 + rand() * 0.7 : 1.0 + rand() * 0.4
+        sy = kind === 'tower' ? 0.7 + rand() * 0.35 : 0.8 + rand() * 0.5
+      } else {
+        kind = r < 0.5 ? 'midrise' : 'lowrise'
+        sxz = kind === 'midrise' ? 0.95 + rand() * 0.35 : 1.3 + rand() * 0.8
+        sy = kind === 'midrise' ? 0.65 + rand() * 0.45 : 0.9 + rand() * 0.6
+      }
+      const p = world(i * CITY.pitch, j * CITY.pitch)
+      // Facing along one of the street directions.
+      const yaw = CITY.yaw + Math.floor(rand() * 4) * (Math.PI / 2)
+      lots.push({ x: p.x, z: p.z, yaw, name: pick(kind), sxz, sy })
+    }
+  }
+  // Streets: a line between every two rows and columns of lots and round the outside, in lengths of one block.
+  const streets: CityStreet[] = []
+  const width = CITY.pitch - CITY.lot
+  for (let k = 0; k <= CITY.blocks; k++) {
+    const line = (k - CITY.blocks / 2) * CITY.pitch
+    for (let b = 0; b < CITY.blocks; b++) {
+      const a = (b - CITY.blocks / 2) * CITY.pitch
+      const e = a + CITY.pitch
+      // A street along the grid's x axis at z = line, and one along z at x = line.
+      const p0 = world(a, line)
+      const p1 = world(e, line)
+      streets.push({ x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z, width })
+      const q0 = world(line, a)
+      const q1 = world(line, e)
+      streets.push({ x0: q0.x, z0: q0.z, x1: q1.x, z1: q1.z, width })
+    }
+  }
+  return { lots, streets }
 }
 
 export function planScenery(terrain: TerrainSampler): SceneryPlan {
@@ -147,11 +275,15 @@ export function planScenery(terrain: TerrainSampler): SceneryPlan {
       const keep = rand() < 0.4
       if (!keep || Math.hypot(x, z) > half) continue
       if (!farFromAirports(x, z, AIRPORT_CLEAR) || !clearOfRestrictions(x, z, 420)) continue
+      if (Math.hypot(x - CITY.x, z - CITY.z) < CITY_HALF_EXTENT + 700) continue
       if (!buildable(terrain, x, z, 0.06)) continue
       const v = planVillage(rand, x, z)
       // Drop any house that ends up on water, a slope or a restricted zone.
       v.houses = v.houses.filter((h) => buildable(terrain, h.x, h.z, 0.12) && !treesExcludedAt(h.x, h.z))
-      if (v.houses.length >= 5) villages.push(v)
+      if (v.houses.length >= 5) {
+        planTownCentre(v)
+        villages.push(v)
+      }
     }
   }
 

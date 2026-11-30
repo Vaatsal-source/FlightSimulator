@@ -23,7 +23,7 @@
 import { APPROACH_CORRIDOR, DEPARTURE_CORRIDOR, RUNWAY, WORLD, type Rect } from '../../config/world'
 import { RING_COURSE } from '../../game/courses'
 import { AIRPORT_SITES, APPROACH_CARVE_BASE, APPROACH_FADE, APPROACH_HALF_WIDTH, APPROACH_LENGTH, APPROACH_SLOPE, FLAT_MARGIN, PAD } from './airportTerrain'
-import { TILE, tileForest, tileRelief01, tileWeight } from './tileTerrain'
+import { TILE, VALLEY, tileForest, tileRelief01, tileWeight, valleyForest, valleyRelief01, valleyWeight } from './tileTerrain'
 import { erodedFbm2, fbm2, gradNoise2, ridgedGrad2, smoothstep, valueNoise2 } from './noise'
 
 // ---------------------------------------------------------------- helpers
@@ -516,6 +516,13 @@ export function baseHeightAt(x: number, z: number): number {
       const ridge = ridgedGrad2(x * (1 / 900), z * (1 / 900), 3, S_TILE + 3)
       h += tw * (TILE.amplitude * Math.pow(t, 1.35) + 70 * t * e + 55 * t * ridge)
     }
+    // The baked river valley: braided channels cut into low country, with a little eroded detail on its slopes.
+    const vw = valleyWeight(x, z) * smoothstep(800, 5000, cMain)
+    if (vw > 0) {
+      const t = valleyRelief01(x, z)
+      const e = erodedFbm2(x * (1 / 900), z * (1 / 900), 3, S_TILE + 11)
+      h += vw * (VALLEY.amplitude * Math.pow(t, 1.15) + 26 * t * e)
+    }
     h = carveLakes(x, z, h)
   } else {
     // ---- sea: shelf, then deep water
@@ -543,7 +550,10 @@ export function forestAt(x: number, z: number): number {
   const f = smoothstep(-0.08, 0.22, n)
   // Inside the mountain tile the forest follows its own map: woods in the valleys, bare rock and snow up high.
   const tw = tileWeight(x, z)
-  return tw > 0 ? f + (tileForest(x, z) - f) * tw : f
+  if (tw > 0) return f + (tileForest(x, z) - f) * tw
+  // The river valley: woods on its slopes, open ground and gravel on the river beds.
+  const vw = valleyWeight(x, z)
+  return vw > 0 ? f + (valleyForest(x, z) - f) * vw : f
 }
 
 /** Dryness 0..1 (dry grass patches); shared by the ground shader and tree types. */

@@ -14,17 +14,22 @@ import type { QualityProfile } from '../../config/quality'
 import type { TimeOfDay, Weather } from '../types'
 import { displayColor, environmentFor } from './constants'
 import { snapWaterCenter } from './envMath'
+import { getNoiseTexture, NOISE_GLSL } from './noiseTexture'
 
 /** Side of the water square (m). Covers the 100 km world and the horizon beyond the 60 km far plane. */
 const WATER_SIZE = 140000
 
-/** The sea's waves: direction, wavelength (m), height (m) and the distances over which each fades out. */
+/**
+ * The sea's waves: direction, wavelength (m) and height (m). Each fades out where a pixel on the water spans a good part of its
+ * wavelength (the view's footprint on the sea, which grows with distance and at grazing angles); wider than that, a wave only
+ * aliases into regular stripes and shimmer.
+ */
 const WAVES = [
-  { dir: [1.0, 0.35], len: 90, amp: 0.9, from: 4000, to: 12000 },
-  { dir: [-0.4, 1.0], len: 37, amp: 0.36, from: 1800, to: 6000 },
-  { dir: [0.8, -0.7], len: 15, amp: 0.14, from: 700, to: 2500 },
-  { dir: [-0.9, -0.3], len: 6.3, amp: 0.05, from: 250, to: 900 },
-  { dir: [0.2, 1.0], len: 2.6, amp: 0.02, from: 80, to: 350 },
+  { dir: [1.0, 0.35], len: 90, amp: 0.9 },
+  { dir: [-0.4, 1.0], len: 37, amp: 0.36 },
+  { dir: [0.8, -0.7], len: 15, amp: 0.14 },
+  { dir: [-0.9, -0.3], len: 6.3, amp: 0.05 },
+  { dir: [0.2, 1.0], len: 2.6, amp: 0.02 },
 ] as const
 
 const f = (n: number) => n.toFixed(6)
@@ -32,8 +37,8 @@ const WAVE_CODE = WAVES.map((w) => {
   const l = Math.hypot(w.dir[0], w.dir[1])
   const k = (2 * Math.PI) / w.len
   const speed = Math.sqrt(9.81 * k)
-  const fade = `(1.0 - smoothstep(${f(w.from)}, ${f(w.to)}, dist))`
-  return `  if (dist < ${f(w.to)}) s += wave(p, vec2(${f(w.dir[0] / l)}, ${f(w.dir[1] / l)}), ${f(k)}, ${f(speed)}, ${f(w.amp)} * ${fade});`
+  const fade = `(1.0 - smoothstep(${f(w.len * 0.1)}, ${f(w.len * 0.45)}, foot))`
+  return `  if (foot < ${f(w.len * 0.45)}) s += wave(p, vec2(${f(w.dir[0] / l)}, ${f(w.dir[1] / l)}), ${f(k)}, ${f(speed)}, ${f(w.amp)} * ${fade});`
 }).join('\n')
 
 const VERTEX = /* glsl */ `
@@ -65,7 +70,11 @@ uniform vec3 uShallow;
 uniform vec3 uHorizon;
 uniform vec3 uZenith;
 uniform float uLight;
+/** Sea state: how much the swell is exaggerated, and how many whitecaps break. */
+uniform float uChop;
+uniform float uFoam;
 varying vec3 vWorld;
+${NOISE_GLSL}
 
 // Slope (d height / d xz) of one sine wave: the direction, wavenumber k, angular speed w (both constants, worked out in JS, not per pixel)
 // and the amplitude already faded for distance.
@@ -78,10 +87,35 @@ void main() {
   float dist = length(toCam);
   vec3 V = toCam / dist;
   vec2 p = vWorld.xz;
+  // Metres of sea one pixel covers along the view (about a 0.12 degree pixel), stretched at glancing angles.
+  float foot = dist * 0.0022 / (V.y + 0.04);
 
   // Fine octaves fade out with distance, so the far sea does not shimmer; beyond their range they cost nothing at all.
   vec2 s = vec2(0.0);
+  // The wave trains are bent by a slow warp, so the crests curve and bunch instead of running in dead-straight parallel lines.
+  vec2 warp = (vec2(tNoise(p * 0.0035), tNoise(p * 0.0035 + 17.3)) - 0.5) * 90.0;
+  p += warp;
 ${WAVE_CODE}
+
+  s *= uChop;
+  vec2 swell = s;
+  // Whitecaps break on the steepest crests (taken from the swell alone, before the ripples), broken up by a slow noise.
+  float foam = 0.0;
+  if (dist < 6000.0) {
+    float cap = tNoise(p * 0.05 + vec2(uTime * 0.03, 0.0));
+    float crest = length(swell) + 0.4 * (cap - 0.5);
+    foam = smoothstep(0.26, 0.4, crest) * uFoam * (1.0 - smoothstep(1500.0, 6000.0, dist));
+  }
+  // Close to the camera the swell is joined by ripples: two scrolling layers of the shared noise texture, read as a slope.
+  float rf = 1.0 - smoothstep(120.0, 800.0, dist);
+  if (rf > 0.0) {
+    vec2 q1 = p * 0.28 + vec2(uTime * 0.18, uTime * 0.07);
+    vec2 q2 = p * 0.75 + vec2(-uTime * 0.12, uTime * 0.21);
+    float a1 = tNoise(q1);
+    float a2 = tNoise(q2);
+    s += rf * (vec2(tNoise(q1 + vec2(0.37, 0.0)) - a1, tNoise(q1 + vec2(0.0, 0.37)) - a1) * 0.22
+             + vec2(tNoise(q2 + vec2(0.37, 0.0)) - a2, tNoise(q2 + vec2(0.0, 0.37)) - a2) * 0.12);
+  }
 
   vec3 N = normalize(vec3(-s.x, 1.0, -s.y));
   float ndv = clamp(dot(N, V), 0.0, 1.0);
@@ -90,20 +124,28 @@ ${WAVE_CODE}
   vec3 R = reflect(-V, N);
   float ry = clamp(R.y, 0.0, 1.0);
   vec3 sky = mix(uHorizon, uZenith, pow(ry, 0.5));
-
-  // Depth-free shallow tint: lighter at glancing angles and on wave faces.
-  float tint = clamp(0.2 + 0.55 * pow(1.0 - ndv, 1.5) + length(s) * 1.2, 0.0, 1.0);
-  vec3 body = mix(uDeep, uShallow, tint) * uLight;
-  vec3 col = mix(body, sky, fres);
-
+  // The bright haze round the sun is mirrored too, not only the glint.
   float sd = max(dot(R, uSunDir), 0.0) * step(0.0, R.y);
+  sky += uSunColor * (0.08 * pow(sd, 6.0));
+
+  // Depth-free shallow tint: lighter at glancing angles and on wave faces, with broad patches of clearer and darker water.
+  float patchTint = tNoise(p * 0.0011) - 0.5;
+  float tint = clamp(0.2 + 0.55 * pow(1.0 - ndv, 1.5) + length(swell) * 1.2 + 0.28 * patchTint, 0.0, 1.0);
+  vec3 body = mix(uDeep, uShallow, tint) * uLight;
+  // Light shining through the waves facing away from the sun: the crests glow a green-blue.
+  float back = pow(max(dot(-V, uSunDir), 0.0), 3.0) * clamp(length(swell) * 5.0, 0.0, 1.0) * max(uSunDir.y, 0.0);
+  body += uShallow * vec3(0.5, 0.95, 0.85) * (0.55 * back) * uLight;
+  vec3 col = mix(body, sky, fres);
+  // Foam: white, lit like the sky, and it shows through the glint.
+  vec3 foamCol = mix(vec3(0.74, 0.8, 0.84), vec3(1.0), uLight) * (0.35 + 0.65 * uLight);
+  col = mix(col, foamCol, clamp(foam, 0.0, 1.0) * 0.85);
+
   // Sun glitter: the sharp core is kept but capped, so it sparkles instead of burning white patches into the sea.
   float sd2 = sd * sd;
   float sd4 = sd2 * sd2;
   float sd8 = sd4 * sd4;
   float sd64 = sd8 * sd8 * sd8 * sd8 * sd8 * sd8 * sd8 * sd8;
   float glint = min(pow(sd, 700.0) * 4.0, 1.6) + sd64 * sd8 * 0.35;
-  col += uSunColor * glint;
 
   // Slightly see-through only right next to the camera, so the seabed tints the shallows. Further out the water is solid:
   // the sea floor is coarse chunks there, and through even a thin film they showed as dark square patches.
@@ -149,6 +191,9 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
             uHorizon: { value: new Color() },
             uZenith: { value: new Color() },
             uLight: { value: look.waterLight },
+            uChop: { value: 1 },
+            uFoam: { value: 0.3 },
+            uNoiseTex: { value: getNoiseTexture() },
           },
         ]),
         vertexShader: VERTEX,
@@ -171,6 +216,9 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
       u.uHorizon.value.copy(displayColor(look.horizonColor))
       u.uZenith.value.copy(displayColor(look.zenithColor))
       u.uLight.value = look.waterLight
+      // Sea state follows the weather: a storm heaps the sea up and breaks it white.
+      u.uChop.value = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
+      u.uFoam.value = weather === 'thunderstorm' ? 1.2 : weather === 'overcast' ? 0.55 : weather === 'fog' ? 0.2 : 0.3
     } else {
       material.color.set(look.waterDeep).lerp(new Color(look.waterShallow), 0.35).multiplyScalar(look.waterLight)
     }

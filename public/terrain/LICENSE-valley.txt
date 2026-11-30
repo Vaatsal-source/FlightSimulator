@@ -1,0 +1,11 @@
+Model Information:
+* title:	river_valley
+* source:	https://sketchfab.com/3d-models/river-valley-4655057a26b84da6ac0c76a2239cdbd0
+* author:	Kubocarte (https://sketchfab.com/Kubocarte)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "river_valley" (https://sketchfab.com/3d-models/river-valley-4655057a26b84da6ac0c76a2239cdbd0) by Kubocarte (https://sketchfab.com/Kubocarte) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,12 +1,14 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  Group,
   InstancedMesh,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
 } from 'three'
@@ -14,13 +16,20 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { TerrainSampler } from '../../simulation/types'
 import { getTelemetry } from '../../state/telemetry'
 import { MeshBuilder } from '../airport/meshBuilder'
-import { planScenery, TURBINE, type Road, type Village } from './sceneryPlan'
+import { CITY } from '../../config/city'
+import { loadBuildings, type BuildingLibrary } from './buildingLibrary'
+import { buildCity, buildTownCentre } from './cityBuilder'
+import { planCity, planScenery, TURBINE, type Road, type SceneryPlan, type Village } from './sceneryPlan'
 
 /** Villages, roads and turbines are only drawn within this range of the camera (m). */
 const VILLAGE_RANGE = 9000
 const ROAD_RANGE = 8000
 const TURBINE_RANGE = 14000
 const DEG = Math.PI / 180
+/** The city is drawn within this range of the camera; a town's townhouses are built within the second and drawn within the third (m). */
+const CITY_RANGE = 17000
+const TOWN_BUILD_RANGE = 3200
+const TOWN_RANGE = 1900
 
 function villageGeometry(v: Village, terrain: TerrainSampler): BufferGeometry {
   const b = new MeshBuilder()
@@ -80,6 +89,7 @@ function roadGeometry(r: Road, terrain: TerrainSampler): BufferGeometry {
 }
 
 interface Built {
+  plan: SceneryPlan
   villages: { mesh: Mesh; x: number; z: number }[]
   roads: { mesh: Mesh; x: number; z: number }[]
   towers: Mesh | null
@@ -177,7 +187,7 @@ function build(terrain: TerrainSampler): Built {
     })
     beacons.name = 'mast-beacons'
   }
-  return { villages, roads, towers, rotors, turbinePos, masts, beacons, disposables }
+  return { plan, villages, roads, towers, rotors, turbinePos, masts, beacons, disposables }
 }
 
 /** Villages, roads, wind farms and radio masts across the open country. */
@@ -188,6 +198,46 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
 
   const tmp = useMemo(() => new Object3D(), [])
 
+  // The detailed buildings: the city, and the townhouses of the bigger villages. They load after the first frame; until then (or if the
+  // file is missing) the simple procedural houses are all there is.
+  const [library, setLibrary] = useState<BuildingLibrary | null>(null)
+  useEffect(() => {
+    let alive = true
+    void loadBuildings().then((lib) => alive && setLibrary(lib))
+    return () => {
+      alive = false
+    }
+  }, [])
+  const detail = useMemo(() => {
+    const group = new Group()
+    group.name = 'detailed-buildings'
+    const disposables: { dispose(): void }[] = []
+    // Matte, like the ground (a PBR material under this sun turns the pale walls white), and a little darker than the model's own colours.
+    const material = new MeshLambertMaterial({ vertexColors: true, color: 0xcfcfcf })
+    disposables.push(material)
+    let city: Group | null = null
+    if (library) {
+      const geo = buildCity(planCity(), library, terrain, CITY.lot)
+      const buildings = new Mesh(geo.buildings, material)
+      const ground = new Mesh(geo.ground, material)
+      buildings.frustumCulled = true
+      city = new Group()
+      city.name = 'city'
+      city.add(ground, buildings)
+      city.visible = false
+      group.add(city)
+      disposables.push(geo.buildings, geo.ground)
+    }
+    return { group, city, material, disposables, towns: new Map<number, Mesh>() }
+  }, [library, terrain])
+  useEffect(
+    () => () => {
+      detail.disposables.forEach((d) => d.dispose())
+      for (const m of detail.towns.values()) m.geometry.dispose()
+    },
+    [detail],
+  )
+
   useFrame(({ clock }) => {
     const p = camera.position
     const near = (x: number, z: number, r: number): boolean => {
@@ -196,6 +246,21 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
       return dx * dx + dz * dz < r * r
     }
     for (const v of built.villages) v.mesh.visible = near(v.x, v.z, VILLAGE_RANGE)
+    if (detail.city) detail.city.visible = near(CITY.x, CITY.z, CITY_RANGE)
+    if (library) {
+      built.plan.villages.forEach((v, i) => {
+        if (v.centre.length === 0) return
+        let mesh = detail.towns.get(i)
+        if (!mesh) {
+          if (!near(v.x, v.z, TOWN_BUILD_RANGE)) return
+          mesh = new Mesh(buildTownCentre(v.centre, library, terrain), detail.material)
+          mesh.name = 'town-centre'
+          detail.towns.set(i, mesh)
+          detail.group.add(mesh)
+        }
+        mesh.visible = near(v.x, v.z, TOWN_RANGE)
+      })
+    }
     for (const r of built.roads) r.mesh.visible = near(r.x, r.z, ROAD_RANGE)
     if (built.rotors) {
       // Rotors turn to face the wind and spin faster in a stronger one.
@@ -226,6 +291,7 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
 
   return (
     <group name="scenery">
+      <primitive object={detail.group} />
       {built.villages.map((v, i) => (
         <primitive key={`v${i}`} object={v.mesh} />
       ))}

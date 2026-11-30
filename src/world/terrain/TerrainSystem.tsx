@@ -27,7 +27,7 @@ export function TerrainSystem({
   timeOfDay?: TimeOfDay
 }) {
   const { terrainViewDistance, terrainLodBias, shadows } = profile
-  const material = useMemo(() => createTerrainMaterial(profile.terrainDetail), [profile.terrainDetail])
+  const material = useMemo(() => createTerrainMaterial(profile.terrainDetail, profile.waterDetail === 'animated'), [profile.terrainDetail, profile.waterDetail])
   const root = useRef<Group>(null)
   const streamer = useRef<TerrainStreamer | null>(null)
 

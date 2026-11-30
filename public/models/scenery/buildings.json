@@ -1,0 +1,290 @@
+[
+ {
+  "name": "midrise-01",
+  "kind": "midrise",
+  "source": "Large Building-1bt4yYKmuK",
+  "w": 37.2,
+  "d": 37.2,
+  "h": 50.4,
+  "tris": 1400
+ },
+ {
+  "name": "midrise-02",
+  "kind": "midrise",
+  "source": "Large Building-3IhrYZp6tP",
+  "w": 37.2,
+  "d": 40.2,
+  "h": 62.4,
+  "tris": 1608
+ },
+ {
+  "name": "midrise-03",
+  "kind": "midrise",
+  "source": "Large Building-h7Jaq7bqMq",
+  "w": 69.6,
+  "d": 54.6,
+  "h": 74.4,
+  "tris": 2138
+ },
+ {
+  "name": "midrise-04",
+  "kind": "midrise",
+  "source": "Large Building-JgGLJH2iXj",
+  "w": 25.2,
+  "d": 25.2,
+  "h": 50.4,
+  "tris": 840
+ },
+ {
+  "name": "midrise-05",
+  "kind": "midrise",
+  "source": "Large Building-ppwtREejXg",
+  "w": 61.2,
+  "d": 37.2,
+  "h": 50.4,
+  "tris": 2364
+ },
+ {
+  "name": "midrise-06",
+  "kind": "midrise",
+  "source": "Large Building-sxXonOmtct",
+  "w": 61.2,
+  "d": 25.35,
+  "h": 45,
+  "tris": 1388
+ },
+ {
+  "name": "midrise-07",
+  "kind": "midrise",
+  "source": "Large Building",
+  "w": 29.1,
+  "d": 25.2,
+  "h": 50.4,
+  "tris": 950
+ },
+ {
+  "name": "tower-01",
+  "kind": "tower",
+  "source": "Low Building-4RoPd9BkSx",
+  "w": 19,
+  "d": 19,
+  "h": 75.05,
+  "tris": 178
+ },
+ {
+  "name": "tower-02",
+  "kind": "tower",
+  "source": "Low Building-9fEKMpTsAi",
+  "w": 19,
+  "d": 19,
+  "h": 85.5,
+  "tris": 128
+ },
+ {
+  "name": "tower-03",
+  "kind": "tower",
+  "source": "Low Building-AXFdNPAEc9",
+  "w": 19,
+  "d": 19,
+  "h": 76,
+  "tris": 156
+ },
+ {
+  "name": "tower-04",
+  "kind": "tower",
+  "source": "Low Building-dYEbYdPfJr",
+  "w": 19,
+  "d": 19,
+  "h": 79.8,
+  "tris": 268
+ },
+ {
+  "name": "tower-05",
+  "kind": "tower",
+  "source": "Low Building-sObKC8Mio2",
+  "w": 19,
+  "d": 19,
+  "h": 84.55,
+  "tris": 180
+ },
+ {
+  "name": "tower-06",
+  "kind": "tower",
+  "source": "Low Building-tuieC1Pj0a",
+  "w": 19,
+  "d": 19,
+  "h": 66.5,
+  "tris": 92
+ },
+ {
+  "name": "tower-07",
+  "kind": "tower",
+  "source": "Low Building-XsFOzw8E5N",
+  "w": 19,
+  "d": 19,
+  "h": 66.5,
+  "tris": 160
+ },
+ {
+  "name": "tower-08",
+  "kind": "tower",
+  "source": "Low Building-zfjlejAxB7",
+  "w": 19,
+  "d": 19,
+  "h": 67.45,
+  "tris": 124
+ },
+ {
+  "name": "tower-09",
+  "kind": "tower",
+  "source": "Low Building",
+  "w": 19,
+  "d": 19,
+  "h": 70.3,
+  "tris": 140
+ },
+ {
+  "name": "skyscraper-01",
+  "kind": "skyscraper",
+  "source": "Skyscraper-BwEXdOoUSO",
+  "w": 47.12,
+  "d": 51.98,
+  "h": 209,
+  "tris": 986
+ },
+ {
+  "name": "skyscraper-02",
+  "kind": "skyscraper",
+  "source": "Skyscraper-jIRx0AhYOR",
+  "w": 47.12,
+  "d": 47.12,
+  "h": 109.44,
+  "tris": 572
+ },
+ {
+  "name": "skyscraper-03",
+  "kind": "skyscraper",
+  "source": "Skyscraper-obYD8hWLTZ",
+  "w": 47.12,
+  "d": 47.12,
+  "h": 119.7,
+  "tris": 1578
+ },
+ {
+  "name": "skyscraper-04",
+  "kind": "skyscraper",
+  "source": "Skyscraper-PsPe0MzK0E",
+  "w": 47.12,
+  "d": 51.98,
+  "h": 155.04,
+  "tris": 956
+ },
+ {
+  "name": "skyscraper-05",
+  "kind": "skyscraper",
+  "source": "Skyscraper-XST1j6kYsL",
+  "w": 47.12,
+  "d": 47.12,
+  "h": 155.04,
+  "tris": 456
+ },
+ {
+  "name": "skyscraper-06",
+  "kind": "skyscraper",
+  "source": "Skyscraper",
+  "w": 47.12,
+  "d": 47.12,
+  "h": 170.24,
+  "tris": 732
+ },
+ {
+  "name": "lowrise-01",
+  "kind": "lowrise",
+  "source": "Small Building-gyjF60t7CG",
+  "w": 36.08,
+  "d": 21.29,
+  "h": 19.36,
+  "tris": 694
+ },
+ {
+  "name": "lowrise-02",
+  "kind": "lowrise",
+  "source": "Small Building-QjL4Fo9dU9",
+  "w": 18.48,
+  "d": 20.68,
+  "h": 19.36,
+  "tris": 410
+ },
+ {
+  "name": "lowrise-03",
+  "kind": "lowrise",
+  "source": "Small Building-Rq572hdKEz",
+  "w": 18.48,
+  "d": 21.29,
+  "h": 28.16,
+  "tris": 660
+ },
+ {
+  "name": "lowrise-04",
+  "kind": "lowrise",
+  "source": "Small Building-t9j9Lof5ul",
+  "w": 18.48,
+  "d": 20.68,
+  "h": 28.16,
+  "tris": 548
+ },
+ {
+  "name": "lowrise-05",
+  "kind": "lowrise",
+  "source": "Small Building-yLvnMqC9ZG",
+  "w": 18.48,
+  "d": 18.48,
+  "h": 28.16,
+  "tris": 536
+ },
+ {
+  "name": "lowrise-06",
+  "kind": "lowrise",
+  "source": "Small Building",
+  "w": 18.48,
+  "d": 20.68,
+  "h": 28.16,
+  "tris": 550
+ },
+ {
+  "name": "townhouse-01",
+  "kind": "townhouse",
+  "source": "Building2_Small",
+  "w": 7.94,
+  "d": 5.51,
+  "h": 11,
+  "tris": 5160
+ },
+ {
+  "name": "townhouse-02",
+  "kind": "townhouse",
+  "source": "Building3_Big",
+  "w": 12.43,
+  "d": 11.6,
+  "h": 15,
+  "tris": 7004
+ },
+ {
+  "name": "townhouse-03",
+  "kind": "townhouse",
+  "source": "Building3_Small",
+  "w": 5.91,
+  "d": 8.52,
+  "h": 11,
+  "tris": 5242
+ },
+ {
+  "name": "townhouse-04",
+  "kind": "townhouse",
+  "source": "Building4",
+  "w": 11,
+  "d": 9.14,
+  "h": 13,
+  "tris": 9740
+ }
+]
