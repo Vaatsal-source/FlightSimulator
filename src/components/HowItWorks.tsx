@@ -71,12 +71,12 @@ export function HowItWorks() {
           <h3>Aircraft carrier: catapult launch and arrested landing</h3>
           <p>
             Only the <strong>F-22</strong> and the <strong>FS-1 trainer</strong> can use the carrier. Choose it under{' '}
-            <strong>Fly</strong>: select the airport <em>Colossus (FSAC)</em> on the map or in the list, then start{' '}
+            <strong>Fly</strong>: select one of the three carriers on the map or in the list (<em>Colossus</em> FSAC off the east coast, <em>Leviathan</em> FSAD to the north-west, <em>Titan</em> FSAE to the west), then start{' '}
             <strong>Quick Flight</strong> or Take-off for a launch, or Landing for an approach.
           </p>
           <ol className="guide-steps">
             <li>
-              <strong>On the catapult.</strong> You start held at the stern end of the deck. The engines run and the
+              <strong>On the catapult.</strong> You start held at the catapult, near the bow end of the deck. The engines run and the
               shuttle holds you in place, even at full power.
             </li>
             <li>
@@ -85,12 +85,12 @@ export function HowItWorks() {
             </li>
             <li>
               <strong>Launch.</strong> Press <kbd>L</kbd>. The shuttle throws you down the track and you leave the bow
-              at flying speed in about three seconds. Hold the stick roughly level, then ease back a little to climb
-              away and raise the gear (<kbd>G</kbd>).
+              at flying speed in about three seconds. The aircraft is set up for launch, so the nose comes up by itself as you leave the
+              deck; push the stick forward to take over, then climb away and raise the gear (<kbd>G</kbd>).
             </li>
           </ol>
           <p>
-            <strong>Landing.</strong> Land on the deck heading the way the ship points (runway 12). Arresting wires lie across the first
+            <strong>Landing.</strong> Land on the deck heading the way the ship points (the runway number on its marker). Arresting wires lie across the first
             part of the deck, and a touchdown on them is caught and stopped automatically ("Wire caught"). Land past them
             and it is a <em>bolter</em>: push the throttle up and go around. Land with the landing assist (<kbd>0</kbd>)
             for a stable approach, then flare as usual. Do not land on the left or right edge: there is sea beyond it.

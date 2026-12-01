@@ -1,23 +1,20 @@
 /**
- * The aircraft carrier: a king-sized ship (2.5 x the real Gerald R. Ford class, about 830 m long) anchored in the open sea off the
- * east coast. Pure constants, shared by the airport list, physics (the deck is solid ground) and the model placement.
+ * The aircraft carriers: three king-sized ships (2.5 x the real Gerald R. Ford class, about 830 m long) anchored in the open sea, one
+ * off the east coast and two further out. Pure constants, shared by the airport list, physics (the deck is solid ground) and the model
+ * placement.
  *
  * The model (public/models/carrier/carrier.glb, baked by scripts/prepare-carrier.mjs) has its origin on the waterline in the middle of
  * the ship, +Z towards the bow, +X to port. The landing deck is a rectangle on the flight deck, clear of the island.
  */
 
+/** Id of the first carrier (the one off the east coast). */
 export const CARRIER_ID = 'carrier'
-
-/** Heading of the bow, and of take-off and landing (deg, 0 = north, 90 = east). */
-export const CARRIER_HEADING_DEG = 120
-
-/** Where the middle of the landing deck is (world x/z, m). */
-export const CARRIER_DECK_CENTER = { x: 43000, z: -11000 }
 
 /** The ship is this many times the real one; every measurement below was taken from the model at 1.8 and is scaled from there. */
 export const CARRIER_SCALE = 2.5
 const K = CARRIER_SCALE / 1.8
 
+/** Every ship is the same model, so the deck is the same on each. */
 export const CARRIER_DECK = {
   /** Height of the flight deck above the sea (m). */
   height: 32.68 * K,
@@ -31,26 +28,77 @@ export const CARRIER_DECK = {
 /** The arresting wires: where along the landing deck they lie (m from the stern end), the slowest touchdown they catch, and how hard they pull (m/s^2). */
 export const ARRESTING_GEAR = { from: 30 * K, to: 260 * K, minSpeed: 30, decel: 22 } as const
 
-/** The catapult: the aircraft is held this far from the stern end of the deck (m) and shot along `length` metres of track. */
-export const CATAPULT = { start: 48, length: 135 } as const
+/**
+ * The catapult: the aircraft is held `start` metres from the stern end of the deck and shot along `length` metres of track. The track
+ * is at the bow end, as on a real carrier's waist and bow catapults, so the shot ends just short of the edge and the aircraft is off
+ * the deck as it leaves the shuttle, not with hundreds of metres of runway still ahead of it.
+ */
+const CATAPULT_LENGTH = 135
+export const CATAPULT = { start: CARRIER_DECK.length - CATAPULT_LENGTH - 38, length: CATAPULT_LENGTH } as const
 
-const rad = (CARRIER_HEADING_DEG * Math.PI) / 180
-const fwd = { x: Math.sin(rad), z: -Math.cos(rad) }
-const left = { x: -Math.cos(rad), z: -Math.sin(rad) }
-
-/** World position of the ship's origin (on the waterline, amidships), and the y rotation that puts its bow on the heading. */
-export const CARRIER_SHIP = {
-  x: CARRIER_DECK_CENTER.x - fwd.x * CARRIER_DECK.shipZ - left.x * CARRIER_DECK.shipX,
-  z: CARRIER_DECK_CENTER.z - fwd.z * CARRIER_DECK.shipZ - left.z * CARRIER_DECK.shipX,
-  rotationY: Math.PI - rad,
+export interface CarrierShip {
+  id: string
+  code: string
+  name: string
+  /** Heading of the bow, and of take-off and landing (deg, 0 = north, 90 = east). */
+  headingDeg: number
+  /** Where the middle of the landing deck is (world x/z, m). */
+  deckCenter: { x: number; z: number }
+  /** World position of the ship's origin (on the waterline, amidships), and the y rotation that puts its bow on the heading. */
+  origin: { x: number; z: number; rotationY: number }
+  /** Unit vectors along the ship (bow) and to its port side, in the world's x/z. */
+  fwd: { x: number; z: number }
+  left: { x: number; z: number }
 }
 
-/** True over the landing deck (a rotated rectangle), with `margin` metres of slack. */
+function makeShip(id: string, code: string, name: string, headingDeg: number, deckCenter: { x: number; z: number }): CarrierShip {
+  const rad = (headingDeg * Math.PI) / 180
+  const fwd = { x: Math.sin(rad), z: -Math.cos(rad) }
+  const left = { x: -Math.cos(rad), z: -Math.sin(rad) }
+  return {
+    id,
+    code,
+    name,
+    headingDeg,
+    deckCenter,
+    fwd,
+    left,
+    origin: {
+      x: deckCenter.x - fwd.x * CARRIER_DECK.shipZ - left.x * CARRIER_DECK.shipX,
+      z: deckCenter.z - fwd.z * CARRIER_DECK.shipZ - left.z * CARRIER_DECK.shipX,
+      rotationY: Math.PI - rad,
+    },
+  }
+}
+
+/** The fleet: all in deep open water, well clear of the island, its islets and each other. */
+export const CARRIER_SHIPS: readonly CarrierShip[] = [
+  makeShip(CARRIER_ID, 'FSAC', 'Colossus (carrier)', 120, { x: 43000, z: -11000 }),
+  makeShip('carrier-2', 'FSAD', 'Leviathan (carrier)', 300, { x: -36000, z: 33000 }),
+  makeShip('carrier-3', 'FSAE', 'Titan (carrier)', 75, { x: -44000, z: -10000 }),
+]
+
+export const isCarrierId = (id: string): boolean => CARRIER_SHIPS.some((c) => c.id === id)
+
+/** The first ship's numbers, as before. */
+export const CARRIER_HEADING_DEG = CARRIER_SHIPS[0].headingDeg
+export const CARRIER_DECK_CENTER = CARRIER_SHIPS[0].deckCenter
+export const CARRIER_SHIP = CARRIER_SHIPS[0].origin
+
+/** The ship whose landing deck (a rotated rectangle) covers this point, with `margin` metres of slack, or null. */
+export function carrierAt(x: number, z: number, margin = 0): CarrierShip | null {
+  for (const c of CARRIER_SHIPS) {
+    const dx = x - c.deckCenter.x
+    const dz = z - c.deckCenter.z
+    if (dx > 600 || dx < -600 || dz > 600 || dz < -600) continue
+    const along = dx * c.fwd.x + dz * c.fwd.z
+    const across = dx * -c.fwd.z + dz * c.fwd.x
+    if (Math.abs(along) <= CARRIER_DECK.length / 2 + margin && Math.abs(across) <= CARRIER_DECK.width / 2 + margin) return c
+  }
+  return null
+}
+
+/** True over the landing deck of any ship. */
 export function onCarrierDeck(x: number, z: number, margin = 0): boolean {
-  const dx = x - CARRIER_DECK_CENTER.x
-  const dz = z - CARRIER_DECK_CENTER.z
-  if (dx > 600 || dx < -600 || dz > 600 || dz < -600) return false
-  const along = dx * fwd.x + dz * fwd.z
-  const across = dx * -fwd.z + dz * fwd.x
-  return Math.abs(along) <= CARRIER_DECK.length / 2 + margin && Math.abs(across) <= CARRIER_DECK.width / 2 + margin
+  return carrierAt(x, z, margin) !== null
 }

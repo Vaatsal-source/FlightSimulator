@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getAircraft } from '../../config/aircraftCatalog'
-import { CARRIER_DECK, CARRIER_ID, onCarrierDeck } from '../../config/carrier'
-import { getRunwayEnd, guidanceTo, headingVector } from '../../game/airportGeometry'
+import { AIRPORTS } from '../../config/airports'
+import { CARRIER_DECK, CARRIER_ID, CARRIER_SHIPS, CATAPULT, carrierAt, onCarrierDeck } from '../../config/carrier'
+import { getRunwayEnd, guidanceTo, headingVector, runwayEnds } from '../../game/airportGeometry'
 import { resetAutopilot, useAutopilotStore } from '../../state/autopilotStore'
 import { getTerrainSampler } from '../../world/terrain/terrainSampler'
 import { FlightSession } from '../FlightSession'
@@ -105,5 +106,56 @@ describe('aircraft carrier', () => {
     expect(onCarrierDeck(st.position.x, st.position.z)).toBe(true)
     const g = guidanceTo(end, st.position.x, st.position.y, st.position.z)
     expect(-g.distance).toBeLessThan(CARRIER_DECK.length)
+  })
+  describe('the fleet', () => {
+    it('has three carriers in the airport list, each in deep open water', () => {
+      expect(CARRIER_SHIPS.length).toBe(3)
+      for (const c of CARRIER_SHIPS) {
+        expect(AIRPORTS.some((a) => a.id === c.id && a.class === 'carrier')).toBe(true)
+        const t = getTerrainSampler()
+        // Water all round the ship (the sea floor is far below the waterline).
+        for (const [dx, dz] of [[700, 0], [-700, 0], [0, 700], [0, -700], [900, 900], [-900, -900]]) {
+          expect(t.heightAt(c.deckCenter.x + dx, c.deckCenter.z + dz)).toBe(0)
+          expect(t.surfaceAt(c.deckCenter.x + dx, c.deckCenter.z + dz)).toBe('water')
+        }
+        expect(t.heightAt(c.deckCenter.x, c.deckCenter.z)).toBe(CARRIER_DECK.height)
+        expect(carrierAt(c.deckCenter.x, c.deckCenter.z)).toBe(c)
+      }
+    })
+
+    it('keeps them far apart (so the flight from one to the next is a real trip) and away from every airport', () => {
+      for (const a of CARRIER_SHIPS) {
+        for (const b of CARRIER_SHIPS) if (a !== b) expect(Math.hypot(a.deckCenter.x - b.deckCenter.x, a.deckCenter.z - b.deckCenter.z)).toBeGreaterThan(20000)
+        for (const ap of AIRPORTS) if (ap.class !== 'carrier') expect(Math.hypot(a.deckCenter.x - ap.center.x, a.deckCenter.z - ap.center.z)).toBeGreaterThan(8000)
+      }
+    })
+
+    it('has the catapult at the bow end: the shot ends just short of the deck edge', () => {
+      const left = CARRIER_DECK.length - (CATAPULT.start + CATAPULT.length)
+      expect(left).toBeGreaterThan(15)
+      expect(left).toBeLessThan(60)
+    })
+
+    for (const c of CARRIER_SHIPS) {
+      it(`${c.name}: an F-22 is shot off the bow and flies away`, () => {
+        const end = runwayEnds(AIRPORTS.find((a) => a.id === c.id)!)[0]
+        const p = { airportId: c.id, runwayEnd: end.designator }
+        const session = new FlightSession({ mode: 'takeoff', aircraft: 'f22', place: p, onFinish: () => {} })
+        session.reset('takeoff', p)
+        const st = () => session.physics.state
+        // Held near the bow end of the deck, with only the shot's track and a little more ahead.
+        const e = getRunwayEnd(c.id, end.designator)
+        const d = headingVector(e.headingDeg)
+        const alongStart = (st().position.x - e.threshold.x) * d.x + (st().position.z - e.threshold.z) * d.z
+        expect(alongStart).toBeGreaterThan(CARRIER_DECK.length - 250)
+        session.keyboard.keyDown('KeyR')
+        for (let t = 0; t < 7; t += FRAME) session.frame(FRAME, false)
+        session.keyboard.keyDown('KeyL')
+        for (let t = 0; t < 8; t += FRAME) session.frame(FRAME, false)
+        expect(st().crashed).toBe(false)
+        expect(st().groundSpeed).toBeGreaterThan(getAircraft('f22').speeds.rotate)
+        expect(st().position.y).toBeGreaterThan(CARRIER_DECK.height)
+      })
+    }
   })
 })

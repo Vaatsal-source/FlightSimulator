@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, type BufferGeometry, type Material, type Mesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CARRIER_DECK, CARRIER_HEADING_DEG, CARRIER_SHIP, CATAPULT } from '../../config/carrier'
+import { CARRIER_DECK, CATAPULT, type CarrierShip } from '../../config/carrier'
 import type { AircraftRenderState } from '../../simulation/types'
 import { createAircraftRig } from '../aircraft'
 import type { AircraftRig } from '../aircraft/rigTypes'
@@ -50,7 +50,27 @@ function parkedState(x: number, z: number, y: number, headingDeg: number): Aircr
   } as AircraftRenderState
 }
 
-/** The ship drawn beyond this distance is not worth its triangles (the sea haze has swallowed it long before). */
+let modelCache: Promise<Group | null> | null = null
+
+/** The ship's model, loaded once and shared by every carrier in the fleet (kept for the life of the page, like the building models). */
+function loadCarrierModel(): Promise<Group | null> {
+  modelCache ??= new GLTFLoader()
+    .loadAsync(`${import.meta.env.BASE_URL}models/carrier/carrier.glb`)
+    .then((gltf) => {
+      gltf.scene.traverse((o) => {
+        const mesh = o as Mesh
+        if (mesh.isMesh) mesh.frustumCulled = true
+      })
+      return gltf.scene
+    })
+    .catch((err) => {
+      console.warn('The aircraft carrier model failed to load', err)
+      return null
+    })
+  return modelCache
+}
+
+/** Fallback draw distance (m); the world passes the fog distance of the quality level, beyond which the haze has swallowed the ship. */
 const DRAW_DISTANCE = 45000
 
 /**
@@ -58,14 +78,16 @@ const DRAW_DISTANCE = 45000
  * scripts/prepare-carrier.mjs), with the landing deck's centreline and edge lights drawn on top of it. The deck itself is solid
  * ground for the physics (terrainSampler) and a runway for the guidance (config/airports).
  */
-export function Carrier() {
+export function Carrier({ ship, drawDistance = DRAW_DISTANCE }: { ship: CarrierShip; drawDistance?: number }) {
   const camera = useThree((s) => s.camera)
+  const CARRIER_SHIP = ship.origin
+  const CARRIER_HEADING_DEG = ship.headingDeg
 
   const steam = useMemo(() => new PuffSystem(120, false), [])
   useEffect(() => () => steam.dispose(), [steam])
   const { root, disposables } = useMemo(() => {
     const root = new Group()
-    root.name = 'carrier'
+    root.name = `carrier-${ship.id}`
     root.position.set(CARRIER_SHIP.x, 0, CARRIER_SHIP.z)
     root.rotation.y = CARRIER_SHIP.rotationY
 
@@ -114,38 +136,20 @@ export function Carrier() {
     for (let x = -w; x <= w; x += 8) sternLights.push([x, 0.3, -half])
     place(lamp, amber, sternLights)
     return { root, disposables }
-  }, [])
+  }, [ship, CARRIER_SHIP.x, CARRIER_SHIP.z, CARRIER_SHIP.rotationY])
 
   useEffect(() => {
     let cancelled = false
     let model: Group | null = null
-    new GLTFLoader()
-      .loadAsync(`${import.meta.env.BASE_URL}models/carrier/carrier.glb`)
-      .then((gltf) => {
-        if (cancelled) return
-        model = gltf.scene
-        model.traverse((o) => {
-          const mesh = o as Mesh
-          if (mesh.isMesh) mesh.frustumCulled = true
-        })
-        root.add(model)
-      })
-      .catch((err) => console.warn('The aircraft carrier model failed to load', err))
+    void loadCarrierModel().then((template) => {
+      if (cancelled || !template) return
+      // A clone shares the template's geometry and materials, so three ships cost one copy of the model in memory.
+      model = template.clone(true)
+      root.add(model)
+    })
     return () => {
       cancelled = true
-      if (model) {
-        root.remove(model)
-        model.traverse((o) => {
-          const mesh = o as Mesh
-          if (!mesh.isMesh) return
-          mesh.geometry.dispose()
-          for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-            const mat = m as Material & { map?: { dispose(): void } | null }
-            mat.map?.dispose()
-            mat.dispose()
-          }
-        })
-      }
+      if (model) root.remove(model)
     }
   }, [root])
 
@@ -174,7 +178,7 @@ export function Carrier() {
     const tick = () => {
       const dx = camera.position.x - CARRIER_SHIP.x
       const dz = camera.position.z - CARRIER_SHIP.z
-      root.visible = dx * dx + dz * dz < DRAW_DISTANCE * DRAW_DISTANCE
+      root.visible = dx * dx + dz * dz < drawDistance * drawDistance
       const d2 = dx * dx + dz * dz
       if (parked.rigs.length === 0 && d2 < PARKED_NEAR * PARKED_NEAR) {
         const c = Math.cos(CARRIER_SHIP.rotationY)
@@ -198,7 +202,7 @@ export function Carrier() {
     }
     tick()
     return () => window.clearTimeout(raf)
-  }, [camera, root, parked])
+  }, [camera, root, parked, CARRIER_SHIP, CARRIER_HEADING_DEG, drawDistance])
 
   // Catapult steam: puffs rise from the slot along the track as the shuttle runs down it.
   // Start from the last shot already fired, so a new flight does not replay it.
@@ -208,7 +212,9 @@ export function Carrier() {
     if (c.firedAt !== shot.seen) {
       shot.seen = c.firedAt
       shot.t0 = c.firedAt
-      shot.next = 0
+      // Only the ship the shot was fired from makes the steam (the catapult is on its deck).
+      const mine = Math.hypot(c.x - ship.deckCenter.x, c.z - ship.deckCenter.z) < CARRIER_DECK.length / 2 + 60
+      shot.next = mine ? 0 : Infinity
     }
     const total = 70
     if (c.firedAt > 0 && shot.next < total) {

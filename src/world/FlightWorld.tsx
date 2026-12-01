@@ -6,6 +6,7 @@ import { Airports } from './airport/Airports'
 import { AirportProps } from './airport/AirportProps'
 import { Windsocks } from './airport/Windsocks'
 import { Carrier } from './airport/Carrier'
+import { CARRIER_SHIPS } from '../config/carrier'
 import { CrashEffects } from './effects/CrashEffects'
 import { SonicEffects } from './effects/SonicEffects'
 import { Storm } from './effects/Storm'
@@ -68,7 +69,9 @@ function WorldContent({
       <Airports shadows={profile.shadows} />
       <AirportProps />
       <Windsocks />
-      <Carrier />
+      {CARRIER_SHIPS.map((c) => (
+        <Carrier key={c.id} ship={c} drawDistance={profile.fogFar * 1.05 + 900} />
+      ))}
       <GroundTraffic />
       <TaxiRoute />
       <JetBridge />

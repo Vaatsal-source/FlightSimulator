@@ -17,7 +17,7 @@ import { createChallenge, type Challenge } from '../game/challenges'
 import { newTurnaround, type GateServices } from '../game/gateServices'
 import { ArrivalOps, planArrivalRoute } from '../game/arrivalOps'
 import { AIRPORTS } from '../config/airports'
-import { ARRESTING_GEAR, CARRIER_ID, CATAPULT, onCarrierDeck } from '../config/carrier'
+import { ARRESTING_GEAR, CATAPULT, isCarrierId, onCarrierDeck } from '../config/carrier'
 import { fxBus } from '../state/fxBus'
 import { Wreck, classifyCrash } from '../simulation/wreck'
 import { GroundTraffic, type TrafficPose } from '../game/groundTraffic'
@@ -42,6 +42,10 @@ import { getTerrainSampler } from '../world/terrain/terrainSampler'
 
 const TELEMETRY_INTERVAL = 1 / 30
 /** Real seconds between the flight being decided and the results screen (a crash is left time to play out first). */
+/** At the end of the catapult shot the stick is held this far back (0..1) for this long (s), so the aircraft rotates and flies off the bow by itself. */
+const LAUNCH_PITCH = 0.35
+const LAUNCH_ASSIST_SECONDS = 3
+
 const RESULT_DELAY = { success: 1.2, failure: 7 } as const
 /** Online a crash only raises the respawn panel, so it does not wait for the whole wreck to play out. */
 const ONLINE_FAILURE_DELAY = 2.5
@@ -117,6 +121,8 @@ export class FlightSession {
   /** The carrier catapult: held at the start of the track, then firing until the aircraft has its launch speed or runs out of track. */
   private catapult: { phase: 'ready' | 'firing'; startX: number; startZ: number; speed: number; accel: number } | null = null
   private launchSeen = 0
+  /** After the shot the stick is held back until this sim time (s), as a real catapult launch is trimmed to rotate; null when not active. */
+  private launchAssistUntil: number | null = null
   /** After a crash: the visible aircraft carries on from the impact (tumbles, skids or sinks). */
   private wreck: Wreck | null = null
   /** The last live state before each step, so a crash knows what it hit the ground with. */
@@ -223,7 +229,7 @@ export class FlightSession {
   /** Back to the spawn of `mode` at `place` with no leftover state. */
   reset(mode: GameMode = this.mode, place: FlightPlace = this.place): void {
     // A ship has no gates or taxiways: a gate start becomes a take-off from the deck, an arrival a landing on it.
-    if (place.airportId === CARRIER_ID) {
+    if (isCarrierId(place.airportId)) {
       if (mode === 'gate') mode = 'takeoff'
       else if (mode === 'arrival') mode = 'landing'
     }
@@ -280,9 +286,10 @@ export class FlightSession {
       useGroundStore.getState().setRoute(null)
     }
     this.catapult = null
+    this.launchAssistUntil = null
     this.wreck = null
     this.launchSeen = this.keyboard.launchPresses
-    if (place.airportId === CARRIER_ID && (mode === 'takeoff' || mode === 'freeFlight') && this.physics.state.onGround) {
+    if (isCarrierId(place.airportId) && (mode === 'takeoff' || mode === 'freeFlight') && this.physics.state.onGround) {
       // On the cat: held by the shuttle until the pilot has full power and calls for the shot.
       const s = this.physics.state
       this.catapult = { phase: 'ready', startX: s.position.x, startZ: s.position.z, speed: 0, accel: 0 }
@@ -600,6 +607,11 @@ export class FlightSession {
 
   private readonly stepOnce = (dt: number): void => {
     const controls = this.keyboard.update(dt)
+    if (this.launchAssistUntil !== null) {
+      // The pilot can take over at any time by pushing the stick forward; otherwise it holds the nose up until the aircraft is flying.
+      if (this.physics.state.simTime > this.launchAssistUntil || controls.pitch < -PILOT_OVERRIDE) this.launchAssistUntil = null
+      else controls.pitch = Math.max(controls.pitch, LAUNCH_PITCH)
+    }
     this.handleGroundKeys()
     this.runServices(dt)
     if (this.parkingBrake) controls.brakes = 1
@@ -695,6 +707,8 @@ export class FlightSession {
     const speed = v.x * d.x + v.z * d.z
     if (!s.onGround || run >= CATAPULT.length || speed >= cat.speed) {
       this.catapult = null
+      // Set up for launch, as a real carrier launch is: the nose comes up on its own at the end of the track.
+      if (s.onGround) this.launchAssistUntil = s.simTime + LAUNCH_ASSIST_SECONDS
       return
     }
     v.x += d.x * cat.accel * dt
@@ -704,7 +718,7 @@ export class FlightSession {
   /** The carrier's arresting wires: a touchdown in their zone is caught and stopped; a touchdown past them is a bolter. */
   private arrested = false
   private updateArrestingGear(dt: number): void {
-    if (this.place.airportId !== CARRIER_ID) return
+    if (!isCarrierId(this.place.airportId)) return
     const s = this.physics.state
     const v = s.velocity
     if (s.onGround && !this.physics.previousState.onGround && onCarrierDeck(s.position.x, s.position.z)) {

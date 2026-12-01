@@ -48,7 +48,7 @@ export const AIRPORT_CLASS_LABEL: Record<AirportClass, string> = {
   carrier: 'Aircraft carrier',
 }
 
-import { CARRIER_DECK, CARRIER_DECK_CENTER, CARRIER_HEADING_DEG, CARRIER_ID } from './carrier'
+import { CARRIER_DECK, CARRIER_SHIPS } from './carrier'
 
 /** The original airport; spawns, challenges and the ring course default to it. */
 export const HOME_AIRPORT_ID = 'central'
@@ -177,15 +177,17 @@ export const AIRPORTS: readonly AirportDef[] = [
       { headingDeg: 90, length: 900, width: 23, along: 480, across: 0 },
     ],
   },
-  {
-    id: CARRIER_ID,
-    code: 'FSAC',
-    name: 'Colossus (carrier)',
-    class: 'carrier',
-    center: { x: CARRIER_DECK_CENTER.x, z: CARRIER_DECK_CENTER.z },
-    elevation: CARRIER_DECK.height,
-    runways: [{ headingDeg: CARRIER_HEADING_DEG, length: CARRIER_DECK.length, width: CARRIER_DECK.width }],
-  },
+  ...CARRIER_SHIPS.map(
+    (c): AirportDef => ({
+      id: c.id,
+      code: c.code,
+      name: c.name,
+      class: 'carrier',
+      center: { x: c.deckCenter.x, z: c.deckCenter.z },
+      elevation: CARRIER_DECK.height,
+      runways: [{ headingDeg: c.headingDeg, length: CARRIER_DECK.length, width: CARRIER_DECK.width }],
+    }),
+  ),
 ]
 
 export function getAirport(id: string): AirportDef {
