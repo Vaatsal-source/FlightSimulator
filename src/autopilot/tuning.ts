@@ -37,6 +37,17 @@ const AIRLINER: AutopilotTuning = {
   maxRollRateDeg: 4,
 }
 
+const FIGHTER: AutopilotTuning = {
+  maxBankDeg: 30,
+  maxClimb: 50,
+  maxDescent: 50,
+  captureAccel: 2,
+  altGain: 0.1,
+  pathGain: 0.4,
+  maxDeltaG: 0.5,
+  maxRollRateDeg: 20,
+}
+
 const TUNING: Record<AircraftId, AutopilotTuning> = {
   trainer: {
     maxBankDeg: 20,
@@ -62,6 +73,13 @@ const TUNING: Record<AircraftId, AutopilotTuning> = {
   a320: AIRLINER,
   a350: AIRLINER,
   global8000: { ...AIRLINER, maxClimb: 15 },
+  f18: FIGHTER,
+  f35: FIGHTER,
+  mig23: FIGHTER,
+  c17: AIRLINER,
+  seaplane: { ...AIRLINER, maxBankDeg: 20, maxClimb: 3.5, maxDescent: 4, captureAccel: 0.3, altGain: 0.15, pathGain: 0.8, maxDeltaG: 0.25, maxRollRateDeg: 8 },
+  glider: { ...AIRLINER, maxBankDeg: 25, maxClimb: 3, maxDescent: 5, captureAccel: 0.3, altGain: 0.15, pathGain: 0.8, maxDeltaG: 0.25, maxRollRateDeg: 10 },
+  perlan: { ...AIRLINER, maxBankDeg: 25, maxClimb: 3, maxDescent: 5, captureAccel: 0.3, altGain: 0.15, pathGain: 0.8, maxDeltaG: 0.25, maxRollRateDeg: 8 },
 }
 
 export function autopilotTuning(id: AircraftId): AutopilotTuning {

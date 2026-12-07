@@ -8,6 +8,7 @@
 
 import { Color, LinearMipmapLinearFilter, MeshLambertMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector4 } from 'three'
 import { AIRPORTS } from '../../config/airports'
+import { IS_WAR_WORLD } from '../../config/worldId'
 import { TILE, VALLEY } from './tileTerrain'
 import { getNoiseTexture, NOISE_GLSL } from '../environment/noiseTexture'
 
@@ -296,10 +297,10 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
   const live = { uTime: { value: 0 }, uCloudShade: { value: 0.16 } }
   const tile = {
     uTileTex: { value: null as Texture | null },
-    uTileBox: { value: new Vector4(TILE.cx, TILE.cz, TILE.half, TILE.fade) },
+    uTileBox: { value: new Vector4(TILE.cx, TILE.cz, IS_WAR_WORLD ? 0 : TILE.half, TILE.fade) },
     uTileOn: { value: 0 },
     uValleyTex: { value: null as Texture | null },
-    uValleyBox: { value: new Vector4(VALLEY.cx, VALLEY.cz, VALLEY.half, VALLEY.fade) },
+    uValleyBox: { value: new Vector4(VALLEY.cx, VALLEY.cz, IS_WAR_WORLD ? 0 : VALLEY.half, VALLEY.fade) },
     uValleyOn: { value: 0 },
   }
   // The tiles' colour maps stream in after the terrain starts; until they arrive the procedural colours show.
@@ -318,8 +319,10 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
       tex.value = t
       on.value = 1
     })
-  loadColour('tile-colour.webp', tile.uTileTex, tile.uTileOn)
-  loadColour('valley-colour.webp', tile.uValleyTex, tile.uValleyOn)
+  if (!IS_WAR_WORLD) {
+    loadColour('tile-colour.webp', tile.uTileTex, tile.uTileOn)
+    loadColour('valley-colour.webp', tile.uValleyTex, tile.uValleyOn)
+  }
   material.addEventListener('dispose', () => {
     disposed = true
     tile.uTileTex.value?.dispose()

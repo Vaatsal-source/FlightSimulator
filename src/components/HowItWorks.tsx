@@ -70,9 +70,8 @@ export function HowItWorks() {
         <section className="guide-section">
           <h3>Aircraft carrier: catapult launch and arrested landing</h3>
           <p>
-            Only the <strong>F-22</strong> and the <strong>FS-1 trainer</strong> can use the carrier. Choose it under{' '}
-            <strong>Fly</strong>: select one of the three carriers on the map or in the list (<em>Colossus</em> FSAC off the east coast, <em>Leviathan</em> FSAD to the north-west, <em>Titan</em> FSAE to the west), then start{' '}
-            <strong>Quick Flight</strong> or Take-off for a launch, or Landing for an approach.
+            Only the <strong>FS-1 trainer</strong>, <strong>F-22</strong>, <strong>F/A-18C</strong> and <strong>F-35</strong> can use a carrier; airliners, the C-17, the floatplane and the gliders cannot. Choose one under{' '}
+            <strong>Fly</strong>: select a carrier on the map or in the list (Colossus, Leviathan, Titan, Goliath, Behemoth and Juggernaut, each with its escort of destroyers), then press <strong>Start</strong> on Free Flight for a launch.
           </p>
           <ol className="guide-steps">
             <li>
@@ -94,6 +93,33 @@ export function HowItWorks() {
             part of the deck, and a touchdown on them is caught and stopped automatically ("Wire caught"). Land past them
             and it is a <em>bolter</em>: push the throttle up and go around. Land with the landing assist (<kbd>0</kbd>)
             for a stable approach, then flare as usual. Do not land on the left or right edge: there is sea beyond it.
+          </p>
+        </section>
+
+        <section className="guide-section">
+          <h3>Choosing where to fly</h3>
+          <ul>
+            <li>
+              <strong>Fly</strong> opens a hub with <strong>Commercial Flight</strong> (airliners, business jet, trainer, floatplane and gliders, with the military aircraft listed separately) and{' '}
+              <strong>Warzone</strong> (military aircraft only, on the war map).
+            </li>
+            <li>
+              <strong>The map:</strong> click an airport, then a runway end. Scroll the mouse wheel or use the <kbd>+</kbd> / <kbd>&minus;</kbd> buttons to zoom (up to 16x), drag to pan, <kbd>&#x2922;</kbd> to reset the view and <kbd>&#9678;</kbd> to centre on your aircraft. The same controls work on the in-game map (<kbd>M</kbd>).
+            </li>
+            <li>
+              <strong>Airports:</strong> short fields, regional airfields, international airports, military airbases (with helicopters, tanks, hangars and a perimeter wall), seaports for the floatplane and aircraft carriers. Each aircraft only lists the airports it can use.
+            </li>
+            <li>
+              <strong>Military aircraft</strong> use <em>Dock Departure</em> instead of a gate departure and have no gate arrival.
+            </li>
+          </ul>
+        </section>
+
+        <section className="guide-section">
+          <h3>Jobs in Free Flight</h3>
+          <p>
+            Jobs are part of <strong>Free Flight</strong>. Land and stop at an airport and a task list drops down: passengers, cargo or an urgent medical flight to another airport, with a time limit.
+            Accept one (only one at a time), take off and land at the destination before the time runs out.
           </p>
         </section>
 
@@ -192,9 +218,42 @@ export function HowItWorks() {
               runway.
             </li>
             <li>
+              <strong>F/A-18C, F-35 and MiG-23:</strong> warplanes for the Warzone. The F-18 and F-35 can also land on a carrier. Raise the gear (<kbd>G</kbd>) after take-off; fighters light the afterburner at full throttle, and the F-22 and fast jets make a shock wave and vapour cone near the speed of sound.
+            </li>
+            <li>
+              <strong>C-17 Globemaster III:</strong> a heavy military transport. It needs a long runway and flies like the big airliners.
+            </li>
+            <li>
+              <strong>Cessna 172 Floatplane:</strong> takes off from and lands on water, so it uses the <strong>seaports</strong> only (a pier, a pontoon and a quay at each). In this game it is much faster than the real one: about 300 kt flat out and 200 to 250 kt in cruise. Hold <kbd>R</kbd> for full power and keep the nose just above the horizon as you plane over the swell; the water spray shows the floats on the surface. Slow right down early to land: pull the throttle back (<kbd>F</kbd>), flare just above the water and use <kbd>B</kbd> as water rudders. The waves you see are the waves that move the floats.
+            </li>
+            <li>
+              <strong>Ballerina and Perlan 2 gliders:</strong> no engine. You start high over the field and glide down; see the next section.
+            </li>
+            <li>
               <strong>Heavy jets</strong> need long runways and slow, early inputs. Use <kbd>V</kbd> for the speed
               brake and hold <kbd>Y</kbd> for reverse thrust after touchdown. Runways marked with a warning in the
               airport list are shorter than the aircraft needs.
+            </li>
+          </ul>
+        </section>
+
+        <section className="guide-section">
+          <h3>Gliders: finding lift</h3>
+          <ul>
+            <li>
+              <strong>Trade height for distance.</strong> The Ballerina cruises at about 85 kt and sinks about 2 m/s in calm air; slow to about 55 kt to land. Lower the nose to go faster, raise it to slow down.
+            </li>
+            <li>
+              <strong>Lift indicator</strong> (right of the screen): a bar and a number show how fast the air around you is rising (green) or sinking (red), and a rising beep sounds in a thermal. Circle in lift to climb.
+            </li>
+            <li>
+              <strong>Thermals</strong> rise from warm land: strong at noon in clear weather, weak in the morning and evening, absent at night and weaker under cloud. <strong>Ridge lift</strong> rises on slopes facing the wind.
+            </li>
+            <li>
+              <strong>Landing:</strong> glide to a runway, hold about 55 kt on final and flare gently. The glider lands on one wheel, so keep the wings level and use <kbd>B</kbd> to stop. The Perlan 2 starts at 18,000 ft and has a much flatter glide.
+            </li>
+            <li>
+              <strong>Camera:</strong> the chase and free cameras keep further back for a glider so both wingtips stay in view.
             </li>
           </ul>
         </section>

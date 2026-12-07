@@ -25,6 +25,7 @@ export const AIRPORT_BLEND_BY_CLASS: Record<AirportClass, number> = {
   regional: 500,
   short: 400,
   carrier: 0,
+  seaport: 0,
 }
 
 /** Approach surface: out to this distance from each threshold (m)... */
@@ -123,7 +124,7 @@ export function buildSite(a: AirportDef): AirportSite {
 }
 
 // A carrier sits on the sea: it needs no plateau, blend or approach carving in the ground.
-export const AIRPORT_SITES: readonly AirportSite[] = AIRPORTS.filter((a) => a.class !== 'carrier').map(buildSite)
+export const AIRPORT_SITES: readonly AirportSite[] = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport').map(buildSite)
 const N_SITES = AIRPORT_SITES.length
 
 /** Approach-surface ceiling (m) at `distance` metres out from a threshold (the spec limit, not the carve). */

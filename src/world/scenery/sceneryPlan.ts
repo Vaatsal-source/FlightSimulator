@@ -7,7 +7,7 @@
  */
 
 import { AIRPORTS } from '../../config/airports'
-import { BUILDING_VARIANTS, buildingName, CITY, CITY_HALF_EXTENT, type BuildingKind } from '../../config/city'
+import { BUILDING_VARIANTS, buildingName, CITIES, CITY, cityHalfExtent, type BuildingKind, type CitySite } from '../../config/city'
 import { WORLD } from '../../config/world'
 import type { TerrainSampler } from '../../simulation/types'
 import { treesExcludedAt } from '../terrain/treePlacement'
@@ -203,13 +203,13 @@ export interface CityPlan {
 }
 
 /** The city: skyscrapers in the middle, towers round them, then mid-rise blocks and low-rise buildings at the edge. Pure and deterministic. */
-export function planCity(): CityPlan {
-  const rand = rng(0xc17e5)
-  const c = Math.cos(CITY.yaw)
-  const s = Math.sin(CITY.yaw)
+export function planCity(site: CitySite = CITY): CityPlan {
+  const rand = rng(0xc17e5 ^ (Math.abs(Math.round(site.x)) & 0xffff))
+  const c = Math.cos(site.yaw)
+  const s = Math.sin(site.yaw)
   /** Grid coordinates (in metres from the centre) to the world. */
-  const world = (ox: number, oz: number) => ({ x: CITY.x + ox * c + oz * s, z: CITY.z - ox * s + oz * c })
-  const half = (CITY.blocks - 1) / 2
+  const world = (ox: number, oz: number) => ({ x: site.x + ox * c + oz * s, z: site.z - ox * s + oz * c })
+  const half = (site.blocks - 1) / 2
   const pick = (kind: BuildingKind) => buildingName(kind, 1 + Math.floor(rand() * BUILDING_VARIANTS[kind]))
   const lots: CityLot[] = []
   for (let i = -half; i <= half; i++) {
@@ -237,20 +237,21 @@ export function planCity(): CityPlan {
         sxz = kind === 'midrise' ? 0.95 + rand() * 0.35 : 1.3 + rand() * 0.8
         sy = kind === 'midrise' ? 0.65 + rand() * 0.45 : 0.9 + rand() * 0.6
       }
-      const p = world(i * CITY.pitch, j * CITY.pitch)
+      const p = world(i * site.pitch, j * site.pitch)
       // Facing along one of the street directions.
-      const yaw = CITY.yaw + Math.floor(rand() * 4) * (Math.PI / 2)
-      lots.push({ x: p.x, z: p.z, yaw, name: pick(kind), sxz, sy })
+      const yaw = site.yaw + Math.floor(rand() * 4) * (Math.PI / 2)
+      const tall = kind === 'skyscraper' || kind === 'tower' ? (site.tall ?? 1) : 1
+      lots.push({ x: p.x, z: p.z, yaw, name: pick(kind), sxz, sy: sy * tall })
     }
   }
   // Streets: a line between every two rows and columns of lots and round the outside, in lengths of one block.
   const streets: CityStreet[] = []
-  const width = CITY.pitch - CITY.lot
-  for (let k = 0; k <= CITY.blocks; k++) {
-    const line = (k - CITY.blocks / 2) * CITY.pitch
-    for (let b = 0; b < CITY.blocks; b++) {
-      const a = (b - CITY.blocks / 2) * CITY.pitch
-      const e = a + CITY.pitch
+  const width = site.pitch - site.lot
+  for (let k = 0; k <= site.blocks; k++) {
+    const line = (k - site.blocks / 2) * site.pitch
+    for (let b = 0; b < site.blocks; b++) {
+      const a = (b - site.blocks / 2) * site.pitch
+      const e = a + site.pitch
       // A street along the grid's x axis at z = line, and one along z at x = line.
       const p0 = world(a, line)
       const p1 = world(e, line)
@@ -275,7 +276,7 @@ export function planScenery(terrain: TerrainSampler): SceneryPlan {
       const keep = rand() < 0.4
       if (!keep || Math.hypot(x, z) > half) continue
       if (!farFromAirports(x, z, AIRPORT_CLEAR) || !clearOfRestrictions(x, z, 420)) continue
-      if (Math.hypot(x - CITY.x, z - CITY.z) < CITY_HALF_EXTENT + 700) continue
+      if (CITIES.some((c) => Math.hypot(x - c.x, z - c.z) < cityHalfExtent(c) + 700)) continue
       if (!buildable(terrain, x, z, 0.06)) continue
       const v = planVillage(rand, x, z)
       // Drop any house that ends up on water, a slope or a restricted zone.

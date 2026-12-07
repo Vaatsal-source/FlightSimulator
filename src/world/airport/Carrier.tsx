@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, type BufferGeometry, type Material, type Mesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CARRIER_DECK, CATAPULT, type CarrierShip } from '../../config/carrier'
+import { CARRIER_DECK, CARRIER_WIDEN, CATAPULT, type CarrierShip } from '../../config/carrier'
 import type { AircraftRenderState } from '../../simulation/types'
 import { createAircraftRig } from '../aircraft'
 import type { AircraftRig } from '../aircraft/rigTypes'
@@ -145,6 +145,7 @@ export function Carrier({ ship, drawDistance = DRAW_DISTANCE }: { ship: CarrierS
       if (cancelled || !template) return
       // A clone shares the template's geometry and materials, so three ships cost one copy of the model in memory.
       model = template.clone(true)
+      model.scale.x = CARRIER_WIDEN
       root.add(model)
     })
     return () => {
@@ -185,8 +186,8 @@ export function Carrier({ ship, drawDistance = DRAW_DISTANCE }: { ship: CarrierS
         const s = Math.sin(CARRIER_SHIP.rotationY)
         for (const p of PARKED) {
           const rig = createAircraftRig('f22', false)
-          const wx = CARRIER_SHIP.x + p.x * c + p.z * s
-          const wz = CARRIER_SHIP.z - p.x * s + p.z * c
+          const wx = CARRIER_SHIP.x + p.x * CARRIER_WIDEN * c + p.z * s
+          const wz = CARRIER_SHIP.z - p.x * CARRIER_WIDEN * s + p.z * c
           rig.update(parkedState(wx, wz, CARRIER_DECK.height + F22_CG_HEIGHT, CARRIER_HEADING_DEG + p.yaw), 'chase', 0)
           parked.group.add(rig.root)
           parked.rigs.push(rig)

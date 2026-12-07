@@ -34,7 +34,7 @@ afterEach(() => {
 describe('Multiplayer lobby', () => {
   it('the main menu no longer offers it, but the screen still works from the store', () => {
     render(<GameUI />)
-    expect(screen.getByRole('button', { name: 'Quick Flight' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Fly' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Multiplayer' })).toBeNull()
     cleanup()
     useGameStore.getState().goToMultiplayer()

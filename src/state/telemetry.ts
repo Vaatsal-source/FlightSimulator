@@ -75,6 +75,8 @@ export interface TelemetrySnapshot {
   loading: LoadingView | null
   /** The wind now: where it blows from (deg) and its speed (m/s). */
   wind: { fromDeg: number; speed: number }
+  /** Gliders: the vertical speed of the air under the aircraft (m/s, + = rising): thermals and ridge lift. 0 for everything else. */
+  updraft: number
 }
 
 export interface LoadingView {
@@ -143,6 +145,7 @@ export const INITIAL_TELEMETRY: Readonly<TelemetrySnapshot> = deepFreeze({
   ground: null,
   loading: null,
   wind: { fromDeg: 0, speed: 0 },
+  updraft: 0,
 })
 
 function deepFreeze<T extends object>(obj: T): T {

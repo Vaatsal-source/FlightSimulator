@@ -20,6 +20,13 @@ const SPECS: Record<AircraftId, CockpitSpec> = {
   a320: { style: 'airliner', control: 'sidestick' },
   a350: { style: 'airliner', control: 'sidestick' },
   global8000: { style: 'airliner', control: 'yoke' },
+  f18: { style: 'fighter', control: 'centrestick' },
+  f35: { style: 'fighter', control: 'centrestick' },
+  mig23: { style: 'fighter', control: 'centrestick' },
+  c17: { style: 'airliner', control: 'yoke' },
+  seaplane: { style: 'light', control: 'yoke' },
+  glider: { style: 'light', control: 'centrestick' },
+  perlan: { style: 'light', control: 'centrestick' },
 }
 
 export function cockpitSpecFor(id: AircraftId): CockpitSpec {

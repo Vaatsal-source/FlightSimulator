@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { AIRCRAFT_IDS, getAircraft, type AircraftId } from '../../config/aircraftCatalog'
+import { AIRCRAFT_IDS, getAircraft, noLessons, type AircraftId } from '../../config/aircraftCatalog'
 import { FLAP_DETENTS } from '../../input/keyboard'
 import { getRunwayEnd, guidanceTo, headingVector } from '../../game/airportGeometry'
 import { NOSE_DOWN_PITCH_DEG } from '../../game/lessons'
@@ -9,6 +9,9 @@ import { resetAutopilot, useAutopilotStore } from '../../state/autopilotStore'
 import { getTelemetry } from '../../state/telemetry'
 import { getTerrainSampler } from '../../world/terrain/terrainSampler'
 import { FlightSession } from '../FlightSession'
+
+/** The seaplane and the gliders have no coach lessons (water, no engine). */
+const LESSON_IDS = AIRCRAFT_IDS.filter((id) => !noLessons(id))
 
 const FRAME = 1 / 60
 const KT = 0.514444
@@ -230,7 +233,7 @@ describe('circuit lesson', () => {
     expect(maxPitchAfterLiftoff).toBeGreaterThan(t.rotatePitchDeg)
   })
 
-  for (const id of AIRCRAFT_IDS) {
+  for (const id of LESSON_IDS) {
     it(`${id}: can be flown from take-off to a full stop by following the coach`, () => {
       const { session, results } = makeCircuit(id)
       const student = circuitStudent(session, id)
@@ -258,7 +261,7 @@ describe('circuit lesson', () => {
 
   it('every lesson circuit clears the terrain by a wide margin', () => {
     const terrain = getTerrainSampler()
-    for (const id of AIRCRAFT_IDS) {
+    for (const id of LESSON_IDS) {
       const t = techniqueFor(id)
       const end = getRunwayEnd(t.lessonPlace.airportId, t.lessonPlace.runwayEnd)
       const c = t.circuit
@@ -285,7 +288,7 @@ describe('circuit lesson', () => {
   })
 
   it('uses a flap detent for the landing flaps of every aircraft', () => {
-    for (const id of AIRCRAFT_IDS) {
+    for (const id of LESSON_IDS) {
       expect(FLAP_DETENTS.some((d) => Math.abs(d - techniqueFor(id).landingFlaps) < 1e-6), id).toBe(true)
     }
   })

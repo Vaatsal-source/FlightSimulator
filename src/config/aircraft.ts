@@ -18,6 +18,8 @@ import { A350_CONFIG } from './aircraft/a350'
 import { F22_CONFIG } from './aircraft/f22'
 import { GLOBAL8000_CONFIG } from './aircraft/global8000'
 import { TRAINER_CONFIG } from './aircraft/trainer'
+import { C17_CONFIG, F18_CONFIG, F35_CONFIG, MIG23_CONFIG } from './aircraft/warplanes'
+import { GLIDER_CONFIG, PERLAN_CONFIG, SEAPLANE_CONFIG } from './aircraft/light'
 import type { AircraftConfig } from './aircraft/types'
 
 export type {
@@ -36,7 +38,7 @@ export type {
   TurbofanEngineConfig,
 } from './aircraft/types'
 export { gearSprings, inertiaFromGyration } from './aircraft/types'
-export { A220_CONFIG, A320_CONFIG, A350_CONFIG, F22_CONFIG, GLOBAL8000_CONFIG, TRAINER_CONFIG }
+export { A220_CONFIG, A320_CONFIG, A350_CONFIG, C17_CONFIG, F18_CONFIG, F22_CONFIG, F35_CONFIG, GLOBAL8000_CONFIG, MIG23_CONFIG, TRAINER_CONFIG }
 
 /** The light trainer (the Phase 1 aircraft). */
 export const DEFAULT_AIRCRAFT = TRAINER_CONFIG
@@ -48,6 +50,13 @@ export const AIRCRAFT_CONFIGS: Readonly<Record<AircraftId, AircraftConfig>> = {
   a320: A320_CONFIG,
   a350: A350_CONFIG,
   global8000: GLOBAL8000_CONFIG,
+  f18: F18_CONFIG,
+  f35: F35_CONFIG,
+  mig23: MIG23_CONFIG,
+  c17: C17_CONFIG,
+  seaplane: SEAPLANE_CONFIG,
+  glider: GLIDER_CONFIG,
+  perlan: PERLAN_CONFIG,
 }
 
 export function getAircraftConfig(id: AircraftId): AircraftConfig {

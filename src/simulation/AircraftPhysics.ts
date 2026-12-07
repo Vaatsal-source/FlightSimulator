@@ -19,6 +19,7 @@
  * forces -> integration -> crash detection -> derived state.
  */
 
+import { seaHeightFloat } from './waves'
 import { getAircraftConfig, type AircraftConfig, type FbwConfig, type TurbofanEngineConfig } from '../config/aircraft'
 import type { AircraftId } from '../config/aircraftCatalog'
 import {
@@ -248,6 +249,10 @@ export class AircraftPhysics implements FlightModel {
   private abFrac = 0
   /** FBW law blend: 0 = direct ground law, 1 = flight law. */
   private fbwBlend = 0
+  /** Pitch hold (direct-control aircraft with cfg.pitchHold): the attitude to keep, the time since the stick was released and the trim integral. */
+  private pitchRef = 0
+  private pitchHoldTime = 0
+  private pitchInt = 0
   /** FBW flare mode (see FLARE_MODE_HEIGHT). */
   private flareArmed = false
   /**
@@ -360,6 +365,12 @@ export class AircraftPhysics implements FlightModel {
 
   get wind(): { x: number; z: number } {
     return { x: this.windX, z: this.windZ }
+  }
+
+  /** Rising air (m/s, + = up): thermals and ridge lift, for the gliders. */
+  private windY = 0
+  setUpdraft(w: number): void {
+    this.windY = Number.isFinite(w) ? Math.max(-15, Math.min(15, w)) : 0
   }
 
   setWind(windX: number, windZ: number): void {
@@ -518,6 +529,9 @@ export class AircraftPhysics implements FlightModel {
     this.abTimer = abOn && ab ? ab.lightUpDelay : 0
     this.abFrac = abOn ? 1 : 0
     this.fbwBlend = spawn.onGround ? 0 : 1
+    this.pitchRef = clamp(finiteOr(spawn.pitchDeg ?? 0, 0), -89, 89) * DEG2RAD
+    this.pitchHoldTime = 1 // a fresh spawn keeps its own attitude: no settling window
+    this.pitchInt = 0
     this.flareArmed = false
     this.derotationArmed = false
     this.flareThetaRef = 0
@@ -621,7 +635,10 @@ export class AircraftPhysics implements FlightModel {
     if (this.fbw) this.flyByWire(this.fbw, weightOnWheels)
     else {
       const sur = s.surfaces
-      const elevCmd = clamp(c.pitch * sf.elevatorMax + c.trim * sf.trimRange, -sf.elevatorMax, sf.elevatorMax)
+      let stick = c.pitch
+      const ph = cfg.pitchHold
+      if (ph) stick += this.pitchHoldStick(ph, weightOnWheels, dt)
+      const elevCmd = clamp(stick * sf.elevatorMax + c.trim * sf.trimRange, -sf.elevatorMax, sf.elevatorMax)
       sur.elevator = moveTowards(sur.elevator, elevCmd, sf.elevatorRate * dt)
       sur.aileron = moveTowards(sur.aileron, c.roll * sf.aileronMax, sf.aileronRate * dt)
       sur.rudder = moveTowards(sur.rudder, c.yaw * sf.rudderMax, sf.rudderRate * dt)
@@ -1024,6 +1041,36 @@ export class AircraftPhysics implements FlightModel {
     if (tv) s.thrustVector = moveTowards(s.thrustVector, clamp(tvCmd, -tv.maxAngle, tv.maxAngle), tv.rate * dt)
   }
 
+  /**
+   * Pitch hold for the direct-control light aircraft: in the air with the stick released, hold the attitude the nose had once the
+   * pitch rate settled (a stick-equivalent added to the pilot's), with damping on the pitch rate and a slow trim integral so the
+   * attitude stays put as the speed changes. Any stick input hands control back and re-latches the attitude on release.
+   */
+  private pitchHoldStick(ph: { kTheta: number; kQ: number; kI: number; planingPitchDeg?: number }, weightOnWheels: boolean, dt: number): number {
+    const s = this.state
+    const fwdW = rotateVec(s.orientation, NEG_Z, this.tmpA)
+    const theta = Math.asin(clamp(fwdW.y, -1, 1))
+    const Q = s.angularVelocity.x
+    // A floatplane planing fast on the water holds its planing attitude; otherwise the wheels (or floats) on the ground, or the pilot's stick, hand control back.
+    const planing = weightOnWheels && ph.planingPitchDeg !== undefined && this.adSpeed > 25
+    if ((weightOnWheels && !planing) || Math.abs(s.controls.pitch) > 0.05) {
+      this.pitchRef = theta
+      this.pitchHoldTime = 0
+      this.pitchInt = 0
+      return 0
+    }
+    if (planing) {
+      this.pitchRef = (ph.planingPitchDeg ?? 0) * DEG2RAD
+      this.pitchHoldTime = 1
+    }
+    // Just after release the nose is still moving: take the attitude where it settles.
+    if (this.pitchHoldTime < 0.6 && Math.abs(Q) > 0.03) this.pitchRef = theta
+    this.pitchHoldTime += dt
+    const err = this.pitchRef - theta
+    this.pitchInt = clamp(this.pitchInt + ph.kI * err * dt, -0.6, 0.6)
+    return clamp(ph.kTheta * err - ph.kQ * Q + this.pitchInt, -0.8, 0.8)
+  }
+
   /** Crash from outside the simulation (a multiplayer mid-air collision). No-op once crashed. */
   forceCrash(reason: string): void {
     if (!this.state.crashed) this.crash(reason)
@@ -1055,7 +1102,10 @@ export class AircraftPhysics implements FlightModel {
 
   private groundHeight(x: number, z: number): number {
     const h = this.terrain.heightAt(x, z)
-    return Number.isFinite(h) ? h : 0
+    if (!Number.isFinite(h)) return 0
+    // A floatplane rides the swell the water shader draws: the water under its floats rises and falls with the visible waves.
+    if (h < 0.3 && this.config.gear.waterLanding && this.terrain.surfaceAt(x, z) === 'water') return seaHeightFloat(x, z)
+    return h
   }
 
   private updateTerrainProximity(): void {
@@ -1081,7 +1131,7 @@ export class AircraftPhysics implements FlightModel {
     const cfg = this.config
     rotateVecInverse(s.orientation, s.velocity, this.vBody)
     this.windRel.x = s.velocity.x - this.windX
-    this.windRel.y = s.velocity.y
+    this.windRel.y = s.velocity.y - this.windY
     this.windRel.z = s.velocity.z - this.windZ
     const vb = rotateVecInverse(s.orientation, this.windRel, this.vAir)
     const V = Math.sqrt(vb.x * vb.x + vb.y * vb.y + vb.z * vb.z)
@@ -1298,11 +1348,19 @@ export class AircraftPhysics implements FlightModel {
       this.gearContact[i] = true
 
       const surface: SurfaceType = this.terrain.surfaceAt(px, pz)
-      if (surface === 'water') this.flagWater = true
+      if (surface === 'water' && !gc.waterLanding) this.flagWater = true
       if (detectTouchdown && speed > cfg.crash.slopeMinSpeed && this.slopeDeg(px, pz) > cfg.crash.maxSlopeDeg) {
         this.flagSlope = true
       }
       const fr = gc.surfaces[surface] ?? gc.surfaces.paved
+      // Floats on the water: a hump of drag as the bow rides up (about 12 m/s), then much less once they plane on the step.
+      let planing = 1
+      if (surface === 'water' && gc.waterLanding) {
+        const gs = Math.hypot(s.velocity.x, s.velocity.z)
+        const hump = Math.exp(-(((gs - 12) / 6) ** 2))
+        const step = Math.min(1, Math.max(0, (gs - 15) / 11))
+        planing = (1 + 0.8 * hump) * (1 - 0.5 * step * step * (3 - 2 * step))
+      }
 
       const normal = Math.max(0, gd.spring * comp - gd.damper * vcy)
 
@@ -1316,7 +1374,7 @@ export class AircraftPhysics implements FlightModel {
       const vLong = vcx * fx + vcz * fz
       const vLat = vcx * lx + vcz * lz
 
-      const mu = fr.rolling + (gd.main ? s.controls.brakes * fr.braking : 0)
+      const mu = fr.rolling * planing + (gd.main ? s.controls.brakes * fr.braking : 0)
       let fLong = -mu * normal * clamp(vLong / gc.frictionSpeedEps, -1, 1)
       const slip = vLat / Math.max(Math.abs(vLong), gc.lateralMinSpeed)
       let fLat = -fr.lateral * normal * clamp(slip / gc.lateralSlipSaturation, -1, 1)
@@ -1408,7 +1466,7 @@ export class AircraftPhysics implements FlightModel {
     const v = s.velocity
     // Speeds through the air mass: with no wind, the same as over the ground.
     this.windRel.x = v.x - this.windX
-    this.windRel.y = v.y
+    this.windRel.y = v.y - this.windY
     this.windRel.z = v.z - this.windZ
     const V = Math.sqrt(this.windRel.x * this.windRel.x + this.windRel.y * this.windRel.y + this.windRel.z * this.windRel.z)
     s.airspeed = V

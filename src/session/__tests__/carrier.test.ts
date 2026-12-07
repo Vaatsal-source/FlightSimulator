@@ -108,8 +108,8 @@ describe('aircraft carrier', () => {
     expect(-g.distance).toBeLessThan(CARRIER_DECK.length)
   })
   describe('the fleet', () => {
-    it('has three carriers in the airport list, each in deep open water', () => {
-      expect(CARRIER_SHIPS.length).toBe(3)
+    it('has six carriers in the airport list, each in deep open water', () => {
+      expect(CARRIER_SHIPS.length).toBe(6)
       for (const c of CARRIER_SHIPS) {
         expect(AIRPORTS.some((a) => a.id === c.id && a.class === 'carrier')).toBe(true)
         const t = getTerrainSampler()

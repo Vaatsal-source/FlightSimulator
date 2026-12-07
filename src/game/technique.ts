@@ -6,7 +6,8 @@
  */
 
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
-import { getAirport } from '../config/airports'
+import { HOME_AIRPORT_ID, getAirport } from '../config/airports'
+import { IS_WAR_WORLD } from '../config/worldId'
 import { runwayEnds } from './airportGeometry'
 import type { FlightPlace } from './spawns'
 
@@ -105,19 +106,26 @@ function tailStrikePitch(id: AircraftId): number {
 
 const LESSON_AIRPORT: Record<AircraftId, string> = {
   trainer: 'central',
-  f22: 'ridgeback',
+  f22: 'harbor',
   a220: 'westport',
   a320: 'westport',
   a350: 'harbor',
   global8000: 'southgate',
+  f18: 'harbor',
+  f35: 'harbor',
+  mig23: 'harbor',
+  c17: 'harbor',
+  seaplane: 'seaport-southbay',
+  glider: 'central',
+  perlan: 'central',
 }
 
 /** Initial climb pitch; the heavy A350 climbs flatter so it can accelerate to clean up the flaps. */
-const CLIMB_PITCH: Record<AircraftId, number> = { trainer: 8, f22: 15, a220: 12, a320: 12, a350: 10, global8000: 12 }
+const CLIMB_PITCH: Record<AircraftId, number> = { trainer: 8, f22: 15, a220: 12, a320: 12, a350: 10, global8000: 12, f18: 14, f35: 14, mig23: 12, c17: 9, seaplane: 8, glider: 4, perlan: 4 }
 
 /** Flaps come up above this multiple of the rotation speed. */
 export const FLAPS_UP_FACTOR = 1.12
-const FLARE_PITCH: Record<AircraftId, number> = { trainer: 5, f22: 9, a220: 4, a320: 4, a350: 4, global8000: 4 }
+const FLARE_PITCH: Record<AircraftId, number> = { trainer: 5, f22: 9, a220: 4, a320: 4, a350: 4, global8000: 4, f18: 8, f35: 9, mig23: 7, c17: 4, seaplane: 5, glider: 5, perlan: 5 }
 
 const NOTES: Record<AircraftId, string[]> = {
   trainer: ['Light and forgiving: small inputs, it reacts at once', 'Lands at about 65 kt with one notch of flaps'],
@@ -138,6 +146,13 @@ const NOTES: Record<AircraftId, string[]> = {
     'Needs an international runway',
   ],
   global8000: ['Short landings with full flaps and reverse', 'Rotate gently: the tail is close to the ground at 7 degrees'],
+  f18: ['Forgiving and agile: it keeps flying at a high angle of attack', 'Approach at about 135 kt with full flaps; built for carrier landings'],
+  f35: ['Very stable and easy to fly, with a big engine', 'Approach at about 140 kt'],
+  mig23: ['Fast and heavy: a hot approach at about 155 kt', 'Powerful but unforgiving; do not let the speed bleed off low down'],
+  seaplane: ['Take off from the water at a seaport: full power, hold the nose a little up as the floats climb onto the step', 'Land on the water, never on a runway'],
+  glider: ['No engine: you start high and glide down; look for lift to stay up', 'Keep the speed near 55 kt on the final glide and land on the runway'],
+  perlan: ['An enormous wing and a very flat glide: it floats a long way before it lands', 'Keep the speed near 60 kt on the final glide'],
+  c17: ['Heavy but responsive for its size: land short with full flaps and reverse', 'Rotate gently and stop at 9 degrees on the ground'],
 }
 
 export function techniqueFor(id: AircraftId): Technique {
@@ -145,7 +160,7 @@ export function techniqueFor(id: AircraftId): Technique {
   const tail = tailStrikePitch(id)
   const maxGround = Math.min(12, tail - 2)
   const jet = ac.engineKind !== 'piston'
-  const airport = getAirport(LESSON_AIRPORT[id])
+  const airport = getAirport(IS_WAR_WORLD ? HOME_AIRPORT_ID : LESSON_AIRPORT[id])
   return {
     aircraftId: id,
     rotateSpeed: ac.speeds.rotate,
@@ -159,7 +174,7 @@ export function techniqueFor(id: AircraftId): Technique {
     flareHeight: jet ? 9 : 4.5,
     flarePitchDeg: FLARE_PITCH[id],
     retractableGear: ac.geometry.gear.retractable,
-    reverse: jet && id !== 'f22',
+    reverse: jet && id !== 'f22' && id !== 'f18' && id !== 'f35' && id !== 'mig23',
     lessonPlace: { airportId: airport.id, runwayEnd: runwayEnds(airport)[0].designator },
     notes: NOTES[id],
     tailAboveMain: ac.geometry.strikePoints.tail.y - ac.geometry.gear.mainLeft.y,

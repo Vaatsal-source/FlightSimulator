@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { AIRCRAFT_IDS, getAircraft, type AircraftId } from '../../config/aircraftCatalog'
+import { AIRCRAFT_IDS, getAircraft, noLessons, type AircraftId } from '../../config/aircraftCatalog'
 import { getRunwayEnd, guidanceTo, headingVector, type RunwayEnd } from '../../game/airportGeometry'
 import type { FlightPlace } from '../../game/spawns'
 import { resetAutopilot, useAutopilotStore } from '../../state/autopilotStore'
 import { FlightSession } from '../FlightSession'
+
+/** The seaplane and the gliders have no coach lessons (water, no engine). */
+const LESSON_IDS = AIRCRAFT_IDS.filter((id) => !noLessons(id))
 
 const FRAME = 1 / 60
 const store = () => useAutopilotStore.getState()
@@ -17,6 +20,13 @@ const PLACE: Record<AircraftId, FlightPlace> = {
   a320: { airportId: 'harbor', runwayEnd: '09R' },
   a350: { airportId: 'harbor', runwayEnd: '09R' },
   global8000: { airportId: 'harbor', runwayEnd: '09R' },
+  f18: { airportId: 'central', runwayEnd: '36' },
+  f35: { airportId: 'central', runwayEnd: '36' },
+  mig23: { airportId: 'harbor', runwayEnd: '09R' },
+  c17: { airportId: 'harbor', runwayEnd: '09R' },
+  seaplane: { airportId: 'seaport-southbay', runwayEnd: '09' },
+  glider: { airportId: 'central', runwayEnd: '36' },
+  perlan: { airportId: 'central', runwayEnd: '36' },
 }
 
 interface Setup {
@@ -68,7 +78,7 @@ function fly(session: FlightSession, seconds: number, until: () => boolean = () 
 describe('landing assist (key 0)', () => {
   beforeEach(() => resetAutopilot())
 
-  for (const id of AIRCRAFT_IDS) {
+  for (const id of LESSON_IDS) {
     it(`${id}: flies the approach to 100 ft, configured for landing, then hands over for the flare`, () => {
       const { session, end } = approachSession(id)
       store().requestAssist()

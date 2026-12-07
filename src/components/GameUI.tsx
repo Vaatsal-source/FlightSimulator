@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { QUALITY_LEVELS } from '../config/quality'
 import { GAME_MODES } from '../game/modes'
 import { CAMERA_MODES, LESSON_MODES, type GameMode } from '../game/types'
@@ -6,6 +6,10 @@ import { useGameStore, type Units } from '../state/gameStore'
 import { WIND_SETTINGS } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
+import { FreeJobs } from './FreeJobs'
+import { GliderVario } from './GliderVario'
+import { IS_WAR_WORLD } from '../config/worldId'
+import { isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
 import { FlightSchool } from './FlightSchool'
@@ -35,26 +39,139 @@ const MODE_WHERE: Partial<Record<GameMode, string>> = {
   rings: 'Fixed course',
 }
 
-function ModeSelect() {
-  const startFlight = useGameStore((s) => s.startFlight)
-  const goToMainMenu = useGameStore((s) => s.goToMainMenu)
-  const bestScores = useGameStore((s) => s.bestScores)
+/** The two maps are different worlds chosen when the page loads, so switching reloads it; the page opens on `screen` afterwards. */
+function switchWorld(toWar: boolean, screen: 'modeSelect' | 'flyHub' = 'modeSelect'): void {
+  try {
+    sessionStorage.setItem('flysim-goto', screen)
+  } catch {
+    // storage blocked: the page just opens on the main menu
+  }
+  const base = import.meta.env.BASE_URL
+  window.location.assign(toWar ? `${base}?world=war` : base)
+}
+
+/** Top-view silhouettes for the two cards (nose to the right). */
+const AIRLINER_ART = 'M96 30 C90 27 80 27 70 27 L44 8 L36 8 L46 27 L14 27 L7 19 L5 19 L8 30 L5 41 L7 41 L14 33 L46 33 L36 52 L44 52 L70 33 C80 33 90 33 96 30 Z'
+const FIGHTER_ART = 'M98 30 L74 26 L52 8 L36 8 L44 26 L22 24 L8 16 L5 24 L14 30 L5 36 L8 44 L22 36 L44 34 L36 52 L52 52 L74 34 Z'
+
+interface FlyCardProps {
+  label: string
+  tag: string
+  title: string
+  blurb: string
+  points: string[]
+  go: string
+  art: string
+  onGo(): void
+}
+
+function FlyCard({ label, tag, title, blurb, points, go, art, onGo }: FlyCardProps) {
   return (
-    <div className="screen screen-scroll">
-      <div className="mode-header">
-        <h2>Choose a mode</h2>
-        <button type="button" className="btn" onClick={goToMainMenu}>
+    <button type="button" className="fly-card" aria-label={label} onClick={onGo}>
+      <div className="fly-card-art" aria-hidden="true">
+        <svg viewBox="0 0 100 60">
+          <path d={art} />
+        </svg>
+      </div>
+      <span className="fly-card-tag">
+        <span>{tag}</span>
+      </span>
+      <h3>{title}</h3>
+      <p>{blurb}</p>
+      <ul>
+        {points.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+      <span className="fly-go">{go}</span>
+    </button>
+  )
+}
+
+/** Fly: pick the kind of flying. */
+function FlyHub() {
+  const goToMainMenu = useGameStore((s) => s.goToMainMenu)
+  const goToModeSelect = useGameStore((s) => s.goToModeSelect)
+  return (
+    <div className="screen screen-scroll theme-red fly-hub">
+      <div className="fly-top">
+        <div>
+          <h2 className="fly-title">Fly</h2>
+          <p className="fly-sub">Choose where you fly</p>
+        </div>
+        <button type="button" className="btn fly-back" onClick={goToMainMenu}>
           Back
         </button>
       </div>
-      <Hangar />
+      <div className="fly-cards" aria-label="Where to fly">
+        <FlyCard
+          label="Commercial Flight"
+          tag="Main island"
+          title="Commercial Flight"
+          blurb="Airports, cities and open sea. Fly airliners, the business jet and the trainer, or take the military fleet out for a spin."
+          points={['Airliners, business jet, trainer and military aircraft', 'Passenger, cargo and medical jobs', 'Aircraft carriers to land on']}
+          go={IS_WAR_WORLD ? 'Go to the main island' : 'Choose aircraft'}
+          art={AIRLINER_ART}
+          onGo={() => (IS_WAR_WORLD ? switchWorld(false) : goToModeSelect())}
+        />
+        <FlyCard
+          label="Warzone"
+          tag="Combat zone"
+          title="Warzone"
+          blurb="A rugged mountain island of air bases and a naval station, with two carriers at sea. Fighters and the heavy transport only."
+          points={['Fighters and the C-17 airlifter', 'Dogfights and missions are coming next', 'Mountain terrain built from real elevation data']}
+          go={IS_WAR_WORLD ? 'Choose aircraft' : 'Enter the Warzone'}
+          art={FIGHTER_ART}
+          onGo={() => (IS_WAR_WORLD ? goToModeSelect() : switchWorld(true))}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Modes that exist on both maps' pages; the gate modes and the ring course belong to the main island. */
+const WAR_HIDDEN_MODES: readonly GameMode[] = ['arrival', 'rings']
+
+/** Military aircraft start from the dock line instead of a gate, and have no gate arrival. */
+const DOCK_CARD = {
+  name: 'Dock Departure',
+  tagline: 'Cold and dark at the dock line: start up, taxi, take off',
+  objectives: [
+    'Start the engine, set the flaps, release the parking brake',
+    'Taxi from the dock to the hold-short line and wait for clearance',
+    'Line up on the runway and take off',
+  ],
+}
+
+function ModeSelect() {
+  const startFlight = useGameStore((s) => s.startFlight)
+  const goToFlyHub = useGameStore((s) => s.goToFlyHub)
+  const bestScores = useGameStore((s) => s.bestScores)
+  const aircraftId = useGameStore((s) => s.aircraftId)
+  const selectAircraft = useGameStore((s) => s.selectAircraft)
+  const military = isMilitary(aircraftId)
+  // The Warzone flies the military fleet only.
+  useEffect(() => {
+    if (IS_WAR_WORLD && !isMilitary(aircraftId)) selectAircraft('f22')
+  }, [aircraftId, selectAircraft])
+  return (
+    <div className="screen screen-scroll theme-red">
+      <div className="mode-header">
+        <h2>{IS_WAR_WORLD ? 'Warzone' : 'Commercial Flight'}</h2>
+        <button type="button" className="btn" onClick={goToFlyHub}>
+          Back
+        </button>
+      </div>
+      <Hangar civil={!IS_WAR_WORLD} />
       <AirportPicker />
       <div className="mode-setup">
         <span className="ready-label">Your setup</span>
         <SetupSummary />
       </div>
       <div className="mode-grid">
-        {GAME_MODES.filter((m) => m.kind === 'challenge').map((m) => {
+        {GAME_MODES.filter((m) => m.kind === 'challenge' && !(IS_WAR_WORLD && WAR_HIDDEN_MODES.includes(m.id)) && !(military && m.id === 'arrival')).map((base) => {
+          // A military aircraft's cold start is a dock departure (the same procedure, from the dock line).
+          const m = military && base.id === 'gate' ? { ...base, ...DOCK_CARD } : base
           const best = bestScores[m.id]
           const where = MODE_WHERE[m.id]
           return (
@@ -456,9 +573,21 @@ function ControlsPanel() {
 
 /** All DOM UI. Renders from store state; HUD and instruments subscribe to telemetry themselves. */
 export function GameUI() {
+  useEffect(() => {
+    try {
+      const goto = sessionStorage.getItem('flysim-goto')
+      if (!goto) return
+      sessionStorage.removeItem('flysim-goto')
+      if (goto === 'modeSelect') useGameStore.getState().goToModeSelect()
+      else if (goto === 'flyHub') useGameStore.getState().goToFlyHub()
+    } catch {
+      // storage blocked
+    }
+  }, [])
   const screen = useGameStore((s) => s.screen)
   const overlay = useGameStore((s) => s.overlay)
   const paused = useGameStore((s) => s.paused)
+  const mode = useGameStore((s) => s.mode)
   const showHud = useGameStore((s) => s.settings.showHud)
   const weather = useGameStore((s) => s.settings.weather)
   // The 3D flight deck replaces the flat gauges in the cockpit view.
@@ -470,6 +599,7 @@ export function GameUI() {
   return (
     <div className="game-ui">
       {screen === 'mainMenu' && <MainMenu />}
+      {screen === 'flyHub' && <FlyHub />}
       {screen === 'modeSelect' && <ModeSelect />}
       {screen === 'flightSchool' && <FlightSchool />}
       {screen === 'multiplayer' && <MultiplayerLobby />}
@@ -480,6 +610,8 @@ export function GameUI() {
           {showHud && <Hud />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />
+          <GliderVario />
+          {mode === 'freeFlight' && !IS_WAR_WORLD && <FreeJobs />}
           {online && <MultiplayerHud />}
           {paused && <PauseMenu />}
         </>

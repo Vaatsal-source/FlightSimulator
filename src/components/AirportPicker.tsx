@@ -39,6 +39,7 @@ export function AirportPicker() {
                   aria-checked={active}
                   aria-label={`${a.code} ${a.name}`}
                   className={`airport-opt${active ? ' active' : ''}${short ? ' short' : ''}`}
+                  disabled={needed === Infinity}
                   onClick={() => selectAirport(a.id)}
                 >
                   <span className="airport-code">{a.code}</span>

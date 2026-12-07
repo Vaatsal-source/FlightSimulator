@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
 
 /** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
-const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 import { airportLayout, inRect, runwayEnds } from '../../game/airportGeometry'
 import { buildAirportPlan, papiColors, planToWorld, type BuildingPlacement } from '../airport/plan'
 
@@ -87,8 +87,8 @@ describe('airport render plan', () => {
     expect(kinds('harbor')).toContain('terminal')
     expect(kinds('harbor')).toContain('gate')
     expect(kinds('harbor')).toContain('hangar')
-    expect(kinds('ridgeback')).toContain('shelter')
-    expect(kinds('ridgeback')).toContain('control')
+    expect(kinds('ridgeback')).toContain('terminal')
+    expect(kinds('ridgeback')).toContain('gate')
     expect(kinds('central')).not.toContain('terminal')
   })
 })

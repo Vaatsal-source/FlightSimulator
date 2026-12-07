@@ -333,6 +333,8 @@ export interface AircraftConfig {
     /** Minimum speed used in the slip-angle denominator (m/s). */
     lateralMinSpeed: number
     surfaces: Record<SurfaceType, GroundSurfaceFriction>
+    /** Floats: water is a surface to land on and take off from, not a crash. */
+    waterLanding?: boolean
   }
 
   crash: {
@@ -356,6 +358,11 @@ export interface AircraftConfig {
 
   /** null = direct (mechanical) controls. */
   fbw: FbwConfig | null
+  /**
+   * Direct-control aircraft only: a pitch-attitude hold (a wing leveller's cousin, like a pitch autotrim). With the stick released in
+   * the air the nose stays where the pilot left it: stick-equivalent per radian of pitch error / of pitch rate / per radian-second.
+   */
+  pitchHold?: { kTheta: number; kQ: number; kI: number; /** Floatplane: the pitch (deg) held while planing fast on the water, so the bow neither digs in nor porpoises. */ planingPitchDeg?: number }
   /** null = no thrust vectoring. */
   thrustVector: ThrustVectorConfig | null
 }

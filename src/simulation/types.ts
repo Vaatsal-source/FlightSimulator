@@ -203,6 +203,8 @@ export interface FlightModel {
   forceCrash(reason: string): void
   /** The air mass's velocity over the ground (m/s): +X east, +Z south. Air data, lift and drag use the aircraft's velocity relative to it. */
   setWind(windX: number, windZ: number): void
+  /** Rising air (m/s, + = up) under the aircraft: thermals and ridge lift for the gliders. */
+  setUpdraft(w: number): void
   /** Pushback tug: tail-first speed (m/s, 0 = no tug) and tail swing (deg/s). */
   setTug(speed: number, yawRateDegS?: number): void
   readonly wind: { x: number; z: number }

@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getAircraft } from '../config/aircraftCatalog'
 import { AIRPORTS, AIRPORT_CLASS_LABEL, type AirportDef } from '../config/airports'
 import { WORLD } from '../config/world'
 import { airportRunways, headingVector, longestRunway, runwayEnds } from '../game/airportGeometry'
+import { liftSunFor, thermalsIn } from '../simulation/lift'
 import { useGameStore } from '../state/gameStore'
-import { useTelemetry } from '../state/telemetry'
+import { getTelemetry, useTelemetry } from '../state/telemetry'
+import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { LAKES } from '../world/terrain/heightField'
 import { formatDistance, formatRunwayLength } from './format'
 import { reliefImageUrl } from './mapData'
 
-const SCALE_M = 10000
+/** The most the map zooms in: the view is down to 1/16 of the map's width. */
+const MAX_ZOOM = 16
 /** Graticule spacing (m). */
 const GRID_M = 10000
 /** How far beyond a threshold the clickable runway-end label sits (m). */
@@ -58,18 +62,122 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const [hoverId, setHoverId] = useState<string | null>(null)
   const size = WORLD.terrainSize
   const half = size / 2
+  // Zoom and pan: the view is a square window of the map (centre and width in metres).
+  const [view, setView] = useState<{ cx: number; cz: number; w: number }>({ cx: 0, cz: 0, w: size })
+  const svgRef = useRef<SVGSVGElement>(null)
+  const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null)
+  const k = view.w / size
+  /** Marker and label scale: they shrink as the map zooms in, but not as fast as the map grows, so they stay readable. */
+  const f = Math.pow(k, 0.6)
+  const clampView = (v: { cx: number; cz: number; w: number }) => {
+    const w = Math.min(size, Math.max(size / MAX_ZOOM, v.w))
+    const lim = half - w / 2
+    return { w, cx: Math.max(-lim, Math.min(lim, v.cx)), cz: Math.max(-lim, Math.min(lim, v.cz)) }
+  }
+  /** Zoom by `factor` (> 1 = in) keeping the map point under (fx, fz), each 0..1 across the view, where it is. */
+  const zoomBy = (factor: number, fx = 0.5, fz = 0.5) =>
+    setView((v) => {
+      const w = Math.min(size, Math.max(size / MAX_ZOOM, v.w / factor))
+      const px = v.cx - v.w / 2 + fx * v.w
+      const pz = v.cz - v.w / 2 + fz * v.w
+      return clampView({ w, cx: px - (fx - 0.5) * w, cz: pz - (fz - 0.5) * w })
+    })
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      zoomBy(e.deltaY < 0 ? 1.25 : 0.8, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- zoomBy only uses setView and constants
+  }, [])
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return
+    drag.current = { x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz, moved: false }
+  }
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = drag.current
+    if (!d || (e.buttons & 1) === 0) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved && Math.hypot(dx, dy) < 5) return
+    d.moved = true
+    setView((v) => clampView({ w: v.w, cx: d.cx - (dx / r.width) * v.w, cz: d.cz - (dy / r.height) * v.w }))
+  }
+  const onPointerUp = () => {
+    // The click that ends a drag must not select anything: clear the flag after it has been delivered.
+    window.setTimeout(() => {
+      drag.current = null
+    }, 0)
+  }
+  const wasDrag = () => drag.current?.moved === true
+  const vx = view.cx - view.w / 2
+  /** A round length that fills about a quarter of the view. */
+  const scaleM = [500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m <= view.w * 0.28).pop() ?? 500
+  const vz = view.cz - view.w / 2
   const current = AIRPORTS.find((a) => a.id === airportId)
   const ends = current ? runwayEnds(current) : []
   const chosen = ends.find((e) => e.designator === runwayEnd)
   const approachDir = chosen ? headingVector(chosen.headingDeg) : null
   const hovered = AIRPORTS.find((a) => a.id === hoverId)
+  // A glider's lift stations: the thermals over land near the aircraft (and all in view when zoomed in), only while the sun makes them.
+  const isGlider = showAircraft && getAircraft(t.aircraftId).glider === true
+  const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
+  const weather = useGameStore((s) => s.settings.weather)
+  const sun = liftSunFor(timeOfDay, weather)
+  const near = 40000
+  const useView = view.w <= 100000
+  const bx0 = useView ? Math.min(vx, t.position.x - near) : t.position.x - near
+  const bx1 = useView ? Math.max(vx + view.w, t.position.x + near) : t.position.x + near
+  const bz0 = useView ? Math.min(vz, t.position.z - near) : t.position.z - near
+  const bz1 = useView ? Math.max(vz + view.w, t.position.z + near) : t.position.z + near
+  // Re-built when the aircraft moves a couple of kilometres, not every frame.
+  const qx = Math.round(t.position.x / 2000)
+  const qz = Math.round(t.position.z / 2000)
+  const thermals = useMemo(
+    () => {
+      if (!isGlider || sun <= 0.02) return []
+      const all = thermalsIn(bx0, bz0, bx1, bz1, getTerrainSampler())
+      // Zoomed out: a circle round the aircraft; zoomed in: everything in view.
+      return useView ? all : all.filter((th) => Math.hypot(th.x - t.position.x, th.z - t.position.z) <= near)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the box follows qx/qz and the view
+    [isGlider, sun > 0.02, qx, qz, vx, vz, view.w],
+  )
+  // The markers are the same until the thermals, the zoom or the sun change: do not redraw hundreds of them every telemetry tick.
+  const thermalMarks = useMemo(
+    () =>
+      thermals.length > 0 ? (
+        <g className="map-thermals" data-testid="map-thermals">
+          {thermals.map((th) => (
+            <g key={`${th.x},${th.z}`}>
+              <title>{`Lift station: thermal up to ${(th.strength * sun).toFixed(1)} m/s`}</title>
+              <circle cx={th.x} cy={th.z} r={Math.max(th.radius, 650 * f)} className="map-thermal" style={{ opacity: 0.25 + 0.5 * Math.min(1, (th.strength * sun) / 5) }} />
+              <path d={`M ${th.x} ${th.z + 700 * f} L ${th.x} ${th.z - 700 * f} M ${th.x - 450 * f} ${th.z - 250 * f} L ${th.x} ${th.z - 750 * f} L ${th.x + 450 * f} ${th.z - 250 * f}`} className="map-thermal-arrow" strokeWidth={170 * f} />
+            </g>
+          ))}
+        </g>
+      ) : null,
+    [thermals, sun, f],
+  )
   const gridLines: number[] = []
   for (let v = -half + GRID_M; v < half; v += GRID_M) gridLines.push(v)
 
   return (
+    <div className="map-zoom-wrap">
     <svg
+      ref={svgRef}
       className={inline ? 'world-map inline' : 'world-map'}
-      viewBox={`${-half} ${-half} ${size} ${size}`}
+      viewBox={`${vx} ${vz} ${view.w} ${view.w}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerLeave={onPointerUp}
+      style={{ touchAction: 'none', cursor: k < 1 ? 'grab' : undefined }}
       role="img"
       aria-label={inline ? 'Island map preview' : 'Island map'}
       data-testid={inline ? `${idPrefix}` : 'world-map'}
@@ -110,12 +218,12 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
             data-short={short ? 'true' : 'false'}
             className={cls.filter(Boolean).join(' ')}
             style={{ cursor: canSelect ? 'pointer' : 'default' }}
-            onClick={canSelect ? () => selectAirport(a.id) : undefined}
+            onClick={canSelect ? () => !wasDrag() && selectAirport(a.id) : undefined}
             onPointerEnter={() => setHoverId(a.id)}
             onPointerLeave={() => setHoverId((h) => (h === a.id ? null : h))}
           >
-            <circle cx={a.center.x} cy={a.center.z} r={2200} className="map-hit" />
-            <circle cx={a.center.x} cy={a.center.z} r={active ? 2100 : 1500} className="map-ring" />
+            <circle cx={a.center.x} cy={a.center.z} r={2200 * f} className="map-hit" />
+            <circle cx={a.center.x} cy={a.center.z} r={(active ? 2100 : 1500) * f} className="map-ring" />
             {airportRunways(a).map(({ rect: r, index }) => {
               const d = headingVector(r.headingDeg)
               const hl = r.length / 2
@@ -127,7 +235,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
                   x2={r.cx + d.x * hl}
                   y2={r.cz + d.z * hl}
                   className="map-runway"
-                  strokeWidth={index === 0 ? 420 : 300}
+                  strokeWidth={(index === 0 ? 420 : 300) * Math.max(f, 0.5)}
                 />
               )
             })}
@@ -139,7 +247,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
                 <polygon points="0,-1400 -900,900 0,350 900,900" className="map-approach" />
               </g>
             )}
-            <text x={a.center.x} y={a.center.z - 2800} className="map-label" fontSize={1800} textAnchor="middle">
+            <text x={a.center.x} y={a.center.z - 2800 * f} className="map-label" fontSize={1800 * f} textAnchor="middle">
               {a.code}
             </text>
           </g>
@@ -149,43 +257,64 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
         current &&
         ends.map((e) => {
           const d = headingVector(e.headingDeg)
-          const x = e.threshold.x - d.x * END_LABEL_M
-          const z = e.threshold.z - d.z * END_LABEL_M
+          const x = e.threshold.x - d.x * END_LABEL_M * f
+          const z = e.threshold.z - d.z * END_LABEL_M * f
           const on = e.designator === runwayEnd
           return (
             <g
               key={e.designator}
               className={on ? 'map-end active' : 'map-end'}
               data-testid={`${idPrefix}-end-${e.designator}`}
-              onClick={() => selectAirport(current.id, e.designator)}
+              onClick={() => !wasDrag() && selectAirport(current.id, e.designator)}
             >
               <title>{`Use runway ${e.designator}`}</title>
-              <circle cx={x} cy={z} r={1350} />
-              <text x={x} y={z + 480} fontSize={1300} textAnchor="middle">
+              <circle cx={x} cy={z} r={1350 * f} />
+              <text x={x} y={z + 480 * f} fontSize={1300 * f} textAnchor="middle">
                 {e.designator}
               </text>
             </g>
           )
         })}
       {hovered && <AirportTooltip a={hovered} below={hovered.center.z < -half + 9000} />}
+      {thermalMarks}
       {showAircraft && (
         <g data-testid="map-aircraft" transform={`translate(${t.position.x} ${t.position.z}) rotate(${t.headingDeg})`}>
-          <polygon points="0,-1700 -1000,1200 0,600 1000,1200" className="map-aircraft" />
+          <polygon points="0,-1700 -1000,1200 0,600 1000,1200" className="map-aircraft" transform={`scale(${Math.max(f, 0.35)})`} />
         </g>
       )}
-      <g className="map-scale" data-testid={`${idPrefix}-scale`} transform={`translate(${-half + 3000} ${half - 3500})`}>
-        <rect x={0} y={0} width={SCALE_M} height={400} />
-        <text x={0} y={-500} fontSize={1300}>
-          {formatDistance(SCALE_M, units)}
+      <g className="map-scale" data-testid={`${idPrefix}-scale`} transform={`translate(${vx + view.w * 0.04} ${vz + view.w * 0.96})`}>
+        <rect x={0} y={0} width={scaleM} height={view.w * 0.006} />
+        <text x={0} y={-view.w * 0.012} fontSize={view.w * 0.03}>
+          {formatDistance(scaleM, units)}
         </text>
       </g>
-      <g className="map-north" data-testid={`${idPrefix}-north`} transform={`translate(${half - 4000} ${-half + 6000})`}>
+      <g className="map-north" data-testid={`${idPrefix}-north`} transform={`translate(${vx + view.w * 0.95} ${vz + view.w * 0.08}) scale(${view.w / size})`}>
         <polygon points="0,-3000 1000,1000 0,300 -1000,1000" />
         <text x={0} y={3200} fontSize={1800} textAnchor="middle">
           N
         </text>
       </g>
     </svg>
+    <div className="map-zoom" role="group" aria-label="Map zoom">
+      <button type="button" className="btn" aria-label="Zoom in" onClick={() => zoomBy(1.6)} disabled={k <= 1 / MAX_ZOOM + 1e-9}>
+        +
+      </button>
+      <button type="button" className="btn" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.6)} disabled={k >= 1}>
+        −
+      </button>
+      <button type="button" className="btn" aria-label="Reset zoom" onClick={() => setView({ cx: 0, cz: 0, w: size })} disabled={k >= 1}>
+        ⤢
+      </button>
+      <button
+        type="button"
+        className="btn"
+        aria-label="Centre on the aircraft"
+        onClick={() => setView((v) => clampView({ w: Math.min(v.w, size / 4), cx: showAircraft ? t.position.x : (current?.center.x ?? 0), cz: showAircraft ? t.position.z : (current?.center.z ?? 0) }))}
+      >
+        ◎
+      </button>
+    </div>
+    </div>
   )
 }
 
@@ -218,6 +347,7 @@ export function WorldMap() {
           {canSelect
             ? 'Click an airport to select it, then a runway number to choose the end.'
             : 'Press M or Close to return to the flight.'}
+          {!canSelect && getAircraft(getTelemetry().aircraftId).glider === true && ' Orange circles with arrows are lift stations (thermals); they need sun, so none show at night.'}
         </p>
       </div>
     </div>

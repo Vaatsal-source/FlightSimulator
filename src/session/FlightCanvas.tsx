@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlightAudio } from '../audio/FlightAudio'
 import { QUALITY_PROFILES } from '../config/quality'
 import { WIND_SETTINGS } from '../game/wind'
+import { liftSunFor } from '../simulation/lift'
 import { KeyboardControls } from '../input/keyboard'
 import { useGameStore } from '../state/gameStore'
 import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multiplayerStore'
@@ -69,6 +70,7 @@ export function FlightCanvas() {
         mode,
         terrain,
         aircraft: useGameStore.getState().aircraftId,
+        job: mode === 'job' ? useGameStore.getState().job : null,
         multiplayerStart: inMultiplayer(),
         // Online a crash shows the respawn panel, not the results screen.
         onFinish: (result) => {
@@ -81,6 +83,11 @@ export function FlightCanvas() {
   useEffect(() => {
     session.setTerrain(terrain)
   }, [session, terrain])
+
+  // Thermals need sun: strongest at noon, weak in the morning and evening, none at night, and less under cloud.
+  useEffect(() => {
+    session.setLiftSun(liftSunFor(timeOfDay, weather))
+  }, [session, timeOfDay, weather])
 
   const masterVolume = useGameStore((s) => s.settings.masterVolume)
   const [audio] = useState(() => new FlightAudio())
@@ -104,6 +111,7 @@ export function FlightCanvas() {
     // Online uses the multiplayer start; after a lost connection (flying solo) back to the usual line-up.
     const online = inMultiplayer()
     session.setMultiplayerStart(online)
+    session.setJob(mode === 'job' ? useGameStore.getState().job : null)
     session.reset(mode, { airportId, runwayEnd })
     // Multiplayer: every (re)spawn restarts the server's collision grace window.
     if (online) sendRespawn()

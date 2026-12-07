@@ -72,6 +72,20 @@ export function spawnFor(mode: GameMode, place: FlightPlace, aircraftId: Aircraf
   if (mode === 'gate') return gateStandSpawn(place, aircraftId)
   const end = getRunwayEnd(place.airportId, place.runwayEnd)
   const d = headingVector(end.headingDeg)
+  // A glider has no engine to take off with: it starts high over the field, as if released from its tow.
+  if (ac.glider && (mode === 'freeFlight' || mode === 'job')) {
+    return {
+      ...SPAWNS.freeFlight,
+      position: { x: end.threshold.x + d.x * 600, y: end.airport.elevation + (aircraftId === 'perlan' ? 5500 : 1400), z: end.threshold.z + d.z * 600 },
+      headingDeg: end.headingDeg,
+      pitchDeg: 0,
+      airspeed: aircraftId === 'glider' ? 45 : ac.speeds.approach * 1.15,
+      throttle: 0,
+      flaps: 0,
+      onGround: false,
+      engineRunning: false,
+    }
+  }
   if (mode === 'landing') {
     const toAim = FINAL_DISTANCE + Math.hypot(end.aimPoint.x - end.threshold.x, end.aimPoint.z - end.threshold.z)
     return {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
 
 /** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
-const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 import { WORLD } from '../../config/world'
 import { runwayEnds } from '../../game/airportGeometry'
 import {
@@ -108,7 +108,7 @@ describe('terrain chunks', () => {
   })
 
   it('uses the physics-grid vertices and the b-d diagonal', () => {
-    const c = chunk(0, 70, 60)
+    const c = chunk(0, 262, 252)
     expect(c.cell).toBe(WORLD.physicsGridStep)
     for (const [i, j] of [
       [0, 0],
@@ -124,9 +124,9 @@ describe('terrain chunks', () => {
 
   it('has skirts on every edge, below the surface', () => {
     for (const [l, cx, cz] of [
-      [0, 75, 50],
-      [2, 18, 13],
-      [5, 2, 1],
+      [0, 267, 242],
+      [2, 66, 61],
+      [5, 8, 7],
     ]) {
       const c = chunk(l, cx, cz)
       expect(c.empty).toBe(false)

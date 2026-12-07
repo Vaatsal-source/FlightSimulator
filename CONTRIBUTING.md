@@ -53,4 +53,4 @@ Aircraft live in `src/config/aircraft/`. Copy the closest existing one (`trainer
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions are covered by the project's [licence](LICENSE), and that the author may also use them commercially.

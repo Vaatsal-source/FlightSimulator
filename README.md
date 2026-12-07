@@ -4,9 +4,9 @@
 
 **A flight simulator that runs in your browser.**
 
-Start cold and dark at the gate, push back, taxi, take off, fly and land, from a light trainer to an A350.
+Start cold and dark at the gate, push back, taxi, take off, fly and land: a light trainer, a floatplane, gliders in thermals, airliners, an F-22 and warplanes, over a 300 km island world with a second war map.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: non-commercial, credit required](https://img.shields.io/badge/license-non--commercial%20%2B%20credit-orange.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![React 19](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)](https://react.dev)
 [![Three.js](https://img.shields.io/badge/Three.js-r186-black?logo=three.js)](https://threejs.org)
@@ -19,14 +19,20 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land, from a
 ## Features
 
 - **Flight physics:** lift, drag, thrust, ground handling and wind (gusts, crosswind) for each aircraft, including landing on open ground
-- **Six aircraft:** FS-1 Trainer, Airbus A220, Airbus A320, Airbus A350, Bombardier Global 8000 and F-22, each tuned against published figures. The airliners, the business jet and the F-22 are drawn from detailed 3D models (the A320 and A220 have working, retracting landing gear; the A220 has a livery)
+- **Thirteen aircraft, two worlds:** **Fly** opens a hub with **Commercial Flight** (the main island world: FS-1 Trainer, A220, A320, A350, Global 8000, Cessna 172 Floatplane, Ballerina and Perlan 2 gliders, with the military aircraft listed separately) and **Warzone** (a second map with military aircraft only: F-22, F/A-18C, F-35, MiG-23 and C-17). Each is tuned against published figures where they exist; the floatplane and the Ballerina are deliberately faster than the real aircraft (see below). Airliners and fighters are drawn from 3D models; the A320 and A220 have working, retracting landing gear, and fighters light their afterburners and fold their gear
+- **Free Flight jobs:** land and stop at an airport and a task list drops down: passengers, cargo or an urgent medical flight to another airport within a time limit. Accept one at a time, fly it and land at the destination
+- **Seaports and the floatplane:** six seaports (a pier, a pontoon, a quay with a tower, tanks, crates and boats, and buoy-marked water lanes) for the **Cessna 172 Floatplane**, which takes off from and lands on water, throws up spray, and rides the same swell you see (the physics and the shader share one wave definition). It is tuned fast: about 300 kt flat out and 200 to 250 kt in cruise. It holds its pitch when you let go of the stick; wheeled aircraft never use a seaport and the floatplane never uses a runway
+- **Gliders and lift stations:** the **Ballerina** (about 85 kt cruise) and the **Perlan 2** have no engine and start high over the field. Thermals rise from warm land (strong at noon, weak in the morning and evening, none at night, weaker under cloud) and ridge lift rises on slopes facing the wind. A lift gauge shows the air's vertical speed with a beep in lift, and the in-game map (`M`) marks the **lift stations** (thermals) around you, about one every 3 km over land
+- **Map zoom:** on the Fly map and the in-game map, scroll or use `+` / `-` to zoom up to 16 times, drag to pan, reset, or centre on the aircraft
 - **Gate departure:** start cold and dark at the stand, refuel and board through a working jet bridge, stay within weight and balance limits, push back (`T`), start the engines, taxi with ATC and a checklist, and take off
 - **Gate arrival:** land, vacate the runway, taxi in, park on the stand and deplane
 - **Busy airports:** glass terminals with finger piers, gates, parked airliners, ground vehicles, towers, hangars and fuel farms; several have parallel runways; airliners taxi and take off around you
-- **The world:** islands, forests, fields, villages, roads, wind farms and radio masts, with morning, noon, evening and night and clear, overcast or fog. A mountain region in the south-east has real ridges, valleys and forest cover, built from a 3D terrain scene
-- **Aircraft carriers:** three king-sized carriers (about 830 m long, 2.5 times the real Ford class) at anchor in deep water: *Colossus* (FSAC) off the east coast, *Leviathan* (FSAD) to the north-west and *Titan* (FSAE) to the west, all listed as airports. Take off from its deck by **catapult** (hold full throttle, press `L` for the shot) or land on it with the F-22 or the trainer; arresting wires catch a touchdown in the wire zone and stop you, and a touchdown past them is a bolter (go around). Airliners cannot operate from it
-- **How to use the catapult:** pick a carrier (FSAC, FSAD or FSAE) under Fly (F-22 or trainer), start Quick Flight or Take-off, hold `R` until the throttle is at 100% (the shot is refused below 90%), then press `L`. The catapult is at the bow end of the deck, so you are thrown down the track and leave the deck in about three seconds; the aircraft is set up for launch and the nose comes up by itself (push the stick forward to take over), then raise the gear (`G`). To land, approach along the ship's heading (use `0` for landing assist): a touchdown in the wire zone is caught automatically, one past it is a bolter and you must go around
+- **The world:** a 300 km map with a huge main island (about 136 km across), over a dozen smaller islands, forests, fields, villages, roads, wind farms, radio masts and city skylines, with morning, noon, evening and night and clear, overcast or fog. Edge backdrops ring the horizon, a panorama sky shows above the clouds, and the water, sky and horizon share one colour so no seam shows. A mountain region has real ridges, valleys and forest cover, built from a 3D terrain scene
+- **Aircraft carriers and escorts:** king-sized carriers (about 830 m long) at anchor in deep water, each with a ring of destroyers and frigates: six on the main map (*Colossus* FSAC, *Leviathan* FSAD, *Titan* FSAE, *Goliath* FSAF, *Behemoth* FSAG and *Juggernaut* FSAH) and two on the war map (*Warhammer* and *Sentinel*), all listed as airports. The FS-1 Trainer, F-22, F/A-18C and F-35 can launch by **catapult** and land on the deck with arresting wires; airliners, the C-17, the floatplane and the gliders cannot. Military aircraft use *Dock Departure* instead of a gate departure and have no gate arrival
+- **How to use the catapult:** pick a carrier under Fly (a carrier-capable aircraft), start Free Flight, hold `R` until the throttle is at 100% (the shot is refused below 90%), then press `L`. The catapult is at the bow end of the deck; the shuttle holds you until the shot and you leave the deck in about three seconds. The aircraft is set up for launch and the nose comes up by itself (push the stick forward to take over), then raise the gear (`G`). To land, approach along the ship's heading (use `0` for landing assist): a touchdown in the wire zone is caught automatically, one past it is a bolter and you must go around
+- **Airports of every kind:** 34 airfields on the main map (8 international airports with terminals, 12 short fields and regional strips, 8 **military airbases** (helicopters, tanks, jeeps, fuel trucks, open hangars and a wall round the field) and 6 seaports). Every airport sits on a flat, levelled pad in the terrain
 - **Crashes that look like crashes:** after impact the wreck keeps its momentum and plays out by type. A high-speed hit into the ground tumbles, bounces and breaks up in a fireball with black smoke and flying debris; a belly landing, gear collapse or wingtip strike skids to a stop in sparks and dust (a wingtip strike swings the aircraft round); a ditching sprays, ploughs and sinks. The camera shakes with the impact
+- **Hypersonic effects:** fast jets (F-22, F-35, MiG-23, F/A-18C) make a shock cone and vapour near the speed of sound, and gear retracts on every fighter
 - **A sense of speed:** the field of view widens with speed, thin air streaks rush past (more of them on higher quality levels), and the screen edges darken at high speed
 - **Breaking the sound barrier (F-22):** a white vapour cloud wraps the rear fuselage and washes over the wings as it passes Mach 1, thickest at Mach 1, with a thump in the view
 - **Thunderstorm weather:** a black ceiling of cloud, close haze, heavy rain that streaks past (near-horizontal at speed), lightning with a screen flash, thunder that arrives later by distance, a rain sound, and one step more wind. Pick *Storm* on the main menu or *Thunderstorm* in Settings
@@ -37,7 +43,7 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land, from a
 - **Landing coach:** tips during the approach, and every touchdown is graded
 - **3D cockpits:** a detailed flight deck for each aircraft (round gauges, airliner glass screens, a fighter HUD with MFDs), with head motion and mouse look
 - **AI traffic:** airliners fly between the airports, take off and land (scenery, no collision)
-- **Maps:** a minimap and a full world map
+- **Maps:** a minimap and a zoomable full world map
 - **Runs on modest hardware:** an adaptive render resolution, three quality levels, automatic detection of software rendering (no GPU), and an `F3` readout of frame rate, draw calls, triangles, GPU time and your graphics card (see [Performance](#performance))
 
 ## Quick start
@@ -51,7 +57,7 @@ npm install
 npm run dev
 ```
 
-Then open the local URL Vite prints (usually http://localhost:5173). Pick **Quick Flight** to start on the runway, or **Fly** to choose your aircraft and airport (Gate Departure is in there).
+Then open the local URL Vite prints (usually http://localhost:5173). Pick **Fly**, then **Commercial Flight** (the main island) or **Warzone**, choose your aircraft and airport, and start a mode.
 
 ## Performance
 
@@ -68,7 +74,7 @@ Open **Settings** to tune it, and press `F3` in flight to see what is happening.
 
 | Action                         | Keys                                     |
 | ------------------------------ | ---------------------------------------- |
-| Pitch down / up                | `W` / `S` or `↑` / `↓`                   |
+| Pitch down / up                | `W` / `S` or `↑` / `↓` (`S` pulls the nose up)  |
 | Roll left / right              | `A` / `D` or `←` / `→`                   |
 | Yaw (rudder)                   | `Q` / `E`                                |
 | Throttle up / down             | `R` / `F`, `+` / `-`, or `PgUp` / `PgDn` |
@@ -159,7 +165,7 @@ git push origin main
 4. Under **Environment Variables**, add `VITE_MP_SERVER_URL` only when you have the Render URL (step 3 below). It is not needed for single-player.
 5. **Deploy.** You get `https://<project>.vercel.app`. Every push to `main` redeploys; other branches get preview URLs.
 
-Check it: open the URL, choose **Quick Flight**, and look for the cockpit and airport after the loading screen. The first load downloads the airliner models (about 1 MB) and builds the terrain, so give it a few seconds.
+Check it: open the URL, choose **Fly**, then Commercial Flight and Free Flight, and look for the cockpit and airport after the loading screen. The first load downloads the airliner models (about 1 MB) and builds the terrain, so give it a few seconds.
 
 ### 3. Server on Render (optional)
 
@@ -192,13 +198,15 @@ The free Render plan sleeps after about 15 minutes idle; the first connection af
 
 The engine sounds are real recordings (see Credits), blended over the synthesised sound; rebuild them from `assets-src/audio` with `node scripts/prepare-audio.mjs`.
 
+The prop, ship and light-aircraft models are baked by `node scripts/prepare-props.mjs`, the warplanes, floatplane and gliders by `node scripts/prepare-warplanes.mjs [id]`, and the war-map relief by `node scripts/prepare-war-tile.mjs`.
+
 The 3D models in `public/models` are built from the original downloads (kept in `assets-src/`, which is git-ignored and not deployed) by `node scripts/prepare-f22.mjs`, `node scripts/prepare-aircraft.mjs [id]`, `node scripts/prepare-carrier.mjs` and `node scripts/prepare-buildings.mjs` (from the packs in `assets-src/scenery`). The mountain scenery is baked by `node scripts/prepare-terrain-tile.mjs` into `public/terrain/` and `src/world/terrain/tileData.ts`. You only need to run them to change a model.
 
 ## Project layout
 
 ```
 src/
-├── simulation/   Flight physics (forces, engines, ground contact)
+├── simulation/   Flight physics (forces, engines, ground contact), thermals and ridge lift (lift.ts), the sea swell (waves.ts)
 ├── config/       Aircraft, airports and world settings
 ├── autopilot/    Autopilot holds and the landing assist
 ├── game/         Modes, lessons, challenges, scoring and the landing coach
@@ -230,7 +238,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more detail. Found a bug or have an i
 
 [React 19](https://react.dev) · [Three.js](https://threejs.org) · [@react-three/fiber](https://r3f.docs.pmnd.rs) · [Zustand](https://zustand.docs.pmnd.rs) · [Vite](https://vite.dev) · [Vitest](https://vitest.dev) · TypeScript
 
-## Credits
+## Licence and credits
+
+The code is under the [FlySim Non-Commercial Licence with Attribution](LICENSE): free to use, modify and share for **non-commercial** purposes, **with credit to the author** ("FlySim by Vaatsalya Srivastava", linking to this repository); no one else may use it commercially, and the author reserves commercial rights. **The 3D models, sounds and images are not covered by that:** each keeps its own licence, listed below. Several shipped models are CC BY (commercial use allowed with credit), but the F-22 exterior, the A350 and the business jet (Learjet 60) are **CC BY-NC-SA (non-commercial only)** and the A220 is under the Sketchfab Standard licence; replace those before using the game commercially. `assets-src/` (the original downloads) is not committed.
 
 - F-22 cockpit: an F-16-inspired interior generated for this project (no third-party licence); see `scripts/prepare-fighter-cockpit.mjs`.
 - F-22 exterior: "F-22 Raptor - Fighter Jet - Free" by bohmerang (https://sketchfab.com/3d-models/f-22-raptor-fighter-jet-free-508de5c48845456bb033fb267ebe1d1e), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **Non-commercial use only**, and modified versions must keep the same licence; the textures were resized for the web (`scripts/prepare-f22.mjs`). See [public/models/f22/LICENSE.txt](public/models/f22/LICENSE.txt).
@@ -242,3 +252,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more detail. Found a bug or have an i
 - Engine sounds (`public/audio`, cut and cross-faded by `scripts/prepare-audio.mjs`): "two_jet_engines.wav" by minian89 (https://freesound.org/people/minian89/sounds/152540/, CC0); "plane-takeoff.wav" by xserra (https://freesound.org/people/xserra/sounds/54955/, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); "Landing_ATR_72_1.WAV" by pmedig (https://freesound.org/people/pmedig/sounds/166417/, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Shortened, mixed to mono and resampled.
 - Mountain, forest and valley scenery: This work is based on "terrain with mountains, rivers and forest" (https://sketchfab.com/3d-models/terrain-with-mountains-rivers-and-forest-de69f9aa593447d9909c9f46b0f6d1f0) by n-malmberg (https://sketchfab.com/n-malmberg), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Baked into a height map, forest mask and colour map by `scripts/prepare-terrain-tile.mjs`. See [public/terrain/LICENSE-tile.txt](public/terrain/LICENSE-tile.txt).
 - River valley: This work is based on "river_valley" (https://sketchfab.com/3d-models/river-valley-4655057a26b84da6ac0c76a2239cdbd0) by Kubocarte (https://sketchfab.com/Kubocarte), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Baked into a height map, woodland mask and colour map (with the river channels tinted) by `scripts/prepare-valley-tile.mjs`. See [public/terrain/LICENSE-valley.txt](public/terrain/LICENSE-valley.txt).
+- Warzone aircraft (F/A-18C Hornet by Rhine_Lab_Muelsyse, F-35 by Chenzoss, MiG-23MLD by Tim Samedov, C-17 Globemaster III by KOG_THORNS), all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) Sketchfab models, simplified and rescaled by `scripts/prepare-warplanes.mjs`. Full credits in [public/models/aircraft/LICENSE-warplanes.md](public/models/aircraft/LICENSE-warplanes.md).
+- Props, ships and light aircraft (Sketchfab, all CC BY 4.0, baked by `scripts/prepare-props.mjs` and `scripts/prepare-warplanes.mjs`): Samidare destroyer, Type 054A and Petya frigates, Maloyaroslavets warship, Lynx and Merlin helicopters, Tiger tank, Willy jeep, fuel truck, hangar, transit bus, Cessna 172 floatplane, Ballerina glider, Perlan 2 glider, and the above-the-clouds panorama (Hdri Perfect Ski Panorama E by Dakta.Grower.Nzl). Authors and links are in [public/models/props/CREDITS.md](public/models/props/CREDITS.md).
+- Warzone island terrain: relief baked by `scripts/prepare-war-tile.mjs` from the AWS Terrain Tiles (https://registry.opendata.aws/terrain-tiles/), which combine NASA SRTM, USGS 3DEP and other public elevation data; no imagery is used. Airport buildings and hangars: Grab3D (https://grab3d.com), CC0 (`public/models/extras`).

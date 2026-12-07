@@ -23,6 +23,9 @@
 import { APPROACH_CORRIDOR, DEPARTURE_CORRIDOR, RUNWAY, WORLD, type Rect } from '../../config/world'
 import { RING_COURSE } from '../../game/courses'
 import { AIRPORT_SITES, APPROACH_CARVE_BASE, APPROACH_FADE, APPROACH_HALF_WIDTH, APPROACH_LENGTH, APPROACH_SLOPE, FLAT_MARGIN, PAD } from './airportTerrain'
+import { AIRPORTS, HOME_AIRPORT_ID } from '../../config/airports'
+import { IS_WAR_WORLD } from '../../config/worldId'
+import { WAR_B64, WAR_HI, WAR_LO, WAR_SIDE, WAR_SIZE } from './warData'
 import { TILE, VALLEY, tileForest, tileRelief01, tileWeight, valleyForest, valleyRelief01, valleyWeight } from './tileTerrain'
 import { erodedFbm2, fbm2, gradNoise2, ridgedGrad2, smoothstep, valueNoise2 } from './noise'
 
@@ -58,6 +61,7 @@ const S_MOIST = SEED + 73
 const S_TILE = SEED + 79
 
 const R = WORLD.islandRadius
+// The coast fades out towards the edge of the world square.
 const HALF_SIZE = WORLD.terrainSize / 2
 const ELEV = RUNWAY.elevation
 
@@ -76,7 +80,7 @@ const RING_MARGIN = 100 // spec: 80 m below the ring centre
 const ringX = RING_COURSE.map((r) => r.position.x)
 const ringZ = RING_COURSE.map((r) => r.position.z)
 const ringCap = RING_COURSE.map((r) => r.position.y - RING_MARGIN)
-const RING_N = RING_COURSE.length
+const RING_N = IS_WAR_WORLD ? 0 : RING_COURSE.length
 
 /** Everything the central corridor and ring rules can touch lies in this box. */
 const CONSTRAINT_BOX: Rect = (() => {
@@ -108,10 +112,16 @@ interface Range {
 
 /** Mountain range axes (m), all far from the airport. */
 const RANGES: readonly Range[] = [
-  { ax: 10000, az: -8000, bx: 27000, bz: -25000, width: 9000, peak: 1 }, // north-east: the high range
-  { ax: -15000, az: 5000, bx: -27000, bz: -9000, width: 7000, peak: 0.7 }, // west
-  { ax: 14000, az: 15000, bx: 24000, bz: 26000, width: 7000, peak: 0.55 }, // south-east
-  { ax: -9000, az: -21000, bx: 1000, bz: -31000, width: 6000, peak: 0.45 }, // northern highlands
+  { ax: 16000, az: -12000, bx: 41000, bz: -38000, width: 12500, peak: 1 }, // north-east: the high range
+  { ax: -23000, az: 8000, bx: -42000, bz: -14000, width: 10000, peak: 0.7 }, // west
+  { ax: 22000, az: 23000, bx: 38000, bz: 40000, width: 10000, peak: 0.55 }, // south-east
+  { ax: -30000, az: -18000, bx: -22000, bz: -30000, width: 7000, peak: 0.45 }, // northern highlands
+  // More ranges out towards the coasts, so the mountains are spread over the whole island.
+  { ax: -52000, az: 30000, bx: -38000, bz: 52000, width: 9000, peak: 0.8 }, // south-west
+  { ax: 52000, az: -6000, bx: 62000, bz: 20000, width: 8500, peak: 0.75 }, // east
+  { ax: 30000, az: 64000, bx: 48000, bz: 54000, width: 7500, peak: 0.6 }, // south-east coast
+  { ax: 40000, az: -64000, bx: 60000, bz: -56000, width: 8000, peak: 0.65 }, // north-east coast
+  { ax: -58000, az: -34000, bx: -44000, bz: -52000, width: 8000, peak: 0.7 }, // north-west
 ]
 
 interface River {
@@ -129,30 +139,30 @@ interface River {
 const RIVER_PATHS: readonly (readonly [number, number])[][] = [
   // North: between the high range and the northern highlands.
   [
-    [3500, -11000],
-    [2500, -18000],
-    [5500, -25500],
-    [4000, -33000],
-    [5500, -41000],
-    [5000, -52000],
+    [5500, -17000],
+    [4000, -28000],
+    [8500, -39500],
+    [6000, -51000],
+    [8500, -63500],
+    [8000, -80500],
   ],
   // East: south of the high range.
   [
-    [12500, 2500],
-    [20000, 6000],
-    [28000, 3500],
-    [36000, 8000],
-    [44000, 7000],
-    [53000, 9000],
+    [19500, 4000],
+    [31000, 9500],
+    [43500, 5500],
+    [56000, 12500],
+    [68000, 11000],
+    [82000, 14000],
   ],
   // South-west.
   [
-    [-7000, 9500],
-    [-11000, 17000],
-    [-18000, 24000],
-    [-22000, 33000],
-    [-27000, 41000],
-    [-30000, 52000],
+    [-11000, 14500],
+    [-17000, 26500],
+    [-28000, 37000],
+    [-34000, 51000],
+    [-42000, 63500],
+    [-46500, 80500],
   ],
 ]
 
@@ -188,10 +198,14 @@ interface Lake {
 }
 
 /** Sea-level lakes in lowland basins. */
-export const LAKES: readonly Lake[] = [
-  { x: -9500, z: -6500, radius: 1200 },
-  { x: 6500, z: 12500, radius: 1600 },
-]
+export const LAKES: readonly Lake[] = IS_WAR_WORLD
+  ? []
+  : [
+      { x: -14500, z: -10000, radius: 1800 },
+      { x: 41000, z: -9000, radius: 2200 },
+      { x: -40000, z: 36000, radius: 2000 },
+      { x: 10000, z: 19500, radius: 2400 },
+    ]
 const LAKE_BLEND = 1800
 
 interface Islet {
@@ -205,11 +219,20 @@ interface Islet {
 
 /** Small offshore islands, at fixed centres beyond the main coast. */
 export const ISLETS: readonly Islet[] = [
-  // North-west: a low tableland, big enough for Gull Island's 1600 m runway.
-  { x: -41000, z: -40000, radius: 3000, peak: 45, plateau: 0.6 },
-  { x: 40000, z: 37000, radius: 3200, peak: 380, plateau: 1 },
-  { x: -42000, z: 33000, radius: 1800, peak: 120, plateau: 1 },
-  { x: 36000, z: -41000, radius: 2200, peak: 190, plateau: 1 },
+  // Islands with an airfield: low flat-topped tablelands big enough for a runway and its approach.
+  { x: -89000, z: -87500, radius: 8000, peak: 45, plateau: 0.6 }, // Gull Island
+  { x: 87500, z: 80000, radius: 8500, peak: 60, plateau: 0.65 }, // Eastern Isle
+  { x: -91000, z: 72500, radius: 7500, peak: 50, plateau: 0.65 }, // Southwest Isle
+  { x: 0, z: -127500, radius: 7000, peak: 40, plateau: 0.65 }, // North Cape
+  { x: -127500, z: 17500, radius: 17000, peak: 60, plateau: 0.65 }, // Tradewind: the international island
+  { x: 107500, z: -87500, radius: 9000, peak: 45, plateau: 0.7 }, // Coral Cay
+  // Mountain and scenery islands.
+  { x: 77500, z: -89000, radius: 7000, peak: 280, plateau: 1 },
+  { x: 135000, z: 45000, radius: 7500, peak: 320, plateau: 1 },
+  { x: -30000, z: 135000, radius: 5500, peak: 150, plateau: 1 },
+  { x: 52500, z: 120000, radius: 4500, peak: 90, plateau: 1 },
+  { x: -126000, z: -60000, radius: 5500, peak: 260, plateau: 1 },
+  { x: 102500, z: 102500, radius: 5000, peak: 170, plateau: 1 },
 ]
 
 // ---------------------------------------------------------------- pieces
@@ -395,7 +418,7 @@ const FLAT_GROW = FLAT_MARGIN + PAD
 
 function applyConstraints(x: number, z: number, h: number): number {
   const b = CONSTRAINT_BOX
-  if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+  if (!IS_WAR_WORLD && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
     // Central field's original approach / departure corridors: flat caps, padded by two cells.
     let d = rectDist(x, z, APPROACH_CORRIDOR) - PAD
     if (d < CORRIDOR_FADE && h > APPROACH_CAP) {
@@ -480,13 +503,88 @@ function applyConstraints(x: number, z: number, h: number): number {
   return h
 }
 
+// ---------------------------------------------------------------- the Warzone island
+
+let warGrid: Uint16Array | null = null
+
+/** The baked relief at (x, z): bilinear over the 512 x 512 grid, edge value beyond it (open sea). */
+function warGridHeight(x: number, z: number): number {
+  if (!warGrid) {
+    const bin = atob(WAR_B64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    warGrid = new Uint16Array(bytes.buffer, 0, bytes.byteLength >> 1)
+  }
+  const n = WAR_SIZE
+  const fx = ((x + WAR_SIDE / 2) / WAR_SIDE) * n - 0.5
+  const fz = ((z + WAR_SIDE / 2) / WAR_SIDE) * n - 0.5
+  const i = Math.max(0, Math.min(n - 2, Math.floor(fx)))
+  const j = Math.max(0, Math.min(n - 2, Math.floor(fz)))
+  const u = Math.max(0, Math.min(1, fx - i))
+  const v = Math.max(0, Math.min(1, fz - j))
+  const a = warGrid[j * n + i]
+  const b = warGrid[j * n + i + 1]
+  const c = warGrid[(j + 1) * n + i]
+  const d = warGrid[(j + 1) * n + i + 1]
+  const t = (a + (b - a) * u + (c - a + (a - b - c + d) * u) * v) / 65535
+  return WAR_LO + t * (WAR_HI - WAR_LO)
+}
+
+/** The Warzone island's ground: the baked relief with eroded detail on the slopes (the 156 m grid cannot show features under ~300 m). */
+function warHeightAt(x: number, z: number): number {
+  let h = warGridHeight(x, z)
+  if (h > 4) {
+    const t = smoothstep(4, 350, h)
+    h += t * (20 * erodedFbm2(x * (1 / 800), z * (1 / 800), 3, S_TILE + 21) + 9 * fbm2(x * (1 / 260), z * (1 / 260), 2, S_ROLL))
+  }
+  return h
+}
+
 // ---------------------------------------------------------------- height
 
 /**
  * Terrain before the airport, corridor and ring constraints (m, seabed
  * negative). Used to choose airport sites and to check them in tests.
  */
+/** The airports' positions, for the flat country round them (the Warzone island has its own relief and uses none of this). */
+const FLAT_CENTRES = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport' && a.id !== HOME_AIRPORT_ID).map((a) => ({ x: a.center.x, z: a.center.z }))
+const FLAT_NEAR = 2800
+const FLAT_FAR = 9500
+/** The centres bucketed by FLAT_FAR-sized cells (each in its own and the eight neighbouring cells), so a height query only looks at the few airports near it. */
+const FLAT_CELLS = (() => {
+  const m = new Map<number, { x: number; z: number }[]>()
+  for (const c of FLAT_CENTRES) {
+    const ix = Math.floor(c.x / FLAT_FAR)
+    const iz = Math.floor(c.z / FLAT_FAR)
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        const key = (ix + a) * 4096 + (iz + b)
+        const list = m.get(key)
+        if (list) list.push(c)
+        else m.set(key, [c])
+      }
+    }
+  }
+  return m
+})()
+
+/** 0.12 right at an airport, rising to 1 at FLAT_FAR: how much of the hills and rolling ground is left. */
+function airportFlatten(x: number, z: number): number {
+  const near = FLAT_CELLS.get(Math.floor(x / FLAT_FAR) * 4096 + Math.floor(z / FLAT_FAR))
+  if (!near) return 1
+  let d2 = FLAT_FAR * FLAT_FAR
+  for (let i = 0; i < near.length; i++) {
+    const dx = x - near[i].x
+    const dz = z - near[i].z
+    const q = dx * dx + dz * dz
+    if (q < d2) d2 = q
+  }
+  if (d2 >= FLAT_FAR * FLAT_FAR) return 1
+  return 0.12 + 0.88 * smoothstep(FLAT_NEAR, FLAT_FAR, Math.sqrt(d2))
+}
+
 export function baseHeightAt(x: number, z: number): number {
+  if (IS_WAR_WORLD) return warHeightAt(x, z)
   const cMain = mainCoast(x, z)
   const cIsle = isletCoast(x, z)
   let h: number
@@ -504,7 +602,8 @@ export function baseHeightAt(x: number, z: number): number {
     // Soft floor (no crease where the hills flatten out).
     const hills = hillAmp * 0.5 * (hb + Math.sqrt(hb * hb + 0.01))
     const roll = 14 * smoothstep(150, 1500, cMain) * fbm2(x * (1 / 1300), z * (1 / 1300), 2, S_ROLL)
-    h = beach + basin * (base + hills + roll)
+    // Wide flat country round every airport: the hills and rolling ground fade out within a few kilometres of a field.
+    h = beach + basin * (base + (hills + roll) * airportFlatten(x, z))
 
     const mask = rangeMask(x, z) * smoothstep(600, 6000, cMain) * smoothstep(4500, 11000, r)
     if (mask > 0.002) h += mountainRelief(x, z, mask)
@@ -548,6 +647,11 @@ export function naturalHeightAt(x: number, z: number): number {
 export function forestAt(x: number, z: number): number {
   const n = fbm2(x * (1 / 2400) + 7.1, z * (1 / 2400) - 3.3, 4, S_FOREST)
   const f = smoothstep(-0.08, 0.22, n)
+  // The Warzone island: jungle on the lower slopes, bare rock above the tree line.
+  if (IS_WAR_WORLD) {
+    const h = warGridHeight(x, z)
+    return f * smoothstep(8, 60, h) * (1 - smoothstep(700, 1100, h))
+  }
   // Inside the mountain tile the forest follows its own map: woods in the valleys, bare rock and snow up high.
   const tw = tileWeight(x, z)
   if (tw > 0) return f + (tileForest(x, z) - f) * tw

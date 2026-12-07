@@ -5,6 +5,8 @@
 
 import { getAircraftConfig } from '../config/aircraft'
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
+import { getAirport, type AirportDef } from '../config/airports'
+import type { Job } from './jobs'
 import type { AircraftState } from '../simulation/types'
 import {
   endsOf,
@@ -62,9 +64,9 @@ abstract class BaseChallenge implements Challenge {
   private lastX: number | null = null
   private lastZ = 0
 
-  constructor(mode: GameMode) {
+  constructor(mode: GameMode, timeLimit?: number | null) {
     this.mode = mode
-    this.timeLimit = getModeInfo(mode).timeLimit
+    this.timeLimit = timeLimit === undefined ? getModeInfo(mode).timeLimit : timeLimit
   }
 
   update(state: AircraftState, dt: number): void {
@@ -447,6 +449,100 @@ class RingChallenge extends BaseChallenge {
 }
 
 /**
+ * A commercial job: take off from the start runway, land on a runway of the
+ * destination airport and stop. Scored on the touchdown, the ride (peak load,
+ * bank) and how much of the time limit is left.
+ */
+class JobChallenge extends BaseChallenge {
+  private airborne = false
+  private touchdown: { sink: number; speed: number; atDestination: boolean; where: string } | null = null
+  private prevVerticalSpeed = 0
+  private stoppedFor = 0
+  private maxBank = 0
+  private distToDest = 0
+  private readonly from: AirportDef
+  private readonly dest: AirportDef
+  private readonly hardSink: number
+
+  constructor(
+    private readonly job: Job,
+    aircraftId: AircraftId,
+  ) {
+    super('job', job.timeLimit)
+    this.from = getAirport(job.fromId)
+    this.dest = getAirport(job.toId)
+    this.hardSink = getAircraftConfig(aircraftId).crash.hardLandingSinkRate
+    this.distToDest = job.distance
+  }
+
+  protected evaluate(state: AircraftState, dt: number): void {
+    const { x, z } = state.position
+    this.distToDest = Math.hypot(x - this.dest.center.x, z - this.dest.center.z)
+    if (state.heightAboveGround > 5) this.airborne = true
+    if (!state.onGround) this.maxBank = Math.max(this.maxBank, Math.abs(state.bankDeg))
+    if (!this.touchdown) {
+      if (state.onGround && this.airborne) {
+        const rw = runwayAt(x, z)
+        const airport = rw?.airport ?? null
+        // Touching down again at the airport you left is just a bounce or a circuit: keep going.
+        if (airport?.id === this.from.id) {
+          this.airborne = false
+        } else {
+          this.touchdown = {
+            sink: Math.max(0, -this.prevVerticalSpeed),
+            speed: state.airspeed,
+            atDestination: airport?.id === this.dest.id,
+            where: airport ? airport.name : `open ground, ${nearestAirport(x, z).airport.name} is the nearest airport`,
+          }
+          if (!this.touchdown.atDestination) {
+            this.fail('Wrong destination', `You landed at ${this.touchdown.where} instead of ${this.dest.name}`)
+            return
+          }
+        }
+      }
+      this.prevVerticalSpeed = state.verticalSpeed
+      return
+    }
+    this.stoppedFor = state.onGround && state.groundSpeed < STOPPED_SPEED ? this.stoppedFor + dt : 0
+    if (this.stoppedFor >= 0.5) this.finish()
+  }
+
+  private finish(): void {
+    const td = this.touchdown!
+    const limit = this.job.timeLimit
+    const left = clamp(1 - this.elapsed / limit, 0, 1)
+    let ride = 1000
+    ride -= Math.max(0, td.sink - 0.8) * 180
+    // Passengers and patients notice a rough ride more than freight does.
+    const comfort = this.job.kind === 'cargo' ? 0.4 : 1
+    ride -= Math.max(0, this.maxG - 1.6) * 150 * comfort
+    ride -= Math.max(0, this.maxBank - 35) * 6 * comfort
+    const urgency = this.job.kind === 'medical' ? 0.5 : 0.3
+    const score = ride * (1 - urgency + urgency * left)
+    const s = finalScore(score)
+    const headline = s >= 850 ? 'Delivered, and smoothly' : s >= 600 ? 'Delivered on time' : 'Delivered'
+    const hard = td.sink > this.hardSink ? 'A hard landing' : null
+    this.succeed(headline, hard ?? `${this.job.payload} delivered to ${this.dest.name}`, score, [
+      { label: 'Touchdown sink rate', value: -td.sink, kind: 'verticalSpeed' },
+      { label: 'Time left', value: Math.max(0, limit - this.elapsed), kind: 'time' },
+      { label: 'Max bank', value: this.maxBank, kind: 'degrees' },
+    ])
+  }
+
+  protected describe(): Description {
+    const dest = `${this.dest.code} ${this.dest.name}`
+    if (this.touchdown) return { objective: 'Brake to a full stop (hold B)', detail: `Delivering to ${dest}`, fraction: 1 }
+    const km = Math.round(this.distToDest / 100) / 10
+    const left = Math.max(0, Math.round(this.job.timeLimit - this.elapsed))
+    return {
+      objective: this.airborne ? `Land at ${dest}` : `Take off for ${dest}`,
+      detail: `${this.job.payload}, ${km} km to go, ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`,
+      fraction: 1 - this.distToDest / this.job.distance,
+    }
+  }
+}
+
+/**
  * ringView is required for 'rings' and ignored otherwise. `place` is the
  * airport and runway end for take-off and landing (defaults to the home field).
  */
@@ -455,8 +551,12 @@ export function createChallenge(
   ringView?: RingCourseView,
   place: FlightPlace = HOME_PLACE,
   aircraftId: AircraftId = 'trainer',
+  job: Job | null = null,
 ): Challenge {
   switch (mode) {
+    case 'job':
+      if (!job) throw new Error('A commercial job needs a job')
+      return new JobChallenge(job, aircraftId)
     case 'freeFlight':
     case 'gate':
     case 'arrival':

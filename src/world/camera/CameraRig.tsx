@@ -169,8 +169,10 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     const length = info.geometry.length
     const chaseDistance = info.camera.chaseDistance
     const chaseHeight = info.camera.chaseHeight
-    limits.current.min = ORBIT_MIN_K * length
-    limits.current.max = ORBIT_MAX_K * length
+    // A glider's wings are much longer than its body: size the orbit by whichever is bigger.
+    const size = Math.max(length, info.geometry.wingspan * 0.8)
+    limits.current.min = ORBIT_MIN_K * size
+    limits.current.max = ORBIT_MAX_K * size
 
     // Projection settings. The near plane scales with the aircraft so a 67 m
     // airliner keeps depth precision at 100 m while the cockpit stays tight.
@@ -241,7 +243,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
         // Entering free look (or a new aircraft): start behind the aircraft.
         r.yaw = Math.atan2(-_fh.x, -_fh.z)
         r.pitch = 0.25
-        r.dist = Math.max(limits.current.min, Math.min(limits.current.max, ORBIT_START_K * length))
+        r.dist = Math.max(limits.current.min, Math.min(limits.current.max, ORBIT_START_K * size))
       }
       r.dist = Math.max(limits.current.min, Math.min(limits.current.max, r.dist))
       const cp = Math.cos(r.pitch)

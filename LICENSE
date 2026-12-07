@@ -1,0 +1,65 @@
+FlySim Non-Commercial Licence with Attribution
+
+Copyright (c) 2026 Vaatsalya Srivastava. All rights reserved except as granted below.
+
+"The Software" means the source code, scripts, configuration and original written
+content of this repository, excluding the third-party material described in section 6.
+
+1. Permission
+
+   You may use, copy, modify and share the Software for any NON-COMMERCIAL purpose,
+   including personal use, learning, research, teaching and hobby projects, provided
+   you follow the conditions below.
+
+2. Attribution (required)
+
+   If you use the Software, or any part of it, in your own project, or share a
+   modified or unmodified copy, you must:
+
+   a) give clear credit to the original author, "FlySim by Vaatsalya Srivastava",
+      with a link to https://github.com/Vaatsal-source/FlightSimulator, in a place
+      users of your project will see it (for example the README, an about or credits
+      screen, or the project page);
+   b) keep this licence text and the copyright notice with every copy or substantial
+      portion of the Software; and
+   c) state clearly if you changed it.
+
+   You may not suggest that the author endorses you or your project.
+
+3. No commercial use
+
+   You may NOT use the Software, or anything derived from it, for a commercial
+   purpose. That includes selling it, licensing it, including it in a product or
+   service that is sold or charges for access, using it to earn advertising or
+   subscription revenue, or using it in the course of a business. Free distribution
+   that is not for any commercial advantage is not commercial use.
+
+4. Rights reserved by the author
+
+   The author keeps every right not expressly granted here and may use, license or
+   sell the Software, and the work built on it, commercially, under any terms, now or
+   later. Nothing in this licence limits what the author may do with their own work.
+   Anyone else who wants a commercial licence must ask the author and receive written
+   permission.
+
+5. Ending the licence
+
+   If you break these terms, your permission ends automatically. It is reinstated if
+   you stop and put things right within 30 days of becoming aware of the breach.
+
+6. Third-party material is not covered
+
+   The 3D models, textures, sounds and images in this repository (public/ and the
+   scripts that bake them) were made by other people and keep their own licences,
+   which are listed in the README and in the licence and credits files beside them
+   (for example public/models/**/LICENSE*, CREDITS.md). Some of them are CC BY (credit
+   required, commercial use allowed) but others are non-commercial only. This licence
+   does not grant you any rights in them, and nothing here changes their terms. You
+   must follow each of those licences yourself.
+
+7. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NON-INFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR
+   OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

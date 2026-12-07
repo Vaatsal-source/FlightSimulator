@@ -11,7 +11,7 @@
  * direction of the lower-numbered runway end (e.g. 90 for runway 09/27).
  */
 
-export type AirportClass = 'international' | 'regional' | 'short' | 'military' | 'carrier'
+export type AirportClass = 'international' | 'regional' | 'short' | 'military' | 'carrier' | 'seaport'
 
 export interface RunwayDef {
   /** Direction of travel when using the lower-numbered end, 0..180 (deg). */
@@ -38,6 +38,8 @@ export interface AirportDef {
   elevation: number
   /** Primary runway first; secondary runways parallel to it or crossing it at 90 degrees. */
   runways: readonly RunwayDef[]
+  /** Seaports only: where the dock meets the shore (world x/z). */
+  dock?: { x: number; z: number }
 }
 
 export const AIRPORT_CLASS_LABEL: Record<AirportClass, string> = {
@@ -46,14 +48,24 @@ export const AIRPORT_CLASS_LABEL: Record<AirportClass, string> = {
   short: 'Short field',
   military: 'Air base',
   carrier: 'Aircraft carrier',
+  seaport: 'Seaport',
 }
 
 import { CARRIER_DECK, CARRIER_SHIPS } from './carrier'
+import { IS_WAR_WORLD } from './worldId'
 
 /** The original airport; spawns, challenges and the ring course default to it. */
-export const HOME_AIRPORT_ID = 'central'
+export const HOME_AIRPORT_ID = IS_WAR_WORLD ? 'ironcrest' : 'central'
 
-export const AIRPORTS: readonly AirportDef[] = [
+/** The Warzone island's airfields, on the flattest ground of the baked relief (found by scripts probing the height grid). */
+const WAR_AIRPORTS: readonly AirportDef[] = [
+  { id: 'ironcrest', code: 'FWIC', name: 'Ironcrest Air Base', class: 'military', center: { x: 21500, z: 3500 }, elevation: 9, runways: [{ headingDeg: 0, length: 2800, width: 45 }, { headingDeg: 0, length: 2200, width: 45, along: 0, across: -380 }] },
+  { id: 'sandhaven', code: 'FWSH', name: 'Sandhaven Naval Station', class: 'military', center: { x: -20500, z: 7000 }, elevation: 4, runways: [{ headingDeg: 135, length: 2600, width: 45 }] },
+  { id: 'southcape', code: 'FWSC', name: 'Southcape Outpost', class: 'short', center: { x: -4000, z: 17000 }, elevation: 12, runways: [{ headingDeg: 90, length: 1800, width: 30 }] },
+  { id: 'highridge', code: 'FWHR', name: 'Highridge Strip', class: 'short', center: { x: 15000, z: -16500 }, elevation: 102, runways: [{ headingDeg: 90, length: 1700, width: 30 }] },
+]
+
+const MAIN_AIRPORTS: readonly AirportDef[] = [
   {
     id: 'central',
     code: 'FSCF',
@@ -71,8 +83,8 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSHI',
     name: 'Harbor International',
     class: 'international',
-    center: { x: -31500, z: 11000 },
-    elevation: 24,
+    center: { x: -47250, z: 16500 },
+    elevation: 40,
     runways: [
       { headingDeg: 90, length: 3800, width: 60 },
       { headingDeg: 90, length: 3300, width: 45, along: 0, across: -420 },
@@ -84,8 +96,8 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSNB',
     name: 'North Bay International',
     class: 'international',
-    center: { x: 8000, z: -36250 },
-    elevation: 31,
+    center: { x: 12000, z: -54500 },
+    elevation: 38,
     runways: [
       { headingDeg: 90, length: 3600, width: 60 },
       { headingDeg: 90, length: 3100, width: 45, along: 0, across: -420 },
@@ -95,10 +107,10 @@ export const AIRPORTS: readonly AirportDef[] = [
   {
     id: 'ridgeback',
     code: 'FSRB',
-    name: 'Ridgeback Air Base',
-    class: 'military',
-    center: { x: 29500, z: 500 },
-    elevation: 113,
+    name: 'Ridgeback International',
+    class: 'international',
+    center: { x: 44250, z: 750 },
+    elevation: 29,
     runways: [
       { headingDeg: 90, length: 2800, width: 45 },
       { headingDeg: 0, length: 2000, width: 45, along: 900, across: 0 },
@@ -110,8 +122,8 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSWP',
     name: 'Westport',
     class: 'international',
-    center: { x: -35500, z: -1750 },
-    elevation: 40,
+    center: { x: -53250, z: -2500 },
+    elevation: 31,
     runways: [
       { headingDeg: 0, length: 2900, width: 50 },
       { headingDeg: 0, length: 2400, width: 45, along: 0, across: -380 },
@@ -122,8 +134,8 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSSG',
     name: 'Southgate',
     class: 'international',
-    center: { x: -7000, z: 30000 },
-    elevation: 31,
+    center: { x: -10500, z: 45000 },
+    elevation: 29,
     runways: [
       { headingDeg: 90, length: 2900, width: 50 },
       { headingDeg: 90, length: 2400, width: 45, along: 0, across: -380 },
@@ -132,10 +144,10 @@ export const AIRPORTS: readonly AirportDef[] = [
   {
     id: 'eastshore',
     code: 'FSES',
-    name: 'Eastshore',
-    class: 'regional',
-    center: { x: 32000, z: 10750 },
-    elevation: 63,
+    name: 'Eastshore Military Airbase',
+    class: 'military',
+    center: { x: 48000, z: 16000 },
+    elevation: 38,
     runways: [
       { headingDeg: 0, length: 2200, width: 45 },
       { headingDeg: 90, length: 1600, width: 30, along: -750, across: 0 },
@@ -146,8 +158,8 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSPR',
     name: 'Pine Ridge',
     class: 'short',
-    center: { x: -3750, z: -30500 },
-    elevation: 268,
+    center: { x: -5500, z: -45750 },
+    elevation: 28,
     runways: [
       { headingDeg: 0, length: 1600, width: 30 },
       { headingDeg: 90, length: 900, width: 23, along: -480, across: 0 },
@@ -158,8 +170,8 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSGI',
     name: 'Gull Island',
     class: 'short',
-    center: { x: -41000, z: -40000 },
-    elevation: 37,
+    center: { x: -89000, z: -87500 },
+    elevation: 35,
     runways: [
       { headingDeg: 0, length: 1600, width: 30 },
       { headingDeg: 90, length: 900, width: 23, along: 480, across: 0 },
@@ -170,14 +182,246 @@ export const AIRPORTS: readonly AirportDef[] = [
     code: 'FSCV',
     name: 'Cedar Valley',
     class: 'short',
-    center: { x: -33250, z: -17000 },
-    elevation: 43,
+    center: { x: -50000, z: -25500 },
+    elevation: 40,
     runways: [
       { headingDeg: 0, length: 1600, width: 30 },
       { headingDeg: 90, length: 900, width: 23, along: 480, across: 0 },
     ],
   },
-  ...CARRIER_SHIPS.map(
+  {
+    id: 'tradewind',
+    code: 'FSTW',
+    name: 'Tradewind International',
+    class: 'international',
+    center: { x: -127500, z: 17500 },
+    elevation: 48,
+    runways: [
+      { headingDeg: 90, length: 3600, width: 60 },
+      { headingDeg: 90, length: 3000, width: 45, along: 0, across: -420 },
+    ],
+  },
+  {
+    id: 'coralcay',
+    code: 'FSCC',
+    name: 'Coral Cay Military Airbase',
+    class: 'military',
+    center: { x: 107500, z: -87500 },
+    elevation: 37,
+    runways: [
+      { headingDeg: 0, length: 2200, width: 45 },
+      { headingDeg: 90, length: 1600, width: 30, along: -600, across: 0 },
+    ],
+  },
+  {
+    id: 'easternisle',
+    code: 'FSEI',
+    name: 'Eastern Isle Military Airbase',
+    class: 'military',
+    center: { x: 87500, z: 80000 },
+    elevation: 42,
+    runways: [
+      { headingDeg: 0, length: 2400, width: 45 },
+      { headingDeg: 90, length: 1800, width: 30, along: -700, across: 0 },
+    ],
+  },
+  {
+    id: 'southwestisle',
+    code: 'FSWI',
+    name: 'Southwest Isle Military Airbase',
+    class: 'military',
+    center: { x: -91000, z: 72500 },
+    elevation: 38,
+    runways: [
+      { headingDeg: 90, length: 2200, width: 45 },
+      { headingDeg: 0, length: 1600, width: 30, along: -500, across: 0 },
+    ],
+  },
+  {
+    id: 'northcape',
+    code: 'FSNC',
+    name: 'North Cape Airfield',
+    class: 'short',
+    center: { x: 0, z: -127500 },
+    elevation: 31,
+    runways: [
+      { headingDeg: 90, length: 1700, width: 30 },
+      { headingDeg: 0, length: 900, width: 23, along: 480, across: 0 },
+    ],
+  },
+  {
+    id: 'capehaven',
+    code: 'FSCH',
+    name: 'Cape Haven International',
+    class: 'international',
+    center: { x: -39000, z: -40250 },
+    elevation: 30,
+    runways: [
+      { headingDeg: 90, length: 3600, width: 60 },
+      { headingDeg: 90, length: 3100, width: 45, along: 0, across: -420 },
+      { headingDeg: 90, length: 2700, width: 45, along: 150, across: -840 },
+    ],
+  },
+  {
+    id: 'highfield',
+    code: 'FSHF',
+    name: 'Highfield Military Airbase',
+    class: 'military',
+    center: { x: 29500, z: 5250 },
+    elevation: 38,
+    runways: [
+      { headingDeg: 0, length: 2600, width: 45 },
+      { headingDeg: 90, length: 2000, width: 45, along: 800, across: 0 },
+    ],
+  },
+  {
+    id: 'eastgate',
+    code: 'FSEG',
+    name: 'Eastgate Military Airbase',
+    class: 'military',
+    center: { x: 50250, z: -24500 },
+    elevation: 30,
+    runways: [
+      { headingDeg: 90, length: 2600, width: 45 },
+      { headingDeg: 0, length: 2000, width: 45, along: 800, across: 0 },
+    ],
+  },
+  {
+    id: 'bluewater',
+    code: 'FSBW',
+    name: 'Bluewater International',
+    class: 'international',
+    center: { x: 7000, z: 49500 },
+    elevation: 38,
+    runways: [
+      { headingDeg: 0, length: 3600, width: 60 },
+      { headingDeg: 0, length: 3100, width: 45, along: 0, across: -420 },
+      { headingDeg: 0, length: 2700, width: 45, along: 150, across: -840 },
+    ],
+  },
+  {
+    id: 'greenfields',
+    code: 'FSGF',
+    name: 'Greenfields',
+    class: 'short',
+    center: { x: -26250, z: 49500 },
+    elevation: 38,
+    runways: [
+      { headingDeg: 0, length: 1600, width: 30 },
+      { headingDeg: 90, length: 900, width: 23, along: 480, across: 0 },
+    ],
+  },
+  {
+    id: 'summitridge',
+    code: 'FSSM',
+    name: 'Summit Ridge',
+    class: 'short',
+    center: { x: -32250, z: 15750 },
+    elevation: 39,
+    runways: [
+      { headingDeg: 90, length: 1600, width: 30 },
+      { headingDeg: 0, length: 900, width: 23, along: 480, across: 0 },
+    ],
+  },
+  {
+    id: 'midland',
+    code: 'FSML',
+    name: 'Midland',
+    class: 'short',
+    center: { x: 17250, z: 18000 },
+    elevation: 41,
+    runways: [
+      { headingDeg: 0, length: 1600, width: 30 },
+      { headingDeg: 90, length: 900, width: 23, along: 480, across: 0 },
+    ],
+  },
+  {
+    id: 'timberline',
+    code: 'FSTL',
+    name: 'Timberline',
+    class: 'short',
+    center: { x: -4000, z: -28750 },
+    elevation: 33,
+    runways: [
+      { headingDeg: 90, length: 1600, width: 30 },
+      { headingDeg: 0, length: 900, width: 23, along: 480, across: 0 },
+    ],
+  },
+  {
+    id: 'lakeside',
+    code: 'FSLS',
+    name: 'Lakeside',
+    class: 'short',
+    center: { x: -11250, z: 27750 },
+    elevation: 31,
+    runways: [
+      { headingDeg: 0, length: 1600, width: 30 },
+      { headingDeg: 90, length: 900, width: 23, along: 480, across: 0 },
+    ],
+  },
+  {
+    id: 'seaport-saltmarsh',
+    code: 'FSPA',
+    name: 'Saltmarsh Seaport',
+    class: 'seaport',
+    center: { x: 58800, z: 33950 },
+    elevation: 0,
+    dock: { x: 58200, z: 33600 },
+    runways: [{ headingDeg: 30, length: 1400, width: 120 }],
+  },
+  {
+    id: 'seaport-southbay',
+    code: 'FSPB',
+    name: 'Southbay Seaport',
+    class: 'seaport',
+    center: { x: 0, z: 79600 },
+    elevation: 0,
+    dock: { x: 0, z: 78900 },
+    runways: [{ headingDeg: 90, length: 1400, width: 120 }],
+  },
+  {
+    id: 'seaport-westreach',
+    code: 'FSPC',
+    name: 'Westreach Seaport',
+    class: 'seaport',
+    center: { x: -56800, z: 32800 },
+    elevation: 0,
+    dock: { x: -56200, z: 32450 },
+    runways: [{ headingDeg: 150, length: 1400, width: 120 }],
+  },
+  {
+    id: 'seaport-capesail',
+    code: 'FSPD',
+    name: 'Cape Sail Seaport',
+    class: 'seaport',
+    center: { x: -64800, z: 0 },
+    elevation: 0,
+    dock: { x: -64100, z: 0 },
+    runways: [{ headingDeg: 0, length: 1400, width: 120 }],
+  },
+  {
+    id: 'seaport-northwind',
+    code: 'FSPE',
+    name: 'Northwind Seaport',
+    class: 'seaport',
+    center: { x: -32150, z: -55700 },
+    elevation: 0,
+    dock: { x: -31800, z: -55100 },
+    runways: [{ headingDeg: 60, length: 1400, width: 120 }],
+  },
+  {
+    id: 'seaport-eastmouth',
+    code: 'FSPF',
+    name: 'Eastmouth Seaport',
+    class: 'seaport',
+    center: { x: 31200, z: -54050 },
+    elevation: 0,
+    dock: { x: 30850, z: -53450 },
+    runways: [{ headingDeg: 120, length: 1400, width: 120 }],
+  },
+]
+
+const CARRIER_AIRPORTS: readonly AirportDef[] = CARRIER_SHIPS.map(
     (c): AirportDef => ({
       id: c.id,
       code: c.code,
@@ -187,8 +431,9 @@ export const AIRPORTS: readonly AirportDef[] = [
       elevation: CARRIER_DECK.height,
       runways: [{ headingDeg: c.headingDeg, length: CARRIER_DECK.length, width: CARRIER_DECK.width }],
     }),
-  ),
-]
+  )
+
+export const AIRPORTS: readonly AirportDef[] = [...(IS_WAR_WORLD ? WAR_AIRPORTS : MAIN_AIRPORTS), ...CARRIER_AIRPORTS]
 
 export function getAirport(id: string): AirportDef {
   const a = AIRPORTS.find((x) => x.id === id)

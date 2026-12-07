@@ -7,22 +7,26 @@
  * the ship, +Z towards the bow, +X to port. The landing deck is a rectangle on the flight deck, clear of the island.
  */
 
+import { IS_WAR_WORLD } from './worldId'
+
 /** Id of the first carrier (the one off the east coast). */
 export const CARRIER_ID = 'carrier'
 
 /** The ship is this many times the real one; every measurement below was taken from the model at 1.8 and is scaled from there. */
 export const CARRIER_SCALE = 2.5
 const K = CARRIER_SCALE / 1.8
+/** The hull and deck are drawn this much wider than the model (a broad, stable platform to land on); the deck rectangle follows. */
+export const CARRIER_WIDEN = 1.4
 
 /** Every ship is the same model, so the deck is the same on each. */
 export const CARRIER_DECK = {
   /** Height of the flight deck above the sea (m). */
   height: 32.68 * K,
   length: 435 * K,
-  width: 46 * K,
+  width: 46 * K * CARRIER_WIDEN,
   /** The deck's centre, in the ship's frame: this far toward the bow (m) and to port (m, negative = starboard). */
   shipZ: -27.5 * K,
-  shipX: -23 * K,
+  shipX: -23 * K * CARRIER_WIDEN,
 } as const
 
 /** The arresting wires: where along the landing deck they lie (m from the stern end), the slowest touchdown they catch, and how hard they pull (m/s^2). */
@@ -72,11 +76,21 @@ function makeShip(id: string, code: string, name: string, headingDeg: number, de
 }
 
 /** The fleet: all in deep open water, well clear of the island, its islets and each other. */
-export const CARRIER_SHIPS: readonly CarrierShip[] = [
-  makeShip(CARRIER_ID, 'FSAC', 'Colossus (carrier)', 120, { x: 43000, z: -11000 }),
-  makeShip('carrier-2', 'FSAD', 'Leviathan (carrier)', 300, { x: -36000, z: 33000 }),
-  makeShip('carrier-3', 'FSAE', 'Titan (carrier)', 75, { x: -44000, z: -10000 }),
-]
+export const CARRIER_SHIPS: readonly CarrierShip[] = IS_WAR_WORLD
+  ? [
+      // The Warzone fleet: two ships in the open sea off the island's south and north-west coasts.
+      makeShip(CARRIER_ID, 'FWAC', 'Warhammer (carrier)', 90, { x: 2000, z: 33000 }),
+      makeShip('carrier-2', 'FWAD', 'Sentinel (carrier)', 45, { x: -33000, z: -25000 }),
+    ]
+  : [
+      // Out in the open sea beyond the main island's coast, spread round the larger map.
+      makeShip(CARRIER_ID, 'FSAC', 'Colossus (carrier)', 120, { x: 122500, z: -21250 }),
+      makeShip('carrier-2', 'FSAD', 'Leviathan (carrier)', 300, { x: -75000, z: 122500 }),
+      makeShip('carrier-3', 'FSAE', 'Titan (carrier)', 75, { x: -137500, z: -21250 }),
+      makeShip('carrier-4', 'FSAF', 'Goliath (carrier)', 75, { x: 57500, z: -137500 }),
+      makeShip('carrier-5', 'FSAG', 'Behemoth (carrier)', 200, { x: 135000, z: 105000 }),
+      makeShip('carrier-6', 'FSAH', 'Juggernaut (carrier)', 250, { x: -45000, z: -140000 }),
+    ]
 
 export const isCarrierId = (id: string): boolean => CARRIER_SHIPS.some((c) => c.id === id)
 
@@ -101,4 +115,31 @@ export function carrierAt(x: number, z: number, margin = 0): CarrierShip | null 
 /** True over the landing deck of any ship. */
 export function onCarrierDeck(x: number, z: number, margin = 0): boolean {
   return carrierAt(x, z, margin) !== null
+}
+
+export type EscortKind = 'destroyer' | 'frigate054' | 'petya' | 'warship'
+
+export interface Escort {
+  kind: EscortKind
+  x: number
+  z: number
+  headingDeg: number
+}
+
+/** Where each ship sits relative to the carrier: metres toward the bow (f) and to port (l), and how far its heading differs (deg). */
+const ESCORT_SLOTS: readonly { kind: EscortKind; f: number; l: number; turn: number }[] = [
+  { kind: 'destroyer', f: 900, l: -1500, turn: 4 },
+  { kind: 'frigate054', f: -800, l: 1700, turn: -3 },
+  { kind: 'petya', f: 1700, l: 1300, turn: 6 },
+  { kind: 'warship', f: -1900, l: -1700, turn: -5 },
+]
+
+/** The destroyers and frigates that sail with a carrier (drawn only; they are not solid). */
+export function escortsFor(c: CarrierShip): Escort[] {
+  return ESCORT_SLOTS.map((e) => ({
+    kind: e.kind,
+    x: c.deckCenter.x + c.fwd.x * e.f + c.left.x * e.l,
+    z: c.deckCenter.z + c.fwd.z * e.f + c.left.z * e.l,
+    headingDeg: c.headingDeg + e.turn,
+  }))
 }

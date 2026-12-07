@@ -2,6 +2,7 @@ import type { AircraftId } from '../../config/aircraftCatalog'
 import { createF22 } from './f22'
 import type { AircraftRig } from './rigTypes'
 import { createTrainerRig } from './trainerModel'
+import { createWarplane } from './warplaneModel'
 import { createA220, createA320, createA350, createGlobal8000 } from './transport'
 
 /** Build the model for an aircraft id. Pure three.js; dispose() when replacing it. */
@@ -17,6 +18,14 @@ export function createAircraftRig(id: AircraftId, shadows: boolean): AircraftRig
       return createA350(shadows)
     case 'global8000':
       return createGlobal8000(shadows)
+    case 'f18':
+    case 'f35':
+    case 'mig23':
+    case 'c17':
+    case 'seaplane':
+    case 'glider':
+    case 'perlan':
+      return createWarplane(id, shadows)
     default:
       return createTrainerRig(shadows)
   }

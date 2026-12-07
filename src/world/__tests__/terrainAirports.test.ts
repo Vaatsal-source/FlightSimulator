@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AIRPORTS, HOME_AIRPORT_ID, type AirportDef } from '../../config/airports'
 
 /** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
-const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 import { RUNWAY } from '../../config/world'
 import { QUALITY_PROFILES } from '../../config/quality'
 import { airportLayout, inRect, runwayEnds, toLocal, type OrientedRect } from '../../game/airportGeometry'

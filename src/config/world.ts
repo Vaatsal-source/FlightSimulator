@@ -11,9 +11,9 @@ export const WORLD = {
   seed: 1337,
   seaLevel: 0,
   /** The main island is roughly this radius around the origin (m). */
-  islandRadius: 38000,
+  islandRadius: 68000,
   /** Side length of the generated world square (m). Open ocean beyond. */
-  terrainSize: 100000,
+  terrainSize: 300000,
   /**
    * Spacing (m) of the fixed triangulated grid the physics collides with.
    * The nearest terrain level of detail is drawn on exactly this grid, so the
@@ -105,6 +105,8 @@ export const SPAWNS: Record<GameMode, SpawnState> = {
   // spawnFor() computes the stand from the airport; this is only the type's placeholder.
   gate: { ...BASE_SPAWNS.freeFlight, engineRunning: false },
   arrival: BASE_SPAWNS.landing,
+  // A job starts lined up on its departure runway, like Free Flight.
+  job: BASE_SPAWNS.freeFlight,
   lessonTakeoff: BASE_SPAWNS.takeoff,
   lessonLanding: BASE_SPAWNS.landing,
   lessonCircuit: BASE_SPAWNS.takeoff,

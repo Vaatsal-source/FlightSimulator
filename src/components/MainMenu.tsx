@@ -1,7 +1,4 @@
 import { type CSSProperties } from 'react'
-import { AIRCRAFT_IDS, getAircraft } from '../config/aircraftCatalog'
-import { getAirport } from '../config/airports'
-import { GAME_MODES } from '../game/modes'
 import { useGameStore } from '../state/gameStore'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import './MainMenu.css'
@@ -34,53 +31,15 @@ function Icon({ path }: { path: string }) {
   )
 }
 
-/** The aircraft, airport and time of day that Quick Flight (and every mode) will use. */
+/** The time of day and weather every flight will use. */
 function ReadyCard() {
-  const aircraftId = useGameStore((s) => s.aircraftId)
-  const airportId = useGameStore((s) => s.airportId)
-  const runwayEnd = useGameStore((s) => s.runwayEnd)
   const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
   const weather = useGameStore((s) => s.settings.weather)
-  const selectAircraft = useGameStore((s) => s.selectAircraft)
   const updateSettings = useGameStore((s) => s.updateSettings)
-  const aircraft = getAircraft(aircraftId)
-  const airport = getAirport(airportId)
-
-  const step = (delta: number) => {
-    const i = AIRCRAFT_IDS.indexOf(aircraftId)
-    selectAircraft(AIRCRAFT_IDS[(i + delta + AIRCRAFT_IDS.length) % AIRCRAFT_IDS.length])
-  }
 
   return (
     <section className="mm-card" aria-label="Ready to fly">
       <div className="mm-card-label">Ready to fly</div>
-      <div className="mm-aircraft">
-        <button type="button" className="mm-arrow" aria-label="Previous aircraft" onClick={() => step(-1)}>
-          ‹
-        </button>
-        <div className="mm-plane" key={aircraftId}>
-          <div className="mm-plane-name" data-testid="ready-aircraft">
-            {aircraft.name}
-          </div>
-          <div className="mm-plane-sub">
-            {aircraft.manufacturer} · {aircraft.role}
-          </div>
-        </div>
-        <button type="button" className="mm-arrow" aria-label="Next aircraft" onClick={() => step(1)}>
-          ›
-        </button>
-      </div>
-      <div className="mm-dots" aria-hidden="true">
-        {AIRCRAFT_IDS.map((id) => (
-          <span key={id} className={id === aircraftId ? 'on' : ''} />
-        ))}
-      </div>
-      <div className="mm-where">
-        <span data-testid="ready-airport">
-          {airport.code} · {airport.name}
-        </span>
-        <span>Runway {runwayEnd}</span>
-      </div>
       <div className="mm-chips" role="radiogroup" aria-label="Time of day">
         {TIMES_OF_DAY.map((t) => (
           <button
@@ -113,37 +72,13 @@ function ReadyCard() {
   )
 }
 
-function PilotLog() {
-  const bestScores = useGameStore((s) => s.bestScores)
-  const entries = GAME_MODES.filter((m) => bestScores[m.id] !== undefined)
-  return (
-    <section className="mm-card mm-log" aria-label="Pilot log">
-      <div className="mm-card-label">Pilot log</div>
-      {entries.length === 0 ? (
-        <p className="mm-log-empty">No scores yet. Finish a challenge or lesson to set your first best.</p>
-      ) : (
-        <ul className="mm-log-list">
-          {entries.map((m) => (
-            <li key={m.id}>
-              <span>{m.name}</span>
-              <span className="mm-log-score">{Math.round(bestScores[m.id] ?? 0)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
 /** Title screen: a photograph of the sky, the game's name, a stack of angled buttons, and the flight setup. */
 export function MainMenu() {
-  const goToModeSelect = useGameStore((s) => s.goToModeSelect)
-  const startFlight = useGameStore((s) => s.startFlight)
+  const goToFlyHub = useGameStore((s) => s.goToFlyHub)
   const openOverlay = useGameStore((s) => s.openOverlay)
 
   const actions: Action[] = [
-    { label: 'Quick Flight', hint: 'Straight onto the runway in your current aircraft', icon: ICONS.quick, run: () => startFlight('freeFlight') },
-    { label: 'Fly', hint: 'Choose your aircraft, airport and runway', icon: ICONS.pick, run: goToModeSelect },
+    { label: 'Fly', hint: 'Commercial flights or the Warzone', icon: ICONS.quick, run: goToFlyHub },
     { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => openOverlay('settings') },
     { label: 'Controls', hint: 'Every key, in one list', icon: ICONS.controls, run: () => openOverlay('controls') },
     { label: 'How It Works', hint: 'Learn the basics', icon: ICONS.help, run: () => openOverlay('howItWorks') },
@@ -193,7 +128,6 @@ export function MainMenu() {
 
       <aside className="mm-setup">
         <ReadyCard />
-        <PilotLog />
       </aside>
 
       <footer className="mm-foot">

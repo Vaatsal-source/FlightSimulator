@@ -1,10 +1,30 @@
+# Dependencies and build output
 node_modules
 dist
-*.log
 .vite
+.vercel
+*.tsbuildinfo
 coverage
+
+# Logs and tool output
+*.log
+npm-debug.log*
 graphify-out
 
-.vercel
-# Original high-resolution model downloads (the web copies are built from these by scripts/)
+# Claude Code: local settings, skills, launch configs and memory are personal, never pushed
+.claude/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Original high-resolution model downloads (the web copies in public/models are built from these by scripts/)
 assets-src/

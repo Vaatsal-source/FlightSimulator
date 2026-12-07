@@ -5,15 +5,42 @@
  */
 
 export const CITY = {
-  x: -25750,
-  z: 20959,
+  x: -38500,
+  z: 31500,
   /** Rotation of the street grid (rad). */
   yaw: 0.35,
   /** Lots per side, the distance between lot centres, and the size of a lot (m); the rest is street. */
   blocks: 7,
   pitch: 150,
   lot: 118,
+  tall: 1.2,
 } as const
+
+export interface CitySite {
+  readonly x: number
+  readonly z: number
+  readonly yaw: number
+  readonly blocks: number
+  readonly pitch: number
+  readonly lot: number
+  /** Multiplier on the height of the towers (default 1). */
+  readonly tall?: number
+}
+
+/** Big cities beside the international airports, on flat low ground found by probing the terrain (clear of every airport and approach path). */
+const BIG = { blocks: 15, pitch: 150, lot: 118, tall: 1.7 } as const
+export const CITIES: readonly CitySite[] = [
+  CITY,
+  { x: 3000, z: 50000, yaw: 0.2, ...BIG }, // Bluewater
+  { x: -36750, z: -43750, yaw: 0.6, ...BIG }, // Cape Haven
+  { x: -128250, z: 14000, yaw: 0.1, ...BIG }, // Tradewind
+  { x: 12500, z: -51500, yaw: 0.45, ...BIG }, // North Bay
+  { x: -11000, z: 48000, yaw: 0.3, blocks: 11, pitch: 150, lot: 118, tall: 1.4 }, // Southgate
+  { x: -49750, z: -5000, yaw: 0.7, blocks: 11, pitch: 150, lot: 118, tall: 1.4 }, // Westport
+]
+
+/** Half the width of the square that holds a city's whole grid, whatever its rotation (m). */
+export const cityHalfExtent = (c: CitySite): number => ((c.blocks * c.pitch) / 2) * Math.SQRT2
 
 /** Half the width of the square that holds the whole grid, whatever its rotation (m). */
 export const CITY_HALF_EXTENT = (CITY.blocks * CITY.pitch) / 2 * Math.SQRT2

@@ -14,10 +14,12 @@ import type { AircraftId } from '../config/aircraftCatalog'
 import { GRAVITY } from '../simulation/atmosphere'
 import { approachGuidance, getRunwayEnd, headingVector, nearestAirport } from '../game/airportGeometry'
 import { createChallenge, type Challenge } from '../game/challenges'
+import type { Job } from '../game/jobs'
+import { updraftAt } from '../simulation/lift'
 import { newTurnaround, type GateServices } from '../game/gateServices'
 import { ArrivalOps, planArrivalRoute } from '../game/arrivalOps'
 import { AIRPORTS } from '../config/airports'
-import { ARRESTING_GEAR, CATAPULT, isCarrierId, onCarrierDeck } from '../config/carrier'
+import { ARRESTING_GEAR, CARRIER_DECK, CATAPULT, carrierAt, isCarrierId, onCarrierDeck } from '../config/carrier'
 import { fxBus } from '../state/fxBus'
 import { Wreck, classifyCrash } from '../simulation/wreck'
 import { GroundTraffic, type TrafficPose } from '../game/groundTraffic'
@@ -45,6 +47,8 @@ const TELEMETRY_INTERVAL = 1 / 30
 /** At the end of the catapult shot the stick is held this far back (0..1) for this long (s), so the aircraft rotates and flies off the bow by itself. */
 const LAUNCH_PITCH = 0.35
 const LAUNCH_ASSIST_SECONDS = 3
+/** The nose comes up this many metres before the bow edge of the deck (m). */
+const LAUNCH_EDGE_LEAD = 28
 
 const RESULT_DELAY = { success: 1.2, failure: 7 } as const
 /** Online a crash only raises the respawn panel, so it does not wait for the whole wreck to play out. */
@@ -65,6 +69,8 @@ export interface FlightSessionOptions {
   place?: FlightPlace
   /** Aircraft type for this session (fixed for its lifetime). Default 'trainer'. */
   aircraft?: AircraftId
+  /** The commercial job to fly (mode 'job'). */
+  job?: Job | null
   /** Multiplayer: start mid-runway (further back for aircraft that need it) instead of at its end. */
   multiplayerStart?: boolean
   onFinish(result: FlightResult): void
@@ -123,6 +129,13 @@ export class FlightSession {
   private launchSeen = 0
   /** After the shot the stick is held back until this sim time (s), as a real catapult launch is trimmed to rotate; null when not active. */
   private launchAssistUntil: number | null = null
+  /** After the shot the aircraft rides the deck level; the nose comes up only as it reaches the bow edge (set at the shot, cleared when the assist starts). */
+  private launchArmed = false
+  /** Gliders: how much sun there is to make thermals (0 at night .. 1 at noon in clear weather). */
+  private liftSun = 1
+  /** The rising air under a glider this step (m/s), for the lift indicator. */
+  private updraftNow = 0
+  private readonly isGlider: boolean
   /** After a crash: the visible aircraft carries on from the impact (tumbles, skids or sinks). */
   private wreck: Wreck | null = null
   /** The last live state before each step, so a crash knows what it hit the ground with. */
@@ -145,6 +158,7 @@ export class FlightSession {
   private parkingTogglesSeen = 0
   private mode: GameMode
   private place: FlightPlace
+  private job: Job | null
   private challenge: Challenge
   private telemetryClock = 0
   private resultDelay: number | null = null
@@ -154,7 +168,9 @@ export class FlightSession {
     this.terrainTarget = options.terrain ?? getTerrainSampler()
     this.mode = options.mode
     this.place = options.place ?? HOME_PLACE
+    this.job = options.job ?? null
     this.aircraftId = options.aircraft ?? 'trainer'
+    this.isGlider = getAircraft(this.aircraftId).glider === true
     this.multiplayerStart = options.multiplayerStart ?? false
     this.stallAlerts = this.aircraftId !== 'f22'
     this.technique = techniqueFor(this.aircraftId)
@@ -170,7 +186,7 @@ export class FlightSession {
       aircraft: this.aircraftId,
     })
     this.timestep = new FixedTimestep({ dt: this.physics.fixedDt })
-    this.challenge = createChallenge(this.mode, this.ringView, this.place, this.aircraftId)
+    this.challenge = createChallenge(this.mode, this.ringView, this.place, this.aircraftId, this.job)
     const s = this.physics.state
     this.renderState = {
       position: { ...s.position },
@@ -195,6 +211,16 @@ export class FlightSession {
 
   get currentMode(): GameMode {
     return this.mode
+  }
+
+  /** The sun for thermals, 0..1 (gliders only use it). */
+  setLiftSun(sun: number): void {
+    this.liftSun = sun
+  }
+
+  /** The commercial job the next reset() flies (only used in mode 'job'). */
+  setJob(job: Job | null): void {
+    this.job = job
   }
 
   /** Multiplayer: whether the next reset() uses the multiplayer start. */
@@ -240,7 +266,7 @@ export class FlightSession {
     this.applyWind(0)
     this.physics.reset(this.spawnAt(mode, place))
     this.timestep.reset()
-    this.challenge = createChallenge(mode, this.ringView, place, this.aircraftId)
+    this.challenge = createChallenge(mode, this.ringView, place, this.aircraftId, this.job)
     this.syncKeyboard()
     this.telemetryClock = 0
     this.resultDelay = null
@@ -287,6 +313,7 @@ export class FlightSession {
     }
     this.catapult = null
     this.launchAssistUntil = null
+    this.launchArmed = false
     this.wreck = null
     this.launchSeen = this.keyboard.launchPresses
     if (isCarrierId(place.airportId) && (mode === 'takeoff' || mode === 'freeFlight') && this.physics.state.onGround) {
@@ -607,6 +634,24 @@ export class FlightSession {
 
   private readonly stepOnce = (dt: number): void => {
     const controls = this.keyboard.update(dt)
+    if (this.isGlider) {
+      const g = this.physics.state
+      this.updraftNow = updraftAt(g.position.x, g.position.z, g.heightAboveGround, this.terrain, this.windNow.x, this.windNow.z, this.liftSun)
+      this.physics.setUpdraft(this.updraftNow)
+    }
+    if (this.launchArmed) {
+      // It leaves the ground only at the end of the deck: until the last 8 m the stick stays as the pilot has it, then the nose is brought up.
+      const st = this.physics.state
+      const ship = carrierAt(st.position.x, st.position.z, 300)
+      if (!ship) this.launchArmed = false
+      else {
+        const along = (st.position.x - ship.deckCenter.x) * ship.fwd.x + (st.position.z - ship.deckCenter.z) * ship.fwd.z
+        if (along >= CARRIER_DECK.length / 2 - LAUNCH_EDGE_LEAD) {
+          this.launchArmed = false
+          this.launchAssistUntil = st.simTime + LAUNCH_ASSIST_SECONDS
+        }
+      }
+    }
     if (this.launchAssistUntil !== null) {
       // The pilot can take over at any time by pushing the stick forward; otherwise it holds the nose up until the aircraft is flying.
       if (this.physics.state.simTime > this.launchAssistUntil || controls.pitch < -PILOT_OVERRIDE) this.launchAssistUntil = null
@@ -708,7 +753,7 @@ export class FlightSession {
     if (!s.onGround || run >= CATAPULT.length || speed >= cat.speed) {
       this.catapult = null
       // Set up for launch, as a real carrier launch is: the nose comes up on its own at the end of the track.
-      if (s.onGround) this.launchAssistUntil = s.simTime + LAUNCH_ASSIST_SECONDS
+      if (s.onGround) this.launchArmed = true
       return
     }
     v.x += d.x * cat.accel * dt
@@ -952,6 +997,7 @@ export class FlightSession {
       parkingBrake: this.parkingBrake,
       loading: this.loadingView(),
       wind: { fromDeg: this.windNow.fromDeg, speed: this.windNow.speed },
+      updraft: this.updraftNow,
       ground: this.groundOps
         ? this.withServices(this.groundOps.update({
             x: s.position.x,

@@ -7,15 +7,16 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import { QUALITY_LEVELS, type Quality } from '../config/quality'
-import { AIRCRAFT_IDS, type AircraftId } from '../config/aircraftCatalog'
-import { HOME_AIRPORT_ID, getAirport } from '../config/airports'
+import { AIRCRAFT_IDS, getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
+import { AIRPORTS, HOME_AIRPORT_ID, getAirport } from '../config/airports'
 import { getRunwayEnd, runwayEnds } from '../game/airportGeometry'
+import type { Job } from '../game/jobs'
 import { GAME_MODES } from '../game/modes'
 import { CAMERA_MODES, type CameraMode, type FlightResult, type GameMode } from '../game/types'
 import { WIND_SETTINGS, type WindSetting } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/types'
 
-export type Screen = 'mainMenu' | 'modeSelect' | 'flightSchool' | 'multiplayer' | 'flight' | 'results'
+export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -87,6 +88,8 @@ export interface GameState {
   runwayEnd: string
   /** Aircraft to fly (persisted). */
   aircraftId: AircraftId
+  /** The commercial job being flown (mode 'job'); kept so a retry flies the same one. */
+  job: Job | null
 
   selectAircraft(aircraftId: AircraftId): void
 
@@ -94,7 +97,11 @@ export interface GameState {
   selectAirport(airportId: string, runwayEnd?: string): void
 
   goToMainMenu(): void
+  goToFlyHub(): void
   goToModeSelect(): void
+  goToCommercial(): void
+  /** Start a commercial job: the airport and runway become its departure runway. */
+  startJob(job: Job): void
   goToFlightSchool(): void
   goToMultiplayer(): void
   openOverlay(overlay: Exclude<Overlay, 'none'>): void
@@ -214,15 +221,46 @@ export const useGameStore = create<GameState>()(
       runwayEnd: runwayEnds(getAirport(HOME_AIRPORT_ID))[0].designator,
 
       aircraftId: 'trainer',
-      selectAircraft: (aircraftId) => set({ aircraftId }),
+      job: null,
+      selectAircraft: (aircraftId) =>
+        set((s) => {
+          // An aircraft that cannot use the current field (airliners on a ship, a floatplane on a runway, a wheeled aircraft at a seaport) is moved to one it can.
+          const here = getAirport(s.airportId)
+          if (runwayNeeded(getAircraft(aircraftId), here.class) === Infinity) {
+            const next = AIRPORTS.find((a) => runwayNeeded(getAircraft(aircraftId), a.class) !== Infinity && (getAircraft(aircraftId).floats ? a.class === 'seaport' : a.id === HOME_AIRPORT_ID))
+            const target = next ?? getAirport(HOME_AIRPORT_ID)
+            return { aircraftId, airportId: target.id, runwayEnd: runwayEnds(target)[0].designator }
+          }
+          return { aircraftId }
+        }),
 
       selectAirport: (airportId, runwayEnd) => {
+        // An aircraft that cannot use this kind of field (airliner on a ship, anything but a floatplane at a seaport) is refused.
+        const a = getAirport(airportId)
+        if (runwayNeeded(getAircraft(get().aircraftId), a.class) === Infinity) return
         set({ airportId, runwayEnd: getRunwayEnd(airportId, runwayEnd ?? '').designator })
       },
 
       goToMainMenu: () => set({ screen: 'mainMenu', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToFlyHub: () => set({ screen: 'flyHub', overlay: 'none', paused: false, result: null, newBest: false }),
       goToModeSelect: () =>
         set({ screen: 'modeSelect', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCommercial: () =>
+        set({ screen: 'commercial', overlay: 'none', paused: false, result: null, newBest: false }),
+      startJob: (job) =>
+        set((s) => ({
+          screen: 'flight',
+          overlay: 'none',
+          mode: 'job',
+          job,
+          airportId: job.fromId,
+          runwayEnd: getRunwayEnd(job.fromId, job.fromEnd).designator,
+          paused: false,
+          result: null,
+          newBest: false,
+          cameraMode: s.settings.defaultCamera,
+          flightId: s.flightId + 1,
+        })),
       goToFlightSchool: () =>
         set({ screen: 'flightSchool', overlay: 'none', paused: false, result: null, newBest: false }),
       goToMultiplayer: () =>
@@ -231,16 +269,23 @@ export const useGameStore = create<GameState>()(
       closeOverlay: () => set({ overlay: 'none' }),
 
       startFlight: (mode) =>
-        set((s) => ({
-          screen: 'flight',
-          overlay: 'none',
-          mode,
-          paused: false,
-          result: null,
-          newBest: false,
-          cameraMode: s.settings.defaultCamera,
-          flightId: s.flightId + 1,
-        })),
+        set((s) => {
+          // The persisted aircraft may not suit the field (a floatplane on a runway): move to one it can use.
+          const ac = getAircraft(s.aircraftId)
+          const unfit = runwayNeeded(ac, getAirport(s.airportId).class) === Infinity
+          const target = unfit ? (AIRPORTS.find((a) => ac.floats && a.class === 'seaport') ?? getAirport(HOME_AIRPORT_ID)) : null
+          return {
+            screen: 'flight' as const,
+            overlay: 'none' as const,
+            mode,
+            paused: false,
+            result: null,
+            newBest: false,
+            cameraMode: s.settings.defaultCamera,
+            flightId: s.flightId + 1,
+            ...(target ? { airportId: target.id, runwayEnd: runwayEnds(target)[0].designator } : {}),
+          }
+        }),
 
       /** Only from a running flight or its results; elsewhere there is nothing to restart. */
       restartFlight: () => {

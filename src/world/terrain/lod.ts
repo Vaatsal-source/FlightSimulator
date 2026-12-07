@@ -4,7 +4,7 @@
  *
  * Every chunk is CHUNK_CELLS x CHUNK_CELLS cells. A level-L chunk has cells of
  * WORLD.physicsGridStep * 2^L m, so level 0 IS the physics grid. The root
- * (level MAX_LEVEL) is a 122.88 km square centred on the origin; chunk origins
+ * (level MAX_LEVEL) is a 491.52 km square centred on the origin; chunk origins
  * are multiples of the grid step, so every chunk vertex is a physics-grid vertex.
  */
 
@@ -12,7 +12,7 @@ import { WORLD } from '../../config/world'
 import { TERRAIN_MAX_HEIGHT } from './heightField'
 
 export const CHUNK_CELLS = 32
-export const MAX_LEVEL = 7
+export const MAX_LEVEL = 9
 /** Side of a level-0 chunk (m): 32 cells of 30 m = 960 m. */
 export const LEAF_SIZE = CHUNK_CELLS * WORLD.physicsGridStep
 export const ROOT_SIZE = LEAF_SIZE << MAX_LEVEL

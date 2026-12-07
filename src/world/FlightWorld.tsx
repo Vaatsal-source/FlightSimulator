@@ -6,9 +6,14 @@ import { Airports } from './airport/Airports'
 import { AirportProps } from './airport/AirportProps'
 import { Windsocks } from './airport/Windsocks'
 import { Carrier } from './airport/Carrier'
+import { Escorts } from './airport/Escorts'
+import { AirportModels } from './airport/AirportModels'
+import { Seaports } from './airport/Seaports'
+import { EdgeBackdrop } from './environment/EdgeBackdrop'
 import { CARRIER_SHIPS } from '../config/carrier'
 import { CrashEffects } from './effects/CrashEffects'
 import { SonicEffects } from './effects/SonicEffects'
+import { WaterSpray } from './effects/WaterSpray'
 import { Storm } from './effects/Storm'
 import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
@@ -61,6 +66,7 @@ function WorldContent({
       {/* The camera rig runs first so everything that follows the camera sees its final pose. */}
       <CameraRig renderState={renderState} terrain={terrain} mode={cameraMode} mouseSensitivity={mouseSensitivity} />
       <Sky timeOfDay={timeOfDay} weather={weather} detail={profile.terrainDetail} />
+      <EdgeBackdrop timeOfDay={timeOfDay} weather={weather} />
       <Lighting renderState={renderState} profile={profile} timeOfDay={timeOfDay} weather={weather} />
 
       <TerrainSystem terrain={terrain} profile={profile} weather={weather} timeOfDay={timeOfDay} />
@@ -68,9 +74,14 @@ function WorldContent({
       <Water profile={profile} timeOfDay={timeOfDay} weather={weather} />
       <Airports shadows={profile.shadows} />
       <AirportProps />
+      <AirportModels />
+      <Seaports />
       <Windsocks />
       {CARRIER_SHIPS.map((c) => (
         <Carrier key={c.id} ship={c} drawDistance={profile.fogFar * 1.05 + 900} />
+      ))}
+      {CARRIER_SHIPS.map((c) => (
+        <Escorts key={`escorts-${c.id}`} ship={c} drawDistance={profile.fogFar * 1.05 + 900} />
       ))}
       <GroundTraffic />
       <TaxiRoute />
@@ -82,6 +93,7 @@ function WorldContent({
       <CrashEffects renderState={renderState} terrain={terrain} />
       <SpeedStreaks renderState={renderState} quality={quality} />
       <SonicEffects renderState={renderState} />
+      <WaterSpray renderState={renderState} />
       {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}

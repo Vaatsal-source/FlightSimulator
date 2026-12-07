@@ -3,8 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "description": "Flight simulator that runs in the browser",
-  "license": "MIT",
-  "author": "Singey Dorje",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Vaatsalya Srivastava",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Vaatsal-source/FlightSimulator.git"

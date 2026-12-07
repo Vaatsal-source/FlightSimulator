@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AIRPORTS, getAirport } from '../../config/airports'
 
 /** Ships have a deck and nothing else: no taxiways, stands, buildings or ground plateau. */
-const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier')
+const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 import {
   GLIDE_SLOPE_DEG,
   airportLayout,

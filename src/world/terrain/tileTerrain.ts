@@ -22,8 +22,8 @@ export interface TileDef {
   readonly amplitude: number
 }
 
-export const TILE: TileDef = { cx: 19000, cz: 20500, half: 10000, fade: 3500, amplitude: 820 }
-export const VALLEY: TileDef = { cx: -2000, cz: -14000, half: 8500, fade: 3000, amplitude: 230 }
+export const TILE: TileDef = { cx: 30000, cz: 33000, half: 10000, fade: 3500, amplitude: 820 }
+export const VALLEY: TileDef = { cx: -38000, cz: -28000, half: 8500, fade: 3000, amplitude: 230 }
 
 function decode(b64: string): Uint8Array {
   const bin = atob(b64)

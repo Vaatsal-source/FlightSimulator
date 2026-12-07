@@ -16,7 +16,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { TerrainSampler } from '../../simulation/types'
 import { getTelemetry } from '../../state/telemetry'
 import { MeshBuilder } from '../airport/meshBuilder'
-import { CITY } from '../../config/city'
+import { CITIES } from '../../config/city'
+import { IS_WAR_WORLD } from '../../config/worldId'
 import { loadBuildings, type BuildingLibrary } from './buildingLibrary'
 import { buildCity, buildTownCentre } from './cityBuilder'
 import { planCity, planScenery, TURBINE, type Road, type SceneryPlan, type Village } from './sceneryPlan'
@@ -215,20 +216,23 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
     // Matte, like the ground (a PBR material under this sun turns the pale walls white), and a little darker than the model's own colours.
     const material = new MeshLambertMaterial({ vertexColors: true, color: 0xcfcfcf })
     disposables.push(material)
-    let city: Group | null = null
-    if (library) {
-      const geo = buildCity(planCity(), library, terrain, CITY.lot)
-      const buildings = new Mesh(geo.buildings, material)
-      const ground = new Mesh(geo.ground, material)
-      buildings.frustumCulled = true
-      city = new Group()
-      city.name = 'city'
-      city.add(ground, buildings)
-      city.visible = false
-      group.add(city)
-      disposables.push(geo.buildings, geo.ground)
+    const cities: { site: (typeof CITIES)[number]; group: Group }[] = []
+    if (library && !IS_WAR_WORLD) {
+      for (const site of CITIES) {
+        const geo = buildCity(planCity(site), library, terrain, site.lot)
+        const buildings = new Mesh(geo.buildings, material)
+        const ground = new Mesh(geo.ground, material)
+        buildings.frustumCulled = true
+        const city = new Group()
+        city.name = 'city'
+        city.add(ground, buildings)
+        city.visible = false
+        group.add(city)
+        cities.push({ site, group: city })
+        disposables.push(geo.buildings, geo.ground)
+      }
     }
-    return { group, city, material, disposables, towns: new Map<number, Mesh>() }
+    return { group, cities, material, disposables, towns: new Map<number, Mesh>() }
   }, [library, terrain])
   useEffect(
     () => () => {
@@ -246,7 +250,7 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
       return dx * dx + dz * dz < r * r
     }
     for (const v of built.villages) v.mesh.visible = near(v.x, v.z, VILLAGE_RANGE)
-    if (detail.city) detail.city.visible = near(CITY.x, CITY.z, CITY_RANGE)
+    for (const c of detail.cities) c.group.visible = near(c.site.x, c.site.z, CITY_RANGE)
     if (library) {
       built.plan.villages.forEach((v, i) => {
         if (v.centre.length === 0) return

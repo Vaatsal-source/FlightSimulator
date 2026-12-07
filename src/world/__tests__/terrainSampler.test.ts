@@ -176,7 +176,7 @@ describe('terrain sampler', () => {
     for (let a = 0; a < 360; a += 3) {
       const rad = (a * Math.PI) / 180
       // The world square's inscribed circle and its edge midpoints / corners.
-      for (const r of [WORLD.terrainSize / 2 - 1, WORLD.islandRadius + 9500]) {
+      for (const r of [WORLD.terrainSize / 2 - 1, WORLD.islandRadius * 1.5]) {
         const x = Math.cos(rad) * r
         const z = Math.sin(rad) * r
         if (ISLETS.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius * 2.2)) continue

@@ -2,8 +2,8 @@
 
 export interface GameModeInfo {
   id: GameMode
-  /** 'challenge' modes appear on Choose a mode; 'lesson' modes live in Flight School. */
-  kind: 'challenge' | 'lesson'
+  /** 'challenge' modes appear on Choose a mode; 'lesson' modes live in Flight School; 'job' flights start from the Commercial job board. */
+  kind: 'challenge' | 'lesson' | 'job'
   name: string
   tagline: string
   description: string
@@ -90,6 +90,16 @@ export const GAME_MODES: readonly GameModeInfo[] = [
       'Start airborne south of the airport and fly through each ring in order. The next ring is highlighted. Fastest time wins.',
     objectives: ['Fly through every ring in order', 'Do not crash', 'Finish before the time runs out'],
     timeLimit: 360,
+  },
+  {
+    id: 'job',
+    kind: 'job',
+    name: 'Commercial Job',
+    tagline: 'Deliver passengers, cargo or a patient to another airport',
+    description: 'Take off, fly to the destination airport and land on one of its runways before the time runs out.',
+    objectives: ['Fly to the destination airport', 'Land on one of its runways and stop', 'Beat the time limit and keep the ride smooth'],
+    // Each job sets its own limit.
+    timeLimit: null,
   },
   {
     id: 'lessonTakeoff',

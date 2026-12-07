@@ -14,23 +14,18 @@ import type { QualityProfile } from '../../config/quality'
 import type { TimeOfDay, Weather } from '../types'
 import { displayColor, environmentFor } from './constants'
 import { snapWaterCenter } from './envMath'
+import { WAVES, waveState } from '../../simulation/waves'
 import { getNoiseTexture, NOISE_GLSL } from './noiseTexture'
 
-/** Side of the water square (m). Covers the 100 km world and the horizon beyond the 60 km far plane. */
-const WATER_SIZE = 140000
+/** Side of the water square (m): it follows the camera, so even from high up the sea reaches the haze and its edge is never seen. */
+const WATER_SIZE = 400000
 
 /**
  * The sea's waves: direction, wavelength (m) and height (m). Each fades out where a pixel on the water spans a good part of its
  * wavelength (the view's footprint on the sea, which grows with distance and at grazing angles); wider than that, a wave only
  * aliases into regular stripes and shimmer.
  */
-const WAVES = [
-  { dir: [1.0, 0.35], len: 90, amp: 0.9 },
-  { dir: [-0.4, 1.0], len: 37, amp: 0.36 },
-  { dir: [0.8, -0.7], len: 15, amp: 0.14 },
-  { dir: [-0.9, -0.3], len: 6.3, amp: 0.05 },
-  { dir: [0.2, 1.0], len: 2.6, amp: 0.02 },
-] as const
+
 
 const f = (n: number) => n.toFixed(6)
 const WAVE_CODE = WAVES.map((w) => {
@@ -232,6 +227,8 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
     if (!m) return
     m.position.x = snapWaterCenter(camera.position.x)
     m.position.z = snapWaterCenter(camera.position.z)
+    waveState.time = state.clock.elapsedTime
+    waveState.chop = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
     if (material instanceof ShaderMaterial) material.uniforms.uTime.value = state.clock.elapsedTime
   })
 

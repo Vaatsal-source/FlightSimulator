@@ -194,7 +194,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
   const cached = layoutCache.get(a.id)
   if (cached) return cached
   const rws = airportRunways(a)
-  if (a.class === 'carrier') {
+  if (a.class === 'carrier' || a.class === 'seaport') {
     // A ship has a deck, nothing else: no taxiway, connectors or apron.
     const deck = rws[0].rect
     const only = { runways: [deck], taxiway: deck, connectors: [], apron: deck, paved: [deck], flatZones: [deck] }

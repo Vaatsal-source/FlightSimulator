@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AIRCRAFT_IDS, getAircraft } from '../../config/aircraftCatalog'
+// (aircraft catalogue imports are no longer needed here)
 import type { FlightResult } from '../../game/types'
 import { useAutopilotStore } from '../../state/autopilotStore'
 import { DEFAULT_SETTINGS, useGameStore } from '../../state/gameStore'
@@ -59,21 +59,17 @@ describe('main menu', () => {
     expect(state().overlay).toBe('controls')
   })
 
-  it('Fly opens mode select', () => {
+  it('Fly opens the page with Commercial Flight and Warzone, which leads to the aircraft page', () => {
     render(<GameUI />)
     click('Fly')
+    expect(state().screen).toBe('flyHub')
+    expect(screen.getByRole('button', { name: 'Commercial Flight' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Warzone' })).toBeTruthy()
+    click('Commercial Flight')
     expect(state().screen).toBe('modeSelect')
-  })
-
-  it('aircraft arrows cycle the selected aircraft, wrapping at both ends', () => {
-    reset({ aircraftId: 'trainer' })
-    render(<GameUI />)
-    click('Next aircraft')
-    expect(state().aircraftId).toBe('f22')
-    expect(screen.getByTestId('ready-aircraft').textContent).toBe(getAircraft('f22').name)
-    click('Previous aircraft')
-    click('Previous aircraft')
-    expect(state().aircraftId).toBe(AIRCRAFT_IDS[AIRCRAFT_IDS.length - 1])
+    // Commercial and military aircraft are grouped separately.
+    expect(screen.getByRole('group', { name: 'Commercial and light aircraft' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Military aircraft' })).toBeTruthy()
   })
 
   it('time-of-day chips update the setting', () => {
@@ -84,22 +80,11 @@ describe('main menu', () => {
     expect(within(group).getByRole('radio', { name: 'Evening' }).getAttribute('aria-checked')).toBe('true')
   })
 
-  it('pilot log lists best scores, or an empty note', () => {
+  it('the main menu has no Quick Flight, no plane picker and no pilot log', () => {
     render(<GameUI />)
-    expect(screen.getByText(/No scores yet/)).toBeTruthy()
-    cleanup()
-    reset({ bestScores: { landing: 812.4 } })
-    render(<GameUI />)
-    const log = screen.getByRole('region', { name: 'Pilot log' })
-    expect(within(log).getByText('Landing Challenge')).toBeTruthy()
-    expect(within(log).getByText('812')).toBeTruthy()
-  })
-
-  it('Quick Flight starts free flight', () => {
-    render(<GameUI />)
-    click('Quick Flight')
-    expect(state().screen).toBe('flight')
-    expect(state().mode).toBe('freeFlight')
+    expect(screen.queryByRole('button', { name: 'Quick Flight' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Next aircraft' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Pilot log' })).toBeNull()
   })
 })
 
@@ -119,11 +104,22 @@ describe('mode select', () => {
     expect(state().mode).toBe('gate')
   })
 
-  it('Back returns to main menu', () => {
+  it('military aircraft get Dock Departure instead of the gate modes', () => {
+    reset({ screen: 'modeSelect', aircraftId: 'f18' })
+    render(<GameUI />)
+    expect(screen.getByText('Dock Departure')).toBeTruthy()
+    expect(screen.queryByText('Gate Departure')).toBeNull()
+    expect(screen.queryByText('Gate Arrival')).toBeNull()
+    fireEvent.click(within(screen.getByRole('article', { name: 'Dock Departure' })).getByRole('button', { name: /Start/ }))
+    expect(state().screen).toBe('flight')
+    expect(state().mode).toBe('gate')
+  })
+
+  it('Back returns to the Fly page', () => {
     reset({ screen: 'modeSelect' })
     render(<GameUI />)
     click('Back')
-    expect(state().screen).toBe('mainMenu')
+    expect(state().screen).toBe('flyHub')
   })
 })
 
