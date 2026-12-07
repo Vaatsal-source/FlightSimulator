@@ -4,6 +4,7 @@ import type { Group } from 'three'
 import type { QualityProfile } from '../../config/quality'
 import type { TerrainSampler } from '../../simulation/types'
 import type { TimeOfDay, Weather } from '../types'
+import { useTerrainLoad } from '../../state/terrainLoad'
 import { TerrainStreamer } from './terrainStreamer'
 import { TerrainTrees } from './TerrainTrees'
 import { createTerrainMaterial } from './terrainMaterial'
@@ -52,6 +53,15 @@ export function TerrainSystem({
 
   useEffect(() => () => material.dispose(), [material])
 
+  // The flight waits for the ground: closed when this mounts (and when the camera jumps far, e.g. a restart elsewhere), open once every
+  // wanted chunk has arrived, or after a time limit so a failing worker can never lock the game.
+  const gate = useRef({ x: NaN, z: NaN, steady: 0, closedAt: 0 })
+  useEffect(() => {
+    useTerrainLoad.getState().setReady(false)
+    gate.current = { x: NaN, z: NaN, steady: 0, closedAt: performance.now() }
+    return () => useTerrainLoad.getState().setReady(true)
+  }, [])
+
   // Default priority (0): runs after the camera rig, which is mounted earlier.
   // Cloud shadows need a sun and clouds: strong on a clear day, soft under overcast, none in fog or at night.
   // Off: the old ground look has no cloud shadows (and skipping them saves two noise lookups per pixel).
@@ -59,7 +69,24 @@ export function TerrainSystem({
   void timeOfDay
   const shade = 0
   useFrame(({ camera, clock }) => {
-    streamer.current?.update(camera.position.x, camera.position.y, camera.position.z)
+    const sr = streamer.current
+    sr?.update(camera.position.x, camera.position.y, camera.position.z)
+    if (sr) {
+      const g = gate.current
+      if (Math.hypot(camera.position.x - g.x, camera.position.z - g.z) > 3000) {
+        // First frame, or a jump: wait for the ground there.
+        if (useTerrainLoad.getState().ready) g.closedAt = performance.now()
+        useTerrainLoad.getState().setReady(false)
+        g.steady = 0
+      }
+      g.x = camera.position.x
+      g.z = camera.position.z
+      if (!useTerrainLoad.getState().ready) {
+        const st = sr.stats
+        g.steady = st.drawn > 0 && st.pending === 0 && st.queued === 0 ? g.steady + 1 : 0
+        if (g.steady >= 4 || performance.now() - g.closedAt > 15000) useTerrainLoad.getState().setReady(true)
+      }
+    }
     const live = material.userData.live as { uTime: { value: number }; uCloudShade: { value: number } } | undefined
     if (live) {
       live.uTime.value = clock.elapsedTime

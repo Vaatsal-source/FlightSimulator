@@ -4,6 +4,7 @@ import { CalloutDetector, speak, stopSpeech } from '../audio/callouts'
 import type { FlightAudio } from '../audio/FlightAudio'
 import { getAircraft } from '../config/aircraftCatalog'
 import { useGameStore } from '../state/gameStore'
+import { useTerrainLoad } from '../state/terrainLoad'
 import { sendLocalPose, useMultiplayerStore } from '../state/multiplayerStore'
 import type { FlightSession } from './FlightSession'
 
@@ -24,7 +25,8 @@ export function SimulationDriver({ session, audio }: { session: FlightSession; a
   }, [session])
   useFrame((_, delta) => {
     const { paused, screen, overlay, settings } = useGameStore.getState()
-    const frozen = paused || overlay !== 'none' || screen !== 'flight'
+    // Also held while the ground is still streaming in, so the aircraft never starts over missing terrain.
+    const frozen = paused || overlay !== 'none' || screen !== 'flight' || !useTerrainLoad.getState().ready
     // A mid-air collision decided by the multiplayer server crashes this aircraft.
     const { pendingCrash, consumeCrash } = useMultiplayerStore.getState()
     if (pendingCrash) {

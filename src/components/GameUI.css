@@ -385,3 +385,20 @@ kbd {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* ---- Waiting for the terrain to stream in at the start of a flight ---- */
+.terrain-loading {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  padding: 14px 28px;
+  border-radius: 10px;
+  background: rgba(10, 14, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f2f5fa;
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  z-index: 20;
+}

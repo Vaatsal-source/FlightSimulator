@@ -8,6 +8,7 @@ import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
 import { FreeJobs } from './FreeJobs'
 import { GliderVario } from './GliderVario'
+import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_WAR_WORLD } from '../config/worldId'
 import { isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
@@ -587,6 +588,7 @@ export function GameUI() {
   const screen = useGameStore((s) => s.screen)
   const overlay = useGameStore((s) => s.overlay)
   const paused = useGameStore((s) => s.paused)
+  const terrainReady = useTerrainLoad((s) => s.ready)
   const mode = useGameStore((s) => s.mode)
   const showHud = useGameStore((s) => s.settings.showHud)
   const weather = useGameStore((s) => s.settings.weather)
@@ -611,6 +613,11 @@ export function GameUI() {
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />
           <GliderVario />
+          {!terrainReady && (
+            <div className="terrain-loading" role="status">
+              Loading terrain…
+            </div>
+          )}
           {mode === 'freeFlight' && !IS_WAR_WORLD && <FreeJobs />}
           {online && <MultiplayerHud />}
           {paused && <PauseMenu />}
