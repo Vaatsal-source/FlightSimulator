@@ -47,6 +47,9 @@ export function handleHotkey(code: string): boolean {
   else if (code === 'KeyI') s.toggleInstruments()
   else if (code === 'KeyM') s.openOverlay('map')
   else if (code === 'Digit0' || code === 'Numpad0') useAutopilotStore.getState().requestAssist()
+  else if (code === 'Digit9' || code === 'Numpad9') useAutopilotStore.getState().requestAutoland()
+  else if (code === 'Digit8' || code === 'Numpad8') useAutopilotStore.getState().requestTakeoff()
+  else if (code === 'Digit7' || code === 'Numpad7') useAutopilotStore.getState().requestNav()
   else return false
   return true
 }

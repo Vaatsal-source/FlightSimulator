@@ -5,7 +5,9 @@
  */
 
 import { AutopilotController } from '../autopilot/Autopilot'
+import { AutoTakeoff } from '../autopilot/autoTakeoff'
 import { LandingAssist } from '../autopilot/landingAssist'
+import { Navigator } from '../autopilot/navigator'
 import { getAircraft } from '../config/aircraftCatalog'
 import { AP_MIN_HEIGHT } from '../autopilot/tuning'
 import type { AutopilotTargets, TargetField } from '../autopilot/types'
@@ -114,8 +116,14 @@ export class FlightSession {
   private autothrustBase = 0.4
   private readonly autopilot: AutopilotController
   private readonly landingAssist: LandingAssist
+  private readonly autoTakeoff: AutoTakeoff
+  private readonly navigator: Navigator
+  private navRequestsSeen = 0
+  private takeoffRequestsSeen = 0
+  private takeoffThrottle = 0
   /** Landing-assist key presses already handled, and the throttle the assist last set. */
   private assistRequestsSeen = 0
+  private autolandRequestsSeen = 0
   private assistThrottle = 0
   private apActive = false
   private athrActive = false
@@ -180,6 +188,8 @@ export class FlightSession {
     this.onFinish = options.onFinish
     this.autopilot = new AutopilotController(this.aircraftId)
     this.landingAssist = new LandingAssist(this.aircraftId)
+    this.autoTakeoff = new AutoTakeoff(this.aircraftId)
+    this.navigator = new Navigator(this.aircraftId)
     this.physics = new AircraftPhysics({
       terrain: this.terrain,
       spawn: this.spawnAt(this.mode, this.place),
@@ -283,6 +293,11 @@ export class FlightSession {
     this.landingAssist.cancel()
     resetAutopilot()
     this.assistRequestsSeen = useAutopilotStore.getState().assistRequests
+    this.autolandRequestsSeen = useAutopilotStore.getState().autolandRequests
+    this.takeoffRequestsSeen = useAutopilotStore.getState().takeoffRequests
+    this.autoTakeoff.cancel()
+    this.navigator.cancel()
+    this.navRequestsSeen = useAutopilotStore.getState().navRequests
     this.engineTogglesSeen = this.keyboard.engineToggles
     this.parkingTogglesSeen = this.keyboard.parkingBrakeToggles
     this.pushTogglesSeen = this.keyboard.pushbackToggles
@@ -558,27 +573,167 @@ export class FlightSession {
   /** A press of the landing-assist key: engage it on the runway ahead, or cancel it. */
   private handleAssistRequest(): void {
     const store = useAutopilotStore.getState()
-    if (store.assistRequests === this.assistRequestsSeen) return
+    const plain = store.assistRequests !== this.assistRequestsSeen
+    const auto = store.autolandRequests !== this.autolandRequestsSeen
+    if (!plain && !auto) return
     this.assistRequestsSeen = store.assistRequests
+    this.autolandRequestsSeen = store.autolandRequests
     if (this.landingAssist.active) {
-      this.stopAssist('Landing assist off')
+      this.stopAssist(this.landingAssist.autoland ? 'Autoland off' : 'Landing assist off')
       return
     }
     const s = this.physics.state
     // The runway the pilot chose wins whenever it is the one ahead.
-    const refusal = this.landingAssist.engage(s, getRunwayEnd(this.place.airportId, this.place.runwayEnd))
+    const refusal = this.landingAssist.engage(s, getRunwayEnd(this.place.airportId, this.place.runwayEnd), auto && !plain)
     if (refusal) {
       useAutopilotStore.setState({ message: refusal })
       return
     }
+    this.assistStarted()
+  }
+
+  /** The landing assist (or autoland) has just engaged: it takes the stick and throttle, in the landing configuration. */
+  private assistStarted(): void {
+    const s = this.physics.state
     // The assist flies the stick and throttle itself; the autopilot and autothrust drop out.
-    useAutopilotStore.setState({ ap: false, athr: false, message: null, assist: this.landingAssist.view })
+    useAutopilotStore.setState({ ap: false, athr: false, message: null, assist: this.landingAssist.view, nav: null })
     this.apActive = false
     this.athrActive = false
     this.assistThrottle = s.controls.throttle
     // Landing configuration: gear down and landing flaps, left set when it hands over.
     this.keyboard.setGear(1)
     this.keyboard.setFlaps(getAircraft(this.aircraftId).landingFlaps)
+  }
+
+  /** A press of the fly-to key (7): start towards the chosen airport, or cancel. */
+  private handleNavRequest(): void {
+    const store = useAutopilotStore.getState()
+    if (store.navRequests === this.navRequestsSeen) return
+    this.navRequestsSeen = store.navRequests
+    if (this.navigator.active) {
+      this.stopNav('Fly to off')
+      return
+    }
+    const s = this.physics.state
+    if (!store.navTarget) {
+      useAutopilotStore.setState({ message: 'Fly to: choose an airport in the autopilot panel first' })
+      return
+    }
+    const prefer = getRunwayEnd(this.place.airportId, this.place.runwayEnd)
+    const refusal = this.navigator.engage(s, store.navTarget, prefer)
+    if (refusal) {
+      useAutopilotStore.setState({ message: refusal })
+      return
+    }
+    const t = this.navigator.targets
+    useAutopilotStore.setState({
+      ap: true,
+      athr: true,
+      vertical: 'ALT',
+      message: null,
+      nav: this.navigator.view,
+      targets: { ...store.targets, headingDeg: t.headingDeg, speed: t.speed, altitude: t.altitude },
+      dialed: { ...store.dialed, headingDeg: true, speed: true, altitude: true },
+    })
+  }
+
+  private stopNav(message: string): void {
+    this.navigator.cancel()
+    useAutopilotStore.setState({ nav: null, message })
+  }
+
+  /** Fly to: sets the autopilot's heading, altitude and speed; hands over to the landing assist (or autoland) at the approach. */
+  private applyNav(): void {
+    if (!this.navigator.active) return
+    const store = useAutopilotStore.getState()
+    const s = this.physics.state
+    // The pilot took the autopilot back (stick, throttle or a stall), or the ground came up.
+    if (!store.ap || s.crashed || s.onGround) {
+      this.stopNav('Fly to off')
+      return
+    }
+    const event = this.navigator.update(s, s.simTime, (end) => {
+      const refusal = this.landingAssist.engage(s, end, store.navAutoland)
+      if (refusal) return false
+      this.assistStarted()
+      return true
+    })
+    if (event === 'missed') {
+      this.stopNav('Fly to: could not set up the approach (too high or too close): you have the autopilot, descend earlier and try again')
+      return
+    }
+    if (event === 'engageAssist') {
+      useAutopilotStore.setState({ message: store.navAutoland ? 'Autoland engaged' : 'Landing assist engaged' })
+      return
+    }
+    const t = this.navigator.targets
+    const cur = store.targets
+    if (Math.abs(t.headingDeg - cur.headingDeg) > 0.3 || Math.abs(t.altitude - cur.altitude) > 1 || Math.abs(t.speed - cur.speed) > 0.2) {
+      useAutopilotStore.setState({ targets: { ...cur, headingDeg: t.headingDeg, altitude: t.altitude, speed: t.speed }, nav: this.navigator.view ? { ...this.navigator.view } : null })
+    } else if (this.navigator.view) {
+      useAutopilotStore.setState({ nav: { ...this.navigator.view } })
+    }
+  }
+
+  /** A press of the auto take-off key (8): start on the runway the aircraft stands on, or cancel. */
+  private handleTakeoffRequest(): void {
+    const store = useAutopilotStore.getState()
+    if (store.takeoffRequests === this.takeoffRequestsSeen) return
+    this.takeoffRequestsSeen = store.takeoffRequests
+    if (this.autoTakeoff.active) {
+      this.stopTakeoff('Auto take-off off')
+      return
+    }
+    const s = this.physics.state
+    // A climb altitude the pilot has dialled is used; otherwise 1,500 m above the field.
+    const refusal = this.autoTakeoff.engage(s, store.dialed.altitude ? store.targets.altitude : 0)
+    if (refusal) {
+      useAutopilotStore.setState({ message: refusal })
+      return
+    }
+    this.parkingBrake = false
+    useAutopilotStore.setState({ ap: false, athr: false, message: null, takeoff: this.autoTakeoff.view })
+    this.apActive = false
+    this.athrActive = false
+    this.takeoffThrottle = this.physics.state.controls.throttle
+    this.keyboard.setThrottle(1)
+  }
+
+  private stopTakeoff(message: string): void {
+    this.autoTakeoff.cancel()
+    this.apDisconnectCount++
+    useAutopilotStore.setState({ takeoff: null, message })
+  }
+
+  /** Auto take-off: roll, rotate, climb, then the autopilot takes over. The stick or the throttle lever cancels it. */
+  private applyAutoTakeoff(controls: ControlInputs): void {
+    const s = this.physics.state
+    if (Math.abs(controls.pitch) > PILOT_OVERRIDE || Math.abs(controls.roll) > PILOT_OVERRIDE) {
+      this.stopTakeoff('Auto take-off off: pilot input')
+      return
+    }
+    if (Math.abs(controls.throttle - this.takeoffThrottle) > THROTTLE_OVERRIDE) {
+      this.stopTakeoff('Auto take-off off: throttle moved')
+      return
+    }
+    if (s.crashed) {
+      this.stopTakeoff('Auto take-off off')
+      return
+    }
+    const event = this.autoTakeoff.update(s, controls)
+    this.keyboard.setThrottle(controls.throttle)
+    this.takeoffThrottle = controls.throttle
+    this.keyboard.setGear(controls.gear)
+    this.keyboard.setFlaps(controls.flaps)
+    useAutopilotStore.setState({ takeoff: this.autoTakeoff.view })
+    if (event === 'handover') {
+      const h = this.autoTakeoff.handover
+      const store = useAutopilotStore.getState()
+      store.setTarget('headingDeg', h.headingDeg)
+      store.setTarget('speed', h.speed)
+      store.setTarget('altitude', h.altitude)
+      useAutopilotStore.setState({ takeoff: null, ap: true, athr: true, vertical: 'ALT', message: 'Auto take-off complete: autopilot climbing' })
+    }
   }
 
   /**
@@ -609,7 +764,8 @@ export class FlightSession {
       this.stopAssist('Landing assist off: throttle moved')
       return
     }
-    if (s.onGround || s.crashed) {
+    // (Autoland lands: it flies on through the touchdown and the rollout.)
+    if (s.crashed || (s.onGround && !this.landingAssist.autoland)) {
       this.stopAssist('Landing assist off: on the ground')
       return
     }
@@ -629,6 +785,11 @@ export class FlightSession {
       this.stopAssist(`Stable at 100 ft on ${runway}: flare and land, you have control`, controls)
     } else if (event === 'goAroundDone') {
       this.stopAssist('Go-around complete: you have control. Press 0 to try again', controls)
+    } else if (event === 'touchdown') {
+      useAutopilotStore.setState({ message: `Touchdown on ${runway}` })
+    } else if (event === 'landed') {
+      this.stopAssist(`Autoland complete on ${runway}: stopped, parking brake set`, controls)
+      this.parkingBrake = true
     }
   }
 
@@ -661,8 +822,12 @@ export class FlightSession {
     this.runServices(dt)
     if (this.parkingBrake) controls.brakes = 1
     else if (this.catapult?.phase === 'firing') controls.brakes = 0
+    this.handleTakeoffRequest()
+    this.handleNavRequest()
     this.handleAssistRequest()
-    if (this.landingAssist.active) this.applyLandingAssist(controls, dt)
+    this.applyNav()
+    if (this.autoTakeoff.active) this.applyAutoTakeoff(controls)
+    else if (this.landingAssist.active) this.applyLandingAssist(controls, dt)
     else this.applyAutopilot(controls, dt)
     const approach = this.challenge.approachAssists === true
     if (approach && !this.approachPhase) {

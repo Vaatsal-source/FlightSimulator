@@ -152,7 +152,7 @@ describe('flight screen', () => {
     })
     expect(screen.getByTestId('landing-coach').textContent).toMatch(/too fast/i)
     // Quiet while the landing assist flies the approach.
-    act(() => useAutopilotStore.setState({ assist: { runway: 'FSCF 36', lateral: 0, vertical: 0, goingAround: false } }))
+    act(() => useAutopilotStore.setState({ assist: { runway: 'FSCF 36', lateral: 0, vertical: 0, goingAround: false, phase: 'approach', autoland: false } }))
     expect(screen.queryByTestId('landing-coach')).toBeNull()
     act(() => useAutopilotStore.setState({ assist: null }))
     act(() => {

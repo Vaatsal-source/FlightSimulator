@@ -8,7 +8,9 @@
  */
 
 import { create } from 'zustand'
+import type { TakeoffView } from '../autopilot/autoTakeoff'
 import type { AssistView } from '../autopilot/landingAssist'
+import type { NavView } from '../autopilot/navigator'
 import type { AutopilotTargets, TargetField, VerticalAnnunciation, VerticalMode } from '../autopilot/types'
 
 export interface AutopilotState {
@@ -25,7 +27,22 @@ export interface AutopilotState {
   assist: AssistView | null
   /** Bumped by each press of the landing-assist key; the session engages or cancels on a change. */
   assistRequests: number
+  /** The same for autoland (key 9): the assist, but it also flares, lands and rolls out. */
+  autolandRequests: number
+  /** Auto take-off (key 8): presses, and what it is doing (null when off). */
+  takeoffRequests: number
+  takeoff: TakeoffView | null
+  /** Fly to an airport (key 7 starts and stops it): where to, whether the landing is an autoland, and what it is doing (null when off). */
+  navRequests: number
+  navTarget: string | null
+  navAutoland: boolean
+  nav: NavView | null
   requestAssist(): void
+  requestTakeoff(): void
+  requestNav(): void
+  setNavTarget(airportId: string | null): void
+  setNavAutoland(on: boolean): void
+  requestAutoland(): void
   toggleAp(): void
   toggleAthr(): void
   setVertical(mode: VerticalMode): void
@@ -58,7 +75,19 @@ export const useAutopilotStore = create<AutopilotState>()((set) => ({
   message: null,
   assist: null,
   assistRequests: 0,
+  autolandRequests: 0,
+  takeoffRequests: 0,
+  takeoff: null,
+  navRequests: 0,
+  navTarget: null,
+  navAutoland: true,
+  nav: null,
+  requestNav: () => set((s) => ({ navRequests: s.navRequests + 1 })),
+  setNavTarget: (airportId) => set({ navTarget: airportId }),
+  setNavAutoland: (on) => set({ navAutoland: on }),
+  requestTakeoff: () => set((s) => ({ takeoffRequests: s.takeoffRequests + 1 })),
   requestAssist: () => set((s) => ({ assistRequests: s.assistRequests + 1 })),
+  requestAutoland: () => set((s) => ({ autolandRequests: s.autolandRequests + 1 })),
   toggleAp: () => set((s) => ({ ap: !s.ap, message: s.ap ? s.message : null })),
   toggleAthr: () => set((s) => ({ athr: !s.athr, message: s.athr ? s.message : null })),
   // A new V/S starts from the current vertical speed (the session keeps it following until then).
@@ -90,5 +119,7 @@ export function resetAutopilot(): void {
     dialed: { ...NONE_DIALED },
     message: null,
     assist: null,
+    takeoff: null,
+    nav: null,
   })
 }

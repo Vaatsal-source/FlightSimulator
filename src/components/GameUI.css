@@ -405,3 +405,18 @@ kbd {
   pointer-events: none;
   z-index: 20;
 }
+
+/* ---- Autopilot panel ---- */
+.ap-panel { position: absolute; left: 12px; bottom: 12px; width: 250px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; border-radius: 10px; background: rgba(10, 16, 26, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); color: #e6edf6; font-size: 0.78rem; z-index: 6; pointer-events: auto; }
+.ap-title { font-size: 0.65rem; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.75; }
+.ap-status { font-family: ui-monospace, Menlo, Consolas, monospace; color: #9ff3c0; min-height: 1.2em; }
+.ap-row { display: flex; gap: 6px; }
+.ap-btn { flex: 1; padding: 5px 6px; font-size: 0.74rem; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.ap-btn:disabled { opacity: 0.4; cursor: default; }
+.ap-btn kbd { font-size: 0.65rem; opacity: 0.8; }
+.ap-label { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; margin-top: 2px; }
+.ap-select { width: 100%; padding: 8px 8px; border-radius: 7px; background: #16263c; color: #f2f7ff; border: 1px solid #6cc4ff; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.ap-select:focus { outline: 2px solid #9fdcff; }
+.ap-select option { background: #fdfefe; color: #0c1622; font-size: 0.95rem; padding: 4px; }
+.ap-check { display: flex; align-items: center; gap: 6px; opacity: 0.85; }
+.ap-message { font-size: 0.72rem; color: #ffd48a; }

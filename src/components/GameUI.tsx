@@ -7,6 +7,7 @@ import { WIND_SETTINGS } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
 import { FreeJobs } from './FreeJobs'
+import { AutopilotPanel } from './AutopilotPanel'
 import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_WAR_WORLD } from '../config/worldId'
@@ -610,6 +611,7 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
+          {showHud && <AutopilotPanel />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />
           <GliderVario />

@@ -20,6 +20,9 @@ export const FLIGHT_BINDINGS: readonly Binding[] = [
   { action: 'Parking brake set / release', keys: 'K' },
   { action: 'Catapult launch (on the carrier, at full throttle)', keys: 'L' },
   { action: 'Call the tug: pushback from the stand (T again to stop)', keys: 'T' },
+  { action: 'Auto take-off: from a runway, takes off by itself and hands over to the autopilot climbing (press again to cancel)', keys: '8' },
+  { action: 'Fly to airport: the autopilot flies to the airport chosen in the autopilot panel and lands there if asked (press again to cancel)', keys: '7' },
+  { action: 'Autoland: flies the approach to the runway ahead, flares, lands and stops on the runway (press again to cancel)', keys: '9' },
   { action: 'Landing assist: fly the approach to the runway ahead down to 100 ft, then hand over for the flare (press again to cancel)', keys: '0' },
 ]
 
@@ -37,20 +40,3 @@ export const VIEW_BINDINGS: readonly Binding[] = [
 export const ALL_BINDINGS: readonly Binding[] = [...FLIGHT_BINDINGS, ...VIEW_BINDINGS]
 
 /** Compact [keys, action] pairs for the HUD command list. */
-export const HUD_COMMANDS: readonly (readonly [string, string])[] = [
-  ['W / S', 'Pitch'],
-  ['A / D', 'Roll'],
-  ['Q / E', 'Rudder'],
-  ['R / F', 'Throttle'],
-  ['X / Z', 'Flaps'],
-  ['B', 'Brakes'],
-  ['G', 'Gear'],
-  ['V', 'Speed brk'],
-  ['Y', 'Reverse'],
-  ['. / ,', 'Trim'],
-  ['0', 'Land assist'],
-  ['C', 'Camera'],
-  ['H / I', 'HUD / panel'],
-  ['M', 'Map'],
-  ['Esc', 'Pause'],
-]

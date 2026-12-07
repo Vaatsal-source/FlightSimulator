@@ -30,14 +30,11 @@ describe('How It Works page', () => {
   })
 })
 
-describe('HUD command list', () => {
-  it('lists the key commands at the bottom left of the HUD', () => {
+describe('HUD', () => {
+  it('has no key-command list in the corner (the keys are on the Controls screen)', () => {
     useGameStore.getState().startFlight('freeFlight')
     render(<GameUI />)
-    const list = screen.getByLabelText('Key commands')
-    for (const action of ['Pitch', 'Roll', 'Throttle', 'Flaps', 'Brakes', 'Camera', 'Pause']) {
-      expect(within(list).getByText(action)).toBeTruthy()
-    }
+    expect(screen.queryByLabelText('Key commands')).toBeNull()
   })
 })
 

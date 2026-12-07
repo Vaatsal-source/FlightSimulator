@@ -145,49 +145,12 @@
 .hud-meter { height: 5px; margin: 2px 0 4px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
 .hud-meter > div { height: 100%; background: var(--hud); }
 
-/* Key command reference, bottom left above the instrument panel. */
-.hud-commands {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  margin: 0;
-  padding: 6px 10px;
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 14px;
-  row-gap: 2px;
-  background: rgba(8, 14, 24, 0.45);
-  border: 1px solid rgba(125, 255, 176, 0.2);
-  border-radius: var(--radius);
-  font-family: var(--font-ui);
-  font-size: 0.72rem;
-}
-.with-instruments .hud-commands { bottom: 190px; }
-.hud-command { display: flex; align-items: center; gap: 6px; }
-.hud-command dt { margin: 0; }
-.hud-command dd { margin: 0; color: var(--text-dim); }
-.hud-command kbd {
-  display: inline-block;
-  min-width: 2.6em;
-  padding: 0 4px;
-  border: 1px solid rgba(125, 255, 176, 0.35);
-  border-radius: 4px;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  text-align: center;
-  color: var(--hud);
-}
 
-/* Short screens: keep the engine box and command list clear of the side boxes. */
-@media (max-height: 560px) {
-  .with-instruments .hud-commands { display: none; }
-}
 
 @media (max-width: 720px) {
   .hud-box { min-width: 100px; font-size: 0.7rem; padding: 6px 8px; }
   .hud-big { font-size: 1.1rem; }
   .hud-engine { display: none; }
-  .hud-commands { display: none; }
   .hud-challenge { min-width: 0; }
 }
 
@@ -375,7 +338,6 @@
   text-shadow: none;
 }
 /* The tips name the keys, so the key list steps aside while the coach is up. */
-.hud:has(.landing-coach) .hud-commands { display: none; }
 .landing-coach-label { font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
 .landing-tip {
   display: flex;

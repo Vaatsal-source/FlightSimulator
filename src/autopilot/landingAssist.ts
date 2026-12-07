@@ -15,11 +15,16 @@
  * correction for being above or below it. Speed: the autothrust, with the
  * speed brake while too fast (the glide path has priority). The stick
  * and throttle work comes from the autopilot controller.
+ *
+ * Autoland (key 9) is the same approach, but at 100 ft it carries on instead of handing over: it flares (a sink rate that falls with the
+ * height), closes the throttle, lands, then rolls out on the centreline (nose wheel / rudder), with the speed brake, reverse thrust where
+ * the type has it and the brakes, and stops on the runway.
  */
 
-import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
+import { getAircraft, isFighter, type AircraftId } from '../config/aircraftCatalog'
 import { approachGuidance, guidanceTo, GLIDE_SLOPE_DEG, type RunwayEnd } from '../game/airportGeometry'
 import type { AircraftState, ControlInputs } from '../simulation/types'
+import { techniqueFor } from '../game/technique'
 import { AutopilotController } from './Autopilot'
 import type { AutopilotCommand } from './types'
 
@@ -60,6 +65,28 @@ const GO_AROUND_VS = 3
 const GO_AROUND_SPEED_MARGIN = 5
 const GO_AROUND_DONE_HEIGHT = 150
 
+/** Autoland flare: the sink rate follows height / FLARE_TAU (m/s), never less than FLARE_MIN_SINK; it may change by FLARE_SLEW (m/s^2). */
+const FLARE_MIN_SINK = 0.35
+const FLARE_SLEW = 1.8
+/** Flare time constant (s) and the height (m) the throttle closes at: fighters (which keep some thrust to the last moment, as they run
+ *  out of lift at low speed), airliners (heavy: they start the flare early) and propeller aircraft. */
+const FLARE_FIGHTER = { tau: 2.0, retard: 2.5 }
+const FLARE_AIRLINER = { tau: 3.4, retard: 9 }
+const FLARE_PROP = { tau: 2.3, retard: 5 }
+/** Rollout: how hard the nose wheel steers per degree of heading error, the damping on the yaw rate, and the largest heading offset used to
+ *  come back to the centreline (deg) per metre of offset. */
+const ROLL_STEER = 0.07
+const ROLL_STEER_DAMP = 0.9
+const ROLL_CENTRE_GAIN = 0.02
+const ROLL_MAX_OFFSET_DEG = 6
+/** The brakes come on over this time (s) once the nose is down, and the speed (m/s) below which they are firm. */
+const BRAKE_RAMP = 5
+const BRAKE_FIRM_SPEED = 28
+/** Reverse thrust (where the type has it) is used above this ground speed (m/s). */
+const REVERSE_ABOVE = 32
+/** Stopped below this ground speed (m/s). */
+const STOPPED = 1.2
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const wrap180 = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
 
@@ -67,7 +94,7 @@ const wrap180 = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
  * What happened on a step: 'stable' and 'goAroundDone' hand over (the assist
  * is then inactive); 'goAround' means it has just started a go-around.
  */
-export type AssistEvent = 'stable' | 'goAround' | 'goAroundDone'
+export type AssistEvent = 'stable' | 'goAround' | 'goAroundDone' | 'touchdown' | 'landed'
 
 export interface AssistView {
   /** e.g. "FSRB 09". */
@@ -76,6 +103,9 @@ export interface AssistView {
   lateral: number
   vertical: number
   goingAround: boolean
+  /** Autoland: which part it is flying (an ordinary assist is always 'approach'). */
+  phase: 'approach' | 'flare' | 'rollout'
+  autoland: boolean
 }
 
 export class LandingAssist {
@@ -87,6 +117,12 @@ export class LandingAssist {
   private unstableFor = 0
   private vsTarget = 0
   private goingAround = false
+  private autolandOn = false
+  private phase: 'approach' | 'flare' | 'rollout' = 'approach'
+  private groundTime = 0
+  private readonly reverseAllowed: boolean
+  private readonly retardHeight: number
+  private readonly flareTau: number
   private readonly cmd: AutopilotCommand = {
     ap: true,
     athr: true,
@@ -104,17 +140,26 @@ export class LandingAssist {
     this.approachSpeed = info.speeds.approach
     this.minRunway = info.minRunway
     this.minDeck = info.minDeck
+    this.reverseAllowed = techniqueFor(aircraftId).reverse
+    const flare = isFighter(aircraftId) ? FLARE_FIGHTER : info.engineKind === 'piston' ? FLARE_PROP : FLARE_AIRLINER
+    this.retardHeight = flare.retard
+    this.flareTau = flare.tau
   }
 
   get active(): boolean {
     return this.end !== null
   }
 
+  /** Autoland is flying (so touching down does not end it). */
+  get autoland(): boolean {
+    return this.end !== null && this.autolandOn
+  }
+
   /**
    * Start on the runway end ahead, preferring `prefer` (the pilot's chosen one).
    * Returns why it cannot, or null when engaged.
    */
-  engage(s: AircraftState, prefer?: RunwayEnd): string | null {
+  engage(s: AircraftState, prefer?: RunwayEnd, autoland = false): string | null {
     if (s.onGround || s.heightAboveGround < MIN_HEIGHT) return 'Landing assist needs 300 ft above the ground'
     const { x, y, z } = s.position
     const g = approachGuidance(x, y, z, s.headingDeg, { prefer, minLength: this.minRunway, minDeckLength: this.minDeck })
@@ -135,16 +180,21 @@ export class LandingAssist {
     this.end = g.end
     this.unstableFor = 0
     this.goingAround = false
+    this.autolandOn = autoland
+    this.phase = 'approach'
+    this.groundTime = 0
     this.vsTarget = s.verticalSpeed
     this.controller.reset()
     this.cmd.speedPriority = false
-    this.view = { runway: `${g.end.airport.code} ${g.end.designator}`, lateral: g.lateral, vertical: g.vertical, goingAround: false }
+    this.view = { runway: `${g.end.airport.code} ${g.end.designator}`, lateral: g.lateral, vertical: g.vertical, goingAround: false, phase: 'approach', autoland }
     return null
   }
 
   cancel(): void {
     this.end = null
     this.view = null
+    this.autolandOn = false
+    this.phase = 'approach'
   }
 
   /**
@@ -155,7 +205,7 @@ export class LandingAssist {
     const end = this.end
     if (!end) return null
     const g = guidanceTo(end, s.position.x, s.position.y, s.position.z)
-    this.view = { runway: this.view!.runway, lateral: g.lateral, vertical: g.vertical, goingAround: this.goingAround }
+    this.view = { runway: this.view!.runway, lateral: g.lateral, vertical: g.vertical, goingAround: this.goingAround, phase: this.phase, autoland: this.autolandOn }
     // Steer the track, not the nose: any sideslip would otherwise leave a steady offset.
     const trackDeg = Math.atan2(s.velocity.x, -s.velocity.z) / DEG
     const drift = s.groundSpeed > 1 ? wrap180(trackDeg - s.headingDeg) : 0
@@ -174,6 +224,8 @@ export class LandingAssist {
       }
       return null
     }
+
+    if (this.phase !== 'approach') return this.flareAndRoll(s, controls, dt, end, g, trackDeg, drift)
 
     const V = Math.max(s.groundSpeed, 1)
     const intercept = clamp(Math.atan2(g.lateral, V * INTERCEPT_TIME) / DEG, -MAX_INTERCEPT_DEG, MAX_INTERCEPT_DEG)
@@ -200,6 +252,13 @@ export class LandingAssist {
     const h = s.heightAboveGround
     this.unstableFor = h < GATE_HEIGHT && !stable ? this.unstableFor + dt : 0
     if (h < HANDOVER_HEIGHT && stable) {
+      if (this.autolandOn) {
+        // Autoland carries on: into the flare.
+        this.phase = 'flare'
+        this.cmd.speedPriority = false
+        this.view.phase = 'flare'
+        return null
+      }
       this.cancel()
       return 'stable'
     }
@@ -210,6 +269,65 @@ export class LandingAssist {
       this.cmd.speedPriority = true
       this.view.goingAround = true
       return 'goAround'
+    }
+    return null
+  }
+
+  /** Autoland below 100 ft: the flare, then (once on the ground) the rollout. */
+  private flareAndRoll(
+    s: AircraftState,
+    controls: ControlInputs,
+    dt: number,
+    end: RunwayEnd,
+    g: { lateral: number; vertical: number; distance: number },
+    trackDeg: number,
+    drift: number,
+  ): AssistEvent | null {
+    const t = this.cmd.targets
+    if (this.phase === 'flare' && s.onGround) {
+      this.phase = 'rollout'
+      this.groundTime = 0
+      if (this.view) this.view.phase = 'rollout'
+      return 'touchdown'
+    }
+    if (this.phase === 'flare') {
+      const h = Math.max(0, s.heightAboveGround)
+      const pathVs = -s.groundSpeed * Math.tan(GLIDE_SLOPE_DEG * DEG)
+      // The glide path's sink until the flare height, then a sink that falls with the height.
+      const flareVs = -Math.max(FLARE_MIN_SINK, h / this.flareTau)
+      const want = Math.max(pathVs, flareVs)
+      this.vsTarget += clamp(want - this.vsTarget, -FLARE_SLEW * dt, FLARE_SLEW * dt)
+      t.verticalSpeed = this.vsTarget
+      t.speed = this.approachSpeed
+      // Keep the runway heading: the crab is taken out of the nose only near the ground, as the wheels touch.
+      t.headingDeg = (end.headingDeg - (h < 12 ? 0 : drift) - clamp(g.lateral / 40, -3, 3) + 720) % 360
+      this.controller.apply(s, this.cmd, controls, dt)
+      if (h < this.retardHeight) controls.throttle = 0
+      controls.speedbrake = 0
+      return null
+    }
+    // Rollout: down on the runway.
+    this.groundTime += dt
+    const trackErr = wrap180(trackDeg - end.headingDeg)
+    void trackErr
+    const wanted = end.headingDeg - clamp(g.lateral * ROLL_CENTRE_GAIN, -ROLL_MAX_OFFSET_DEG, ROLL_MAX_OFFSET_DEG)
+    const err = wrap180(wanted - s.headingDeg)
+    // Yaw to the right is positive; the yaw rate of the aircraft (rad/s, right positive) damps the steering.
+    const yawRate = -s.angularVelocity.y / DEG
+    controls.yaw = clamp(err * ROLL_STEER - yawRate * ROLL_STEER_DAMP * 0.1, -1, 1)
+    controls.roll = 0
+    controls.throttle = 0
+    controls.speedbrake = 1
+    controls.reverse = this.reverseAllowed && s.groundSpeed > REVERSE_ABOVE ? 1 : 0
+    // The nose comes down gently on a direct-control aircraft (the fly-by-wire ones lower it themselves).
+    controls.pitch = s.pitchDeg > 1.5 ? -0.12 : 0
+    // Brakes: none until the nose wheel is down (or a few seconds on), then building up; firm at taxi speed.
+    const noseDown = s.pitchDeg < 3 || this.groundTime > 4
+    const ramp = noseDown ? clamp((this.groundTime - 1.5) / BRAKE_RAMP, 0, 1) : 0
+    controls.brakes = clamp(0.25 + 0.45 * ramp + (s.groundSpeed < BRAKE_FIRM_SPEED ? 0.3 : 0), 0, 1) * (noseDown ? 1 : 0)
+    if (s.groundSpeed < STOPPED && this.groundTime > 2) {
+      this.cancel()
+      return 'landed'
     }
     return null
   }

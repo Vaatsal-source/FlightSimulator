@@ -158,6 +158,33 @@ export function HowItWorks() {
         </section>
 
         <section className="guide-section">
+          <h3>The autopilot</h3>
+          <p>
+            The <strong>Autopilot</strong> box under the airspeed readout (and its keys) flies for you. Touching the stick or the throttle hands the
+            aircraft back at once.
+          </p>
+          <ul>
+            <li>
+              <strong>Take off</strong> (<kbd>8</kbd>): stand on a runway pointing down it, with the engine running. It applies full power, keeps
+              the centreline, rotates at the right speed, raises the gear and at about 500 ft hands over to the autopilot, which climbs to 1,500 m
+              above the field (or the altitude you have dialled).
+            </li>
+            <li>
+              <strong>Fly to</strong> (<kbd>7</kbd>): choose an airport in the box, then Go. It heads for a point on the runway's centreline, 16 km
+              out, descends in time, slows down and starts the landing assist (or the autoland) there. It does not look at terrain: keep to a
+              safe altitude over the mountains.
+            </li>
+            <li>
+              <strong>Autoland</strong> (<kbd>9</kbd>): the landing assist, but it carries on: it flares, lands, then steers on the centreline with the
+              brakes, speed brake and reverse thrust (where the aircraft has it) and stops on the runway, with the parking brake set.
+            </li>
+            <li>
+              <strong>Landing assist</strong> (<kbd>0</kbd>): flies the approach to 100 ft and hands over: you flare and land.
+            </li>
+          </ul>
+        </section>
+
+        <section className="guide-section">
           <h3>Reading the screen</h3>
           <ul>
             <li>

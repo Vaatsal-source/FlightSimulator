@@ -3,7 +3,6 @@ import { CAMERA_MODES, type CameraMode } from '../game/types'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
 import { useTelemetry } from '../state/telemetry'
-import { HUD_COMMANDS } from './controlsData'
 import { ApproachIndicator } from './Approach'
 import { CoachPanel } from './Coach'
 import { formatAltitude, formatDistance, formatSpeed, formatTime, formatVerticalSpeed } from './format'
@@ -276,16 +275,6 @@ export function Hud() {
 
       <LandingCoach />
 
-      <dl className="hud-commands" aria-label="Key commands">
-        {HUD_COMMANDS.map(([keys, action]) => (
-          <div className="hud-command" key={action}>
-            <dt>
-              <kbd>{keys}</kbd>
-            </dt>
-            <dd>{action}</dd>
-          </div>
-        ))}
-      </dl>
     </div>
   )
 }

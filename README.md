@@ -39,7 +39,7 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land: a ligh
 - **Aircraft on the carriers:** six F-22s are parked on each deck beside the landing lane (drawn only when you are near)
 - **A city and town centres:** a downtown of about 50 towers, glass skyscrapers, mid-rise blocks and low-rise buildings on streets and paved plots, on the flat coast south-east of Harbor International (FSHI, about 11 km away); and the bigger villages get a few detailed townhouses beside their main street, drawn when you are within about two kilometres
 - **Wind:** calm to strong, with gusts, animated windsocks and a HUD readout
-- **Autopilot and landing assist** (press `0` near a runway): speed, heading, altitude and vertical-speed holds, and an approach down the 3° glide path to 100 ft, with a go-around if it is unstable
+- **Autopilot:** a panel and keys: **auto take-off** (`8`: lines up, takes off, retracts the gear and hands over climbing), **fly to an airport** (`7`: heads for the approach, descends and slows by itself), **autoland** (`9`: flies the approach, flares, lands, steers on the centreline, brakes and stops) and the **landing assist** (`0`: to 100 ft, then you land). It also has speed, heading, altitude and vertical-speed holds; any stick or throttle input takes control back
 - **Landing coach:** tips during the approach, and every touchdown is graded
 - **3D cockpits:** a detailed flight deck for each aircraft (round gauges, airliner glass screens, a fighter HUD with MFDs), with head motion and mouse look
 - **AI traffic:** airliners fly between the airports, take off and land (scenery, no collision)
