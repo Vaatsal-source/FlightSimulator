@@ -2,12 +2,15 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import {
   BufferAttribute,
-  type BufferGeometry,
+  BufferGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  SRGBColorSpace,
+  TextureLoader,
   Color,
   ConeGeometry,
   CylinderGeometry,
   DynamicDrawUsage,
-  IcosahedronGeometry,
   OctahedronGeometry,
   InstancedMesh,
   MeshLambertMaterial,
@@ -17,6 +20,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { QualityProfile } from '../../config/quality'
 import type { TerrainSampler } from '../../simulation/types'
+import { TREE_MODELS, type TreeModelData } from './treeModelData'
 import { KEEP_ALL_DISTANCE, TREE_NEAR_DISTANCE, YAW_REWRITE, viewHalfAngle } from './treeLod'
 import { TREE_STRIDE, TREE_TILE, TREE_TYPE_COUNT, placeTreeTile, type TreeTile } from './treePlacement'
 
@@ -52,20 +56,15 @@ function conifer(): BufferGeometry {
   return merge([paint(trunk, 0x5a3d26), paint(c1, 0x2b5a30), paint(c2, 0x30663a), paint(c3, 0x387042)])
 }
 
-/** Broadleaf, ~11 m: trunk and a lumpy rounded crown. */
-function broadleaf(): BufferGeometry {
-  const trunk = new CylinderGeometry(0.35, 0.55, 4.5, 6).translate(0, 2.25, 0)
-  const crown = new IcosahedronGeometry(3.8, 1).scale(1, 0.85, 1).translate(0, 7.2, 0)
-  const lobe1 = new IcosahedronGeometry(2.6, 0).translate(1.9, 6.2, 0.6)
-  const lobe2 = new IcosahedronGeometry(2.4, 0).translate(-1.5, 6.6, -1.2)
-  return merge([paint(trunk, 0x5e4630), paint(crown, 0x4f7f34), paint(lobe1, 0x5a8a3a), paint(lobe2, 0x47772f)])
-}
-
-/** Poplar, ~16 m: slim trunk and a tall narrow crown. */
-function poplar(): BufferGeometry {
-  const trunk = new CylinderGeometry(0.25, 0.4, 3, 6).translate(0, 1.5, 0)
-  const crown = new IcosahedronGeometry(2, 1).scale(1, 3.4, 1).translate(0, 9.2, 0)
-  return merge([paint(trunk, 0x6b5a46), paint(crown, 0x6a9442)])
+/** One of the two textured trees (public/textures/tree.webp, geometry baked by scripts/prepare-nature.mjs): about 12 and 15 m tall, widened, leaf cards and branches. */
+function modelTree(m: TreeModelData): BufferGeometry {
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(m.position, 3))
+  g.setAttribute('normal', new Float32BufferAttribute(m.normal, 3))
+  g.setAttribute('uv', new Float32BufferAttribute(m.uv, 2))
+  g.setIndex(m.index)
+  g.computeBoundingSphere()
+  return g
 }
 
 /** Distant versions: 10-20 triangles instead of 70-140. Same footprint, height and colour, so the switch is hard to see. */
@@ -92,15 +91,23 @@ export function TerrainTrees({ terrain, profile }: { terrain: TerrainSampler; pr
 
   const res = useMemo(() => {
     // Meshes 0..2 are the detailed trees, 3..5 the cheap distant ones.
-    const geometries = [conifer(), broadleaf(), poplar(), coniferFar(), broadleafFar(), poplarFar()]
+    // The conifer is the old model; the other two detailed types are the textured trees, so they get a material with the leaf atlas
+    // (alpha-tested) and stay hidden until it has loaded.
+    const geometries = [conifer(), modelTree(TREE_MODELS[0]), modelTree(TREE_MODELS[1]), coniferFar(), broadleafFar(), poplarFar()]
     const material = new MeshLambertMaterial({ vertexColors: true })
+    const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/tree.webp`, () => {
+      for (const i of [1, 2]) meshes[i].visible = true
+    })
+    map.colorSpace = SRGBColorSpace
+    const modelMaterial = new MeshLambertMaterial({ map, alphaTest: 0.5, side: DoubleSide })
     // Room for every tile in range at full forest cover.
     const capacityFor = (range: number) => Math.ceil((treeDensity * Math.PI * range * range * 1.15) / 1e6) + 64
     const farCapacity = capacityFor(treeViewDistance + TREE_TILE)
     const nearCapacity = capacityFor(Math.min(treeViewDistance, TREE_NEAR_DISTANCE) + TREE_TILE)
     const meshes = geometries.map((g, i) => {
       const near = i < TREE_TYPE_COUNT
-      const mesh = new InstancedMesh(g, material, near ? nearCapacity : farCapacity)
+      const mesh = new InstancedMesh(g, i === 1 || i === 2 ? modelMaterial : material, near ? nearCapacity : farCapacity)
+      if (i === 1 || i === 2) mesh.visible = false
       mesh.name = near ? `trees-${i}` : `trees-far-${i - TREE_TYPE_COUNT}`
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
       mesh.setColorAt(0, new Color(1, 1, 1))
@@ -111,7 +118,7 @@ export function TerrainTrees({ terrain, profile }: { terrain: TerrainSampler; pr
       mesh.receiveShadow = false
       return mesh
     })
-    return { geometries, material, meshes }
+    return { geometries, material, modelMaterial, map, meshes }
   }, [treeDensity, treeViewDistance, shadows])
 
   const state = useMemo(
@@ -135,6 +142,8 @@ export function TerrainTrees({ terrain, profile }: { terrain: TerrainSampler; pr
       for (const m of res.meshes) m.dispose()
       for (const g of res.geometries) g.dispose()
       res.material.dispose()
+      res.modelMaterial.dispose()
+      res.map.dispose()
       state.tiles.clear()
     },
     [res, state],

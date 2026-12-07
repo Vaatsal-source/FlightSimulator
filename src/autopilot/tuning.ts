@@ -75,6 +75,7 @@ const TUNING: Record<AircraftId, AutopilotTuning> = {
   global8000: { ...AIRLINER, maxClimb: 15 },
   f18: FIGHTER,
   f35: FIGHTER,
+  rafale: FIGHTER,
   mig23: FIGHTER,
   c17: AIRLINER,
   seaplane: { ...AIRLINER, maxBankDeg: 20, maxClimb: 3.5, maxDescent: 4, captureAccel: 0.3, altGain: 0.15, pathGain: 0.8, maxDeltaG: 0.25, maxRollRateDeg: 8 },

@@ -16,11 +16,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { TerrainSampler } from '../../simulation/types'
 import { getTelemetry } from '../../state/telemetry'
 import { MeshBuilder } from '../airport/meshBuilder'
-import { CITIES } from '../../config/city'
+import { AIRPORT_RING_IDS, CITIES } from '../../config/city'
+import { AIRPORTS } from '../../config/airports'
 import { IS_WAR_WORLD } from '../../config/worldId'
 import { loadBuildings, type BuildingLibrary } from './buildingLibrary'
 import { buildCity, buildTownCentre } from './cityBuilder'
-import { planCity, planScenery, TURBINE, type Road, type SceneryPlan, type Village } from './sceneryPlan'
+import { planAirportRing, planCity, planScenery, TURBINE, type CityPlan, type Road, type SceneryPlan, type Village } from './sceneryPlan'
 
 /** Villages, roads and turbines are only drawn within this range of the camera (m). */
 const VILLAGE_RANGE = 9000
@@ -218,8 +219,18 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
     disposables.push(material)
     const cities: { site: (typeof CITIES)[number]; group: Group }[] = []
     if (library && !IS_WAR_WORLD) {
-      for (const site of CITIES) {
-        const geo = buildCity(planCity(site), library, terrain, site.lot)
+      // The cities beside the airports, then the rings of buildings that run right round two of the international airports (only on land).
+      const sites: { site: (typeof CITIES)[number]; plan: CityPlan }[] = CITIES.map((site) => ({ site, plan: planCity(site) }))
+      for (const a of AIRPORTS.filter((x) => AIRPORT_RING_IDS.includes(x.id))) {
+        const ring = planAirportRing(a)
+        const dry = (x: number, z: number) => terrain.heightAt(x, z) > 6
+        sites.push({
+          site: { x: a.center.x, z: a.center.z, yaw: 0, blocks: 0, pitch: 150, lot: 118 },
+          plan: { lots: ring.lots.filter((l) => dry(l.x, l.z)), streets: ring.streets.filter((s) => dry((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2)) },
+        })
+      }
+      for (const { site, plan } of sites) {
+        const geo = buildCity(plan, library, terrain, site.lot)
         const buildings = new Mesh(geo.buildings, material)
         const ground = new Mesh(geo.ground, material)
         buildings.frustumCulled = true
@@ -250,7 +261,7 @@ export function Scenery({ terrain }: { terrain: TerrainSampler }) {
       return dx * dx + dz * dz < r * r
     }
     for (const v of built.villages) v.mesh.visible = near(v.x, v.z, VILLAGE_RANGE)
-    for (const c of detail.cities) c.group.visible = near(c.site.x, c.site.z, CITY_RANGE)
+    for (const c of detail.cities) c.group.visible = near(c.site.x, c.site.z, c.site.blocks === 0 ? CITY_RANGE + 2500 : CITY_RANGE)
     if (library) {
       built.plan.villages.forEach((v, i) => {
         if (v.centre.length === 0) return

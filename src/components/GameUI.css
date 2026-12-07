@@ -274,6 +274,9 @@ kbd {
   inset: 0;
   pointer-events: none;
   opacity: 0;
+  /* Its own compositor layer: a changing opacity then costs one blend, not a repaint of the whole screen over the 3D view. */
+  will-change: opacity;
+  contain: strict;
   background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(6, 10, 18, 0.5) 82%, rgba(2, 4, 8, 0.78) 100%);
 }
 

@@ -50,3 +50,12 @@ export const BUILDING_VARIANTS = { skyscraper: 6, tower: 9, midrise: 7, lowrise:
 export type BuildingKind = keyof typeof BUILDING_VARIANTS
 
 export const buildingName = (kind: BuildingKind, n: number): string => `${kind}-${String(n).padStart(2, '0')}`
+
+/**
+ * International airports that have a city all round them: behind the wall (and a road's width of clear ground) a band of buildings runs right round the
+ * airport, low-rise and mid-rise next to it and taller blocks further out. Cape Haven and Bluewater.
+ */
+export const AIRPORT_RING_IDS: readonly string[] = ['capehaven', 'bluewater']
+/** Clear ground between the airport's flat site and its ring of buildings, and the depth of the ring (m). */
+export const RING_GAP = 150
+export const RING_BAND = 560

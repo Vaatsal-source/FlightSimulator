@@ -1,9 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
-import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { useMemo } from 'react'
+import { Group } from 'three'
 import { AIRPORTS, type AirportDef } from '../../config/airports'
-import { getTerrainSampler } from '../terrain/terrainSampler'
+import { load, type ModelName } from './propModels'
 import { buildAirportPlan, type AirportPlan, type PavementPatch } from './plan'
 
 /**
@@ -13,31 +12,6 @@ import { buildAirportPlan, type AirportPlan, type PavementPatch } from './plan'
  * Placed on the apron in the airport's own frame, away from the buildings and parked aircraft. Built when the camera comes within
  * range, drawn only while it stays there.
  */
-type ModelName = 'lynx' | 'merlin' | 'tank' | 'jeep' | 'fueltruck' | 'hangar' | 'bus'
-
-const cache = new Map<ModelName, Promise<Object3D | null>>()
-function load(name: ModelName): Promise<Object3D | null> {
-  let p = cache.get(name)
-  if (!p) {
-    p = new GLTFLoader()
-      .loadAsync(`${import.meta.env.BASE_URL}models/props/${name}.glb`)
-      .then((g) => {
-        g.scene.traverse((o) => {
-          const m = o as Mesh
-          if (m.isMesh) {
-            m.castShadow = false
-            m.receiveShadow = false
-            m.frustumCulled = true
-          }
-        })
-        return g.scene as Object3D
-      })
-      .catch(() => null)
-    cache.set(name, p)
-  }
-  return p
-}
-
 const DEG = Math.PI / 180
 const BUILD_RANGE = 9000
 const KEEP_RANGE = 12000
@@ -107,7 +81,6 @@ function placements(a: AirportDef, plan: AirportPlan): Placement[] {
     add('hangar', 16, 2, () => Math.round(rand()) * Math.PI)
   } else if (a.class === 'international') {
     add('fueltruck', 7, 2, () => Math.floor(rand() * 4) * (Math.PI / 2))
-    add('bus', 7, 1, () => Math.floor(rand() * 4) * (Math.PI / 2))
   } else if (a.class === 'regional' || a.class === 'short') {
     add('fueltruck', 7, 1, () => Math.floor(rand() * 4) * (Math.PI / 2))
   }
@@ -119,59 +92,6 @@ interface Dressing {
   group: Group
   built: boolean
   dispose(): void
-}
-
-/** A wall round an air base: short boxes along the perimeter, each standing on the ground under it. */
-function buildWall(a: AirportDef, plan: AirportPlan, group: Group): { dispose(): void } {
-  let minX = Infinity
-  let maxX = -Infinity
-  let minZ = Infinity
-  let maxZ = -Infinity
-  for (const p of plan.pavement) {
-    const hl = Math.max(p.width, p.length) / 2
-    minX = Math.min(minX, p.x - hl)
-    maxX = Math.max(maxX, p.x + hl)
-    minZ = Math.min(minZ, p.z - hl)
-    maxZ = Math.max(maxZ, p.z + hl)
-  }
-  const M = 140
-  minX -= M
-  maxX += M
-  minZ -= M
-  maxZ += M
-  const SEG = 36
-  const spots: { x: number; z: number; rotY: number }[] = []
-  for (let x = minX + SEG / 2; x < maxX; x += SEG) spots.push({ x, z: minZ, rotY: 0 }, { x, z: maxZ, rotY: 0 })
-  for (let z = minZ + SEG / 2; z < maxZ; z += SEG) spots.push({ x: minX, z, rotY: Math.PI / 2 }, { x: maxX, z, rotY: Math.PI / 2 })
-  const geo = new BoxGeometry(SEG + 0.4, 3.2, 0.7)
-  const mat = new MeshLambertMaterial({ color: 0x8e8c86 })
-  const mesh = new InstancedMesh(geo, mat, spots.length)
-  const terrain = getTerrainSampler()
-  const rot = -a.runways[0].headingDeg * DEG
-  const m = new Matrix4()
-  const q = new Quaternion()
-  const pos = new Vector3()
-  const one = new Vector3(1, 1, 1)
-  spots.forEach((p, i) => {
-    // The wall stands on the terrain: look up the world position of the spot.
-    const wx = a.center.x + p.x * Math.cos(rot) + p.z * Math.sin(rot)
-    const wz = a.center.z - p.x * Math.sin(rot) + p.z * Math.cos(rot)
-    const y = terrain.heightAt(wx, wz) - a.elevation + 1.5
-    pos.set(p.x, y, p.z)
-    q.setFromAxisAngle(new Vector3(0, 1, 0), p.rotY)
-    m.compose(pos, q, one)
-    mesh.setMatrixAt(i, m)
-  })
-  mesh.instanceMatrix.needsUpdate = true
-  mesh.frustumCulled = false
-  mesh.name = 'base-wall'
-  group.add(mesh)
-  return {
-    dispose() {
-      geo.dispose()
-      mat.dispose()
-    },
-  }
 }
 
 export function AirportModels() {
@@ -190,15 +110,6 @@ export function AirportModels() {
     for (const d of list) root.add(d.group)
     return { list, root }
   }, [])
-  const walls = useMemo<{ dispose(): void }[]>(() => [], [])
-
-  useEffect(
-    () => () => {
-      for (const w of walls) w.dispose()
-    },
-    [walls],
-  )
-
   useFrame(() => {
     const p = camera.position
     for (const d of list) {
@@ -209,7 +120,6 @@ export function AirportModels() {
       if (!d.built && dist < BUILD_RANGE) {
         d.built = true
         const plan = buildAirportPlan(d.airport)
-        if (d.airport.class === 'military') walls.push(buildWall(d.airport, plan, d.group))
         for (const pl of placements(d.airport, plan)) {
           void load(pl.model).then((tpl) => {
             if (!tpl) return

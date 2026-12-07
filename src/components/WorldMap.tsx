@@ -13,6 +13,8 @@ import { reliefImageUrl } from './mapData'
 
 /** The most the map zooms in: the view is down to 1/16 of the map's width. */
 const MAX_ZOOM = 16
+/** Width of the in-game map's first view (m): the scale bar then reads 20 km, which is 10.8 nm. */
+const IN_GAME_VIEW_M = 75000
 /** Graticule spacing (m). */
 const GRID_M = 10000
 /** How far beyond a threshold the clickable runway-end label sits (m). */
@@ -63,7 +65,13 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const size = WORLD.terrainSize
   const half = size / 2
   // Zoom and pan: the view is a square window of the map (centre and width in metres).
-  const [view, setView] = useState<{ cx: number; cz: number; w: number }>({ cx: 0, cz: 0, w: size })
+  // The in-game map opens zoomed in on the aircraft, with the scale bar at 10.8 nm (20 km); the map from the menus shows the whole world.
+  const [view, setView] = useState<{ cx: number; cz: number; w: number }>(() => {
+    if (!showAircraft || canSelect) return { cx: 0, cz: 0, w: size }
+    const w = IN_GAME_VIEW_M
+    const lim = size / 2 - w / 2
+    return { w, cx: Math.max(-lim, Math.min(lim, t.position.x)), cz: Math.max(-lim, Math.min(lim, t.position.z)) }
+  })
   const svgRef = useRef<SVGSVGElement>(null)
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null)
   const k = view.w / size

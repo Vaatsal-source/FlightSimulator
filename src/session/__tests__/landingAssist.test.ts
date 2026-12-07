@@ -22,6 +22,7 @@ const PLACE: Record<AircraftId, FlightPlace> = {
   global8000: { airportId: 'harbor', runwayEnd: '09R' },
   f18: { airportId: 'central', runwayEnd: '36' },
   f35: { airportId: 'central', runwayEnd: '36' },
+  rafale: { airportId: 'central', runwayEnd: '36' },
   mig23: { airportId: 'harbor', runwayEnd: '09R' },
   c17: { airportId: 'harbor', runwayEnd: '09R' },
   seaplane: { airportId: 'seaport-southbay', runwayEnd: '09' },
@@ -142,20 +143,20 @@ describe('landing assist (key 0)', () => {
 
   it('prefers the runway the pilot chose over a closer parallel one', () => {
     const r = getRunwayEnd('harbor', '09R')
-    const l = getRunwayEnd('harbor', '09L')
+    const l = getRunwayEnd('harbor', '09N')
     // On 09R's centreline: on its own the assist picks 09R.
     const plain = approachSession('a220', { side: 0, offDeg: 0, towards: r, place: PLACE.a220 })
     const p = plain.session.physics.state.position
-    expect(Math.abs(guidanceTo(l, p.x, 0, p.z).lateral)).toBeGreaterThan(300)
+    expect(Math.abs(guidanceTo(l, p.x, 0, p.z).lateral)).toBeGreaterThan(200)
     store().requestAssist()
     fly(plain.session, 0.1)
     expect(store().assist?.runway).toBe('FSHI 09R')
 
     resetAutopilot()
-    const chosen = approachSession('a220', { side: 0, offDeg: 0, towards: r, place: { airportId: 'harbor', runwayEnd: '09L' } })
+    const chosen = approachSession('a220', { side: 0, offDeg: 0, towards: r, place: { airportId: 'harbor', runwayEnd: '09N' } })
     store().requestAssist()
     fly(chosen.session, 0.1)
-    expect(store().assist?.runway).toBe('FSHI 09L')
+    expect(store().assist?.runway).toBe('FSHI 09N')
   })
 
   it('goes around from an approach that is unstable near the ground, then hands over climbing', () => {

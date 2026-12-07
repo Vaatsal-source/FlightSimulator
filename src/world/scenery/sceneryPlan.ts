@@ -7,7 +7,9 @@
  */
 
 import { AIRPORTS } from '../../config/airports'
-import { BUILDING_VARIANTS, buildingName, CITIES, CITY, cityHalfExtent, type BuildingKind, type CitySite } from '../../config/city'
+import { BUILDING_VARIANTS, buildingName, CITIES, CITY, RING_BAND, RING_GAP, cityHalfExtent, type BuildingKind, type CitySite } from '../../config/city'
+import type { AirportDef } from '../../config/airports'
+import { airportLayout, inRect, insideAirportSite, runwayEnds, toLocal } from '../../game/airportGeometry'
 import { WORLD } from '../../config/world'
 import type { TerrainSampler } from '../../simulation/types'
 import { treesExcludedAt } from '../terrain/treePlacement'
@@ -174,6 +176,7 @@ function planTownCentre(v: Village): void {
     v.centre.push({ x, z, yaw, variant: 1 + Math.floor(rand() * BUILDING_VARIANTS.townhouse) })
   }
   // The ordinary houses that would stand where the townhouses do give way to them.
+  v.centre = v.centre.filter((c) => !insideAirportSite(c.x, c.z, 40))
   v.houses = v.houses.filter((h) => v.centre.every((c) => Math.hypot(h.x - c.x, h.z - c.z) > 22))
 }
 
@@ -238,6 +241,8 @@ export function planCity(site: CitySite = CITY): CityPlan {
         sy = kind === 'midrise' ? 0.65 + rand() * 0.45 : 0.9 + rand() * 0.6
       }
       const p = world(i * site.pitch, j * site.pitch)
+      // Nothing but an airport's own buildings inside its walls (a lot is up to ~60 m across: keep clear of the wall by that).
+      if (insideAirportSite(p.x, p.z, 70)) continue
       // Facing along one of the street directions.
       const yaw = site.yaw + Math.floor(rand() * 4) * (Math.PI / 2)
       const tall = kind === 'skyscraper' || kind === 'tower' ? (site.tall ?? 1) : 1
@@ -255,10 +260,100 @@ export function planCity(site: CitySite = CITY): CityPlan {
       // A street along the grid's x axis at z = line, and one along z at x = line.
       const p0 = world(a, line)
       const p1 = world(e, line)
-      streets.push({ x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z, width })
+      if (!insideAirportSite((p0.x + p1.x) / 2, (p0.z + p1.z) / 2, 30)) streets.push({ x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z, width })
       const q0 = world(line, a)
       const q1 = world(line, e)
-      streets.push({ x0: q0.x, z0: q0.z, x1: q1.x, z1: q1.z, width })
+      if (!insideAirportSite((q0.x + q1.x) / 2, (q0.z + q1.z) / 2, 30)) streets.push({ x0: q0.x, z0: q0.z, x1: q1.x, z1: q1.z, width })
+    }
+  }
+  return { lots, streets }
+}
+
+/**
+ * The city all round an airport: lots on a street grid aligned with the airport, kept outside its flat site (plus a gap) and inside a band of
+ * RING_BAND beyond it, and out of the approach paths. Low-rise and mid-rise by the airport, towers further out. Pure and deterministic.
+ */
+export function planAirportRing(a: AirportDef): CityPlan {
+  const rand = rng(0xa1b0c7 ^ (Math.abs(Math.round(a.center.x)) & 0xffff) ^ Math.abs(Math.round(a.center.z)))
+  const zones = airportLayout(a).flatZones
+  const heading = a.runways[0].headingDeg
+  // Grid axes along and across the primary runway: yaw so that grid x is the runway's heading.
+  const yaw = ((heading - 90) * Math.PI) / 180
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  const pitch = 150
+  const lot = 118
+  const world = (ox: number, oz: number) => ({ x: a.center.x + ox * c + oz * s, z: a.center.z - ox * s + oz * c })
+  const ends = runwayEnds(a)
+  // Reach of the grid: the airport's farthest corner plus gap and band.
+  let reach = 0
+  for (const z of zones) reach = Math.max(reach, Math.hypot(z.cx - a.center.x, z.cz - a.center.z) + Math.hypot(z.length, z.width) / 2)
+  reach += RING_GAP + RING_BAND
+  const n = Math.ceil(reach / pitch)
+  const lots: CityLot[] = []
+  const streets: CityStreet[] = []
+  const used = new Set<string>()
+  const pick = (kind: BuildingKind) => buildingName(kind, 1 + Math.floor(rand() * BUILDING_VARIANTS[kind]))
+  const inApproach = (x: number, z: number) =>
+    ends.some((e) => {
+      const d = toLocal({ cx: e.threshold.x, cz: e.threshold.z, headingDeg: e.headingDeg, length: 0, width: 0 }, x, z)
+      // Behind the threshold (against the landing direction) for 3.5 km, 450 m either side.
+      return d.along < 600 && d.along > -3500 && Math.abs(d.across) < 450
+    })
+  for (let i = -n; i <= n; i++) {
+    for (let j = -n; j <= n; j++) {
+      const p = world(i * pitch, j * pitch)
+      // Outside the site (plus the gap), and not further out than the band.
+      if (zones.some((z) => inRect(z, p.x, p.z, RING_GAP))) continue
+      if (!zones.some((z) => inRect(z, p.x, p.z, RING_GAP + RING_BAND))) continue
+      if (inApproach(p.x, p.z)) continue
+      // 0 next to the airport .. 1 at the outer edge of the band.
+      let near = Infinity
+      for (const z of zones) {
+        const l = toLocal(z, p.x, p.z)
+        near = Math.min(near, Math.max(Math.abs(l.along) - z.length / 2, Math.abs(l.across) - z.width / 2))
+      }
+      const t = Math.max(0, Math.min(1, (near - RING_GAP) / RING_BAND))
+      if (rand() < 0.06) continue
+      const r = rand()
+      let kind: BuildingKind
+      let sxz: number
+      let sy: number
+      if (t < 0.4) {
+        kind = r < 0.55 ? 'lowrise' : 'midrise'
+        sxz = kind === 'midrise' ? 0.95 + rand() * 0.35 : 1.3 + rand() * 0.8
+        sy = kind === 'midrise' ? 0.65 + rand() * 0.4 : 0.9 + rand() * 0.5
+      } else if (t < 0.75) {
+        kind = r < 0.5 ? 'midrise' : 'tower'
+        sxz = kind === 'tower' ? 1.6 + rand() * 0.6 : 1.0 + rand() * 0.4
+        sy = kind === 'tower' ? 0.6 + rand() * 0.3 : 0.8 + rand() * 0.5
+      } else {
+        kind = r < 0.4 ? 'tower' : r < 0.75 ? 'skyscraper' : 'midrise'
+        sxz = kind === 'skyscraper' ? 1.1 + rand() * 0.3 : kind === 'tower' ? 1.6 + rand() * 0.6 : 1.0 + rand() * 0.4
+        sy = kind === 'skyscraper' ? 0.7 + rand() * 0.35 : kind === 'tower' ? 0.8 + rand() * 0.3 : 0.8 + rand() * 0.4
+      }
+      used.add(`${i},${j}`)
+      lots.push({ x: p.x, z: p.z, yaw: yaw + Math.floor(rand() * 4) * (Math.PI / 2), name: pick(kind), sxz, sy })
+    }
+  }
+  // A street along every side of a lot that touches another lot's cell or the ring's edge: one block long, drawn once.
+  const width = pitch - lot
+  const has = (i: number, j: number) => used.has(`${i},${j}`)
+  for (let i = -n; i <= n; i++) {
+    for (let j = -n; j <= n; j++) {
+      if (!has(i, j)) continue
+      // The lot's cell is [i-1/2, i+1/2] x [j-1/2, j+1/2]: its two lower sides always, the upper ones when no neighbour will draw them.
+      const sides: [number, number, number, number][] = [
+        [i - 0.5, j - 0.5, i + 0.5, j - 0.5],
+        [i - 0.5, j - 0.5, i - 0.5, j + 0.5],
+      ]
+      if (!has(i, j + 1)) sides.push([i - 0.5, j + 0.5, i + 0.5, j + 0.5])
+      if (!has(i + 1, j)) sides.push([i + 0.5, j - 0.5, i + 0.5, j + 0.5])
+      for (const [x0, z0, x1, z1] of sides) {
+        const p0 = world(x0 * pitch, z0 * pitch)
+        const p1 = world(x1 * pitch, z1 * pitch)
+        streets.push({ x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z, width })
+      }
     }
   }
   return { lots, streets }

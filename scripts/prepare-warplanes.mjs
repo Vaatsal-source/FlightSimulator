@@ -27,6 +27,9 @@ const MODELS = {
     dir: 'f-35_lightning_modern_stealth_fighter_jet', length: 15.67, groundY: 2.1, tris: 60000, texture: 1024,
     gear: { regions: { nose: [-0.6, 0.6, -2.2, -0.95, -6.2, -3.8], ml: [-2.2, -0.7, -2.2, -0.95, -0.4, 2.4], mr: [0.7, 2.2, -2.2, -0.95, -0.4, 2.4] } },
   },
+  // groundY 1.5, not 2.0: the model has no landing gear (warplaneModel.ts adds it), so its lowest point (a belly pylon) rides 0.5 m above the wheels' ground.
+  // flip: the automatic nose/tail detection picks the wrong end of this model (its fin is at the end that is wrongly taken for the nose).
+  rafale: { dir: 'dassault_rafale', length: 15.27, groundY: 1.5, tris: 60000, texture: 4096, flip: true },
   // The light aircraft: the floatplane (floats fixed, no gear to fold) and the glider (its one wheel stays down).
   seaplane: { src: 'assets-src/props/', dir: 'seaplane_cessna_172', length: 8.3, groundY: 1.9, tris: 25000, texture: 1024 },
   glider: { src: 'assets-src/props/', dir: 'ballerina_-_glider', length: 7.0, groundY: 1.0, tris: 20000, texture: 1024 },
@@ -142,6 +145,7 @@ for (const [id, cfg] of Object.entries(MODELS)) {
   let rotY
   if (axis === 2) rotY = tailAtHigh ? 0 : Math.PI // tail at +z already
   else rotY = tailAtHigh ? Math.PI / 2 : -Math.PI / 2 // x axis -> z
+  if (cfg.flip) rotY += Math.PI
   const c = Math.cos(rotY), s = Math.sin(rotY)
   const rot = ([x, y, z]) => [c * x + s * z, y, -s * x + c * z]
   const r0 = [1e9, 1e9, 1e9], r1 = [-1e9, -1e9, -1e9]

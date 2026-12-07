@@ -70,7 +70,7 @@ export function HowItWorks() {
         <section className="guide-section">
           <h3>Aircraft carrier: catapult launch and arrested landing</h3>
           <p>
-            Only the <strong>FS-1 trainer</strong>, <strong>F-22</strong>, <strong>F/A-18C</strong> and <strong>F-35</strong> can use a carrier; airliners, the C-17, the floatplane and the gliders cannot. Choose one under{' '}
+            Only the <strong>FS-1 trainer</strong>, <strong>F-22</strong>, <strong>F/A-18C</strong>, <strong>F-35</strong> and <strong>Rafale</strong> can use a carrier; airliners, the C-17, the floatplane and the gliders cannot. Choose one under{' '}
             <strong>Fly</strong>: select a carrier on the map or in the list (Colossus, Leviathan, Titan, Goliath, Behemoth and Juggernaut, each with its escort of destroyers), then press <strong>Start</strong> on Free Flight for a launch.
           </p>
           <ol className="guide-steps">
@@ -218,7 +218,7 @@ export function HowItWorks() {
               runway.
             </li>
             <li>
-              <strong>F/A-18C, F-35 and MiG-23:</strong> warplanes for the Warzone. The F-18 and F-35 can also land on a carrier. Raise the gear (<kbd>G</kbd>) after take-off; fighters light the afterburner at full throttle, and the F-22 and fast jets make a shock wave and vapour cone near the speed of sound.
+              <strong>F/A-18C, F-35, Rafale and MiG-23:</strong> warplanes for the Warzone. The F-18, F-35 and Rafale can also land on a carrier. Raise the gear (<kbd>G</kbd>) after take-off; fighters light the afterburner at full throttle, and the F-22 and fast jets make a shock wave and vapour cone near the speed of sound.
             </li>
             <li>
               <strong>C-17 Globemaster III:</strong> a heavy military transport. It needs a long runway and flies like the big airliners.

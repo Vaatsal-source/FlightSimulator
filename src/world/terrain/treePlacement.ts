@@ -10,7 +10,7 @@
  * suitable land, clumped into woods by forestAt.
  */
 
-import { CITIES, cityHalfExtent } from '../../config/city'
+import { AIRPORT_RING_IDS, CITIES, RING_BAND, RING_GAP, cityHalfExtent } from '../../config/city'
 import { AIRPORT_BLEND, AIRPORT_FLAT_ZONE, APPROACH_CORRIDOR, DEPARTURE_CORRIDOR, WORLD, type Rect } from '../../config/world'
 import type { TerrainSampler } from '../../simulation/types'
 import { mulberry32 } from '../util/random'
@@ -46,7 +46,18 @@ export const TREE_FREE_APPROACH = 3000
 /** ...nor this far outside the approach corridor or the flat zone (m). */
 const TREE_FREE_MARGIN = 150
 
+/** The airports with a ring of buildings round them: no trees in the ring either. */
+const RING_SITES = AIRPORT_SITES.filter((s) => AIRPORT_RING_IDS.includes(s.def.id))
+const RING_GROW = FLAT_MARGIN + RING_GAP + RING_BAND + 60
+
 export function treesExcludedAt(x: number, z: number): boolean {
+  for (let i = 0; i < RING_SITES.length; i++) {
+    for (const f of RING_SITES[i].flats) {
+      const fx = x - f.cx
+      const fz = z - f.cz
+      if (Math.abs(fx * f.dx + fz * f.dz) <= f.halfL + RING_GROW && Math.abs(fz * f.dx - fx * f.dz) <= f.halfW + RING_GROW) return true
+    }
+  }
   for (let i = 0; i < NO_TREES.length; i++) {
     const r = NO_TREES[i]
     if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true

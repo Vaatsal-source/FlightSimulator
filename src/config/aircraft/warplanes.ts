@@ -5,6 +5,7 @@
  * GAME WEIGHTS:
  *   f18   14,500 kg  (10.4 t empty + ~3 t fuel + two missiles: a typical landing-to-combat weight)
  *   f35   17,500 kg  (13.3 t empty + ~4 t fuel + internal missiles)
+ *   rafale 15,000 kg (10.3 t empty + ~3.7 t fuel + two missiles)
  *   mig23 14,500 kg  (10.2 t empty + ~3.8 t fuel + two missiles)
  *   c17  200,000 kg  (128 t empty + fuel + a typical 40 t load)
  */
@@ -105,6 +106,24 @@ export const F35_CONFIG = fighter({
   alphaProtMargin: -6,
   nz: [9, -3],
   maxRollRateDeg: 180,
+  gearCd: 0.05,
+  gearTransit: 5,
+})
+
+export const RAFALE_MASS = 15_000
+export const RAFALE_CONFIG = fighter({
+  id: 'rafale',
+  mass: RAFALE_MASS,
+  wingY: -0.3,
+  gyration: { roll: 0.27, pitch: 0.34, yaw: 0.46 },
+  engines: 2,
+  dryEach: 50_000,
+  wetEach: 75_000,
+  // Delta wing with canards: a gentle lift curve but a very high angle of attack before it stalls.
+  aero: { clAlpha: 3.0, alphaCritDeg: 30, alphaCritNegDeg: -18, cd0: 0.022, inducedK: 0.14, flapCl: 0.5, flapCd: 0.05, cmAlpha: -0.4, cmElevator: 1.0 },
+  alphaProtMargin: -6,
+  nz: [9, -3],
+  maxRollRateDeg: 220,
   gearCd: 0.05,
   gearTransit: 5,
 })

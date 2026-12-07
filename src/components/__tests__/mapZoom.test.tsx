@@ -2,7 +2,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WORLD } from '../../config/world'
-import { MapPreview } from '../WorldMap'
+import { useGameStore } from '../../state/gameStore'
+import { getTelemetry, publishTelemetry } from '../../state/telemetry'
+import { MapPreview, WorldMap } from '../WorldMap'
 
 afterEach(cleanup)
 
@@ -33,5 +35,24 @@ describe('map zoom', () => {
     const [x, y] = (screen.getByTestId('preview').getAttribute('viewBox') ?? '').split(' ').map(Number)
     expect(Math.abs(x)).toBeLessThanOrEqual(WORLD.terrainSize / 2)
     expect(Math.abs(y)).toBeLessThanOrEqual(WORLD.terrainSize / 2)
+  })
+})
+
+describe('the in-game map', () => {
+  it('opens zoomed in on the aircraft with the scale bar at 10.8 nm, and the menu map shows the whole world', () => {
+    useGameStore.getState().updateSettings({ units: 'imperial' })
+    publishTelemetry({ ...getTelemetry(), position: { x: 12000, y: 500, z: -8000 } })
+    useGameStore.setState({ screen: 'flight' })
+    render(<WorldMap />)
+    const vb = (screen.getByTestId('world-map').getAttribute('viewBox') ?? '').split(' ').map(Number)
+    expect(vb[2]).toBe(75000)
+    // Centred on the aircraft.
+    expect(vb[0] + vb[2] / 2).toBeCloseTo(12000, 3)
+    expect(vb[1] + vb[2] / 2).toBeCloseTo(-8000, 3)
+    expect(screen.getByTestId('map-scale').textContent).toContain('10.8 nm')
+    cleanup()
+    useGameStore.setState({ screen: 'mainMenu' })
+    render(<WorldMap />)
+    expect(Number((screen.getByTestId('world-map').getAttribute('viewBox') ?? '').split(' ')[2])).toBe(WORLD.terrainSize)
   })
 })

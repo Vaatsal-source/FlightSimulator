@@ -20,6 +20,7 @@ export function createAircraftRig(id: AircraftId, shadows: boolean): AircraftRig
       return createGlobal8000(shadows)
     case 'f18':
     case 'f35':
+    case 'rafale':
     case 'mig23':
     case 'c17':
     case 'seaplane':

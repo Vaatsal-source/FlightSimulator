@@ -9,13 +9,15 @@ import {
   AdditiveBlending,
   Box3,
   Matrix4,
+  BoxGeometry,
   ConeGeometry,
+  CylinderGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   Vector3,
   type Material,
-  type MeshStandardMaterial,
   type Object3D,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -46,6 +48,8 @@ function load(file: string): Promise<Object3D | null> {
             s.metalness = Math.min(s.metalness, 0.3)
             s.roughness = Math.max(s.roughness, 0.45)
             if (s.map) {
+              // Sharp at a slant: from the chase camera the paint is seen at a low angle.
+              s.map.anisotropy = 16
               s.emissiveMap = s.map
               s.emissive.setScalar(0.2)
             }
@@ -61,12 +65,17 @@ function load(file: string): Promise<Object3D | null> {
 
 const FLAME_COLOUR = 0xffa040
 
+/** Nozzle exits of the models whose engines sit away from the default flame position (body frame, m). */
+const NOZZLES: Partial<Record<AircraftId, { z: number; y: number; xs: number[] }>> = { rafale: { z: 6.3, y: -0.5, xs: [-0.5, 0.5] } }
+
 export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
   const info = getAircraft(id)
   const g = info.geometry
   const root = new Group()
   root.name = `warplane-${id}`
   const body = new Group()
+  // The Rafale's wheels were half sunk into the runway: its whole drawing (body and gear) stands this much higher than the physics ground.
+  if (id === 'rafale') body.position.y = 0.4
   root.add(body)
   const disposables: { dispose(): void }[] = []
 
@@ -96,6 +105,38 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
   /** The floatplane's propeller (blades and spinner, meshes SeaPlane006_11, SeaPlane006_Meshpart1 and SeaPlane010_Meshpart1): each turns about its own nose-aft axis. */
   const propParts: Object3D[] = []
   const bladeMats: Material[] = []
+
+  // The Rafale's model came without landing gear: three simple legs (a strut and a wheel each) that fold up into the belly like the others.
+  if (id === 'rafale') {
+    const strut = new MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.6, metalness: 0.4 })
+    const tyre = new MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.9, metalness: 0 })
+    const legGeo = new CylinderGeometry(0.07, 0.09, 1, 8)
+    const wheelGeo = new CylinderGeometry(0.4, 0.4, 0.28, 16)
+    wheelGeo.rotateZ(Math.PI / 2)
+    const doorGeo = new BoxGeometry(0.05, 0.9, 0.6)
+    disposables.push(strut, tyre, legGeo, wheelGeo, doorGeo)
+    const top = -0.55
+    for (const [x, z, twin] of [[0, g.gear.nose.z, false], [g.gear.mainLeft.x, g.gear.mainLeft.z, false], [g.gear.mainRight.x, g.gear.mainRight.z, false]] as const) {
+      const leg = new Group()
+      leg.position.set(x, top, z)
+      const drop = g.gear.nose.y - top // from the hinge down to the wheel centre (negative)
+      const rod = new Mesh(legGeo, strut)
+      rod.scale.y = -drop
+      rod.position.y = drop / 2
+      const wheel = new Mesh(wheelGeo, tyre)
+      wheel.position.y = drop
+      if (twin) wheel.position.x = 0
+      leg.add(rod, wheel)
+      if (x !== 0) {
+        // A door on the outside of each main leg.
+        const door = new Mesh(doorGeo, strut)
+        door.position.set(Math.sign(x) * 0.2, drop / 2, 0)
+        leg.add(door)
+      }
+      body.add(leg)
+      legs.push(leg)
+    }
+  }
 
   let disposed = false
   void load(`${id}.glb`).then((scene) => {
@@ -136,16 +177,18 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
   // Afterburner flames: a cone per engine at the tail, lit only while the afterburner burns.
   const flames: Mesh[] = []
   if (info.engineKind === 'afterburningTurbofan') {
-    const tail = g.length * 0.47
+    // Where the nozzles are, when the model's engines are not at the default spot (the Rafale's are low and close to the centre line).
+    const nozzle = NOZZLES[id]
+    const tail = nozzle?.z ?? g.length * 0.47
     const mat = new MeshBasicMaterial({ color: FLAME_COLOUR, blending: AdditiveBlending, transparent: true, opacity: 0.85, depthWrite: false })
     const geo = new ConeGeometry(0.4, 4, 10, 1, true)
     geo.translate(0, -2, 0)
     geo.rotateX(Math.PI / 2) // cone points along +Z (behind the aircraft)
     disposables.push(mat, geo)
-    const xs = info.engines === 2 ? [-0.6, 0.6] : [0]
+    const xs = nozzle?.xs ?? (info.engines === 2 ? [-0.6, 0.6] : [0])
     for (const x of xs) {
       const f = new Mesh(geo, mat)
-      f.position.set(x, -0.1, tail + 0.1)
+      f.position.set(x, nozzle?.y ?? -0.1, tail + 0.1)
       f.visible = false
       body.add(f)
       flames.push(f)

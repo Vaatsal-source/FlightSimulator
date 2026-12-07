@@ -50,7 +50,10 @@ describe('runway geometry', () => {
       expect(ends.length, a.id).toBeGreaterThanOrEqual(4)
       expect(new Set(ends).size, a.id).toBe(ends.length)
     }
-    expect(runwayEnds(getAirport('harbor')).map((e) => e.designator)).toEqual(['09R', '27L', '09C', '27C', '09L', '27R'])
+    // Harbor: five parallels (the primary and four on the left, front side); each end has its own letter.
+    const harbor = runwayEnds(getAirport('harbor')).map((e) => e.designator)
+    expect(harbor.filter((d) => d.startsWith('09')).sort()).toEqual(['09C', '09L', '09M', '09N', '09R'])
+    expect(harbor.filter((d) => d.startsWith('27')).sort()).toEqual(['27C', '27L', '27M', '27N', '27R'])
     expect(runwayEnds(getAirport('central')).map((e) => e.designator)).toEqual(['36', '18', '09', '27'])
     // Secondary runways are parallel to the primary or cross it at 90 degrees.
     for (const a of LAND_AIRPORTS) {
@@ -148,6 +151,41 @@ describe('spawns', () => {
         expect(g?.end.designator, `${a.id} ${end.designator}`).toBe(end.designator)
         expect(Math.abs(g!.vertical)).toBeLessThan(2)
       }
+    }
+  })
+})
+
+describe('international airports', () => {
+  const intl = LAND_AIRPORTS.filter((a) => a.class === 'international')
+
+  it('there are twelve, with four or five runways each', () => {
+    expect(intl.length).toBe(12)
+    for (const a of intl) expect(a.runways.length, a.id).toBeGreaterThanOrEqual(4)
+    for (const a of intl) expect(a.runways.length, a.id).toBeLessThanOrEqual(5)
+  })
+
+  it('keep every other runway parallel to the main one on the front (left) side: none crossing, the buildings side clear', () => {
+    for (const a of intl) {
+      const h = a.runways[0].headingDeg
+      for (const rw of a.runways.slice(1)) {
+        expect(rw.across ?? 0, `${a.id} runway at ${rw.across}`).toBeLessThan(0)
+        expect((rw.headingDeg - h) % 180, `${a.id} is parallel`).toBe(0)
+      }
+    }
+  })
+
+  it('give every runway end its own designator', () => {
+    for (const a of intl) {
+      const ends = runwayEnds(a).map((e) => e.designator)
+      expect(new Set(ends).size, a.id).toBe(ends.length)
+    }
+  })
+
+  it('have the taxiway close beside the runway: no wide empty ground between them', () => {
+    for (const a of intl) {
+      const lay = airportLayout(a)
+      const gap = Math.abs(toLocal(lay.runways[0], lay.taxiway.cx, lay.taxiway.cz).across) - lay.taxiway.width / 2 - a.runways[0].width / 2
+      expect(gap, a.id).toBeLessThanOrEqual(100)
     }
   })
 })

@@ -13,6 +13,8 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
   CanvasTexture,
+  RepeatWrapping,
+  TextureLoader,
   type BufferGeometry,
   type Material,
   type Texture,
@@ -92,6 +94,26 @@ function patchLightMaterial(m: MeshBasicMaterial): void {
   m.customProgramCacheKey = () => 'airportLights'
 }
 
+/** Paving: the vertex colour (asphalt or concrete) with a real concrete texture on top, repeated every 16 m. The texture is levelled to mid grey, so it adds grain and stains, not brightness. */
+function pavingMaterial(texs: Texture[]): MeshStandardMaterial {
+  const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/concrete.webp`)
+  map.wrapS = map.wrapT = RepeatWrapping
+  map.anisotropy = 8
+  texs.push(map)
+  const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 })
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.concreteMap = { value: map }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', ['#include <common>', 'varying vec2 vConcrete;'].join('\n'))
+      .replace('#include <begin_vertex>', ['#include <begin_vertex>', 'vConcrete = position.xz / 16.0;'].join('\n'))
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', ['#include <common>', 'uniform sampler2D concreteMap;', 'varying vec2 vConcrete;'].join('\n'))
+      .replace('#include <color_fragment>', ['#include <color_fragment>', 'diffuseColor.rgb *= pow(texture2D(concreteMap, vConcrete).rgb * 2.0, vec3(1.5));'].join('\n'))
+  }
+  m.customProgramCacheKey = () => 'airportPaving'
+  return m
+}
+
 function build(): Built {
   const geos: BufferGeometry[] = []
   const mats: Material[] = []
@@ -101,7 +123,8 @@ function build(): Built {
   const buildingMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: DoubleSide })
   const lightMat = new MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false })
   patchLightMaterial(lightMat)
-  mats.push(groundMat, buildingMat, lightMat)
+  const pavingMat = pavingMaterial(texs)
+  mats.push(groundMat, buildingMat, lightMat, pavingMat)
   const lightGeo = new OctahedronGeometry(0.5, 0)
   const plane = new PlaneGeometry(1, 1)
   plane.rotateX(-Math.PI / 2)
@@ -129,7 +152,7 @@ function build(): Built {
     for (const p of plan.pavement) pav.quad(p.x, p.y, p.z, p.width, p.length, -p.relHeadingDeg * DEG, p.color)
     const pavGeo = pav.build()
     geos.push(pavGeo)
-    const pavMesh = new Mesh(pavGeo, groundMat)
+    const pavMesh = new Mesh(pavGeo, pavingMat)
     pavMesh.name = 'pavement'
     group.add(pavMesh)
 

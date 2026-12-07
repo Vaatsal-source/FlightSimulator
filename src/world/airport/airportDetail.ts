@@ -15,6 +15,22 @@ import type { BuildingPlacement, LightPlacement, Rgb } from './plan'
 /** Distance between gates along the apron (m). */
 export const GATE_PITCH = 90
 
+/**
+ * The shuttle buses' lane at an international airport: a lane along the apron behind the parked aircraft (clear of their wing tips), and the
+ * gate positions along it where a bus stops. Local frame: x = `across`, z = -along. Null where there are no buses.
+ */
+export function busRoute(a: AirportDef): { across: number; stops: number[] } | null {
+  if (a.class !== 'international') return null
+  const lay = airportLayout(a)
+  const rr = airportFrame(a)
+  const ap = toLocal(rr, lay.apron.cx, lay.apron.cz)
+  const apronFar = ap.across + lay.apron.width / 2
+  const standAlong = -0.22 * lay.apron.length
+  const stops: number[] = []
+  for (let k = -2; k <= 8; k++) stops.push(standAlong + k * GATE_PITCH)
+  return { across: apronFar - 12 - 46, stops }
+}
+
 export interface DetailBox {
   cx: number
   cz: number
@@ -274,10 +290,7 @@ export function buildAirportDetail(a: AirportDef, buildings: readonly BuildingPl
       const ld = L(along + 9, standAcross + 7)
       out.props.push({ kind: 'loader', x: ld.x, z: ld.z, rotY: Math.PI / 2 })
     }
-    if (rnd() < 0.4) {
-      const bus = L(along - 4, standAcross - 24)
-      out.props.push({ kind: 'bus', x: bus.x, z: bus.z, rotY: Math.PI / 2 })
-    }
+    // (The shuttle buses drive: AirportBuses.tsx.)
     if (rnd() < 0.35) {
       const tug = L(along - 18, standAcross - 3)
       out.props.push({ kind: 'tug', x: tug.x, z: tug.z, rotY: 0 })

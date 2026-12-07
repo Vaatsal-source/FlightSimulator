@@ -13,17 +13,17 @@
 import type { Vec3 } from '../simulation/types'
 import { AIRCRAFT_GEOMETRY } from './aircraftGeometry'
 
-export type AircraftId = 'trainer' | 'f22' | 'a220' | 'a320' | 'a350' | 'global8000' | 'f18' | 'f35' | 'mig23' | 'c17' | 'seaplane' | 'glider' | 'perlan'
+export type AircraftId = 'trainer' | 'f22' | 'a220' | 'a320' | 'a350' | 'global8000' | 'f18' | 'f35' | 'rafale' | 'mig23' | 'c17' | 'seaplane' | 'glider' | 'perlan'
 
 /** The fighters and the military transport: the Warzone fleet. Everything else is civil. */
-export const MILITARY_IDS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'mig23', 'c17', 'seaplane', 'glider', 'perlan']
+export const MILITARY_IDS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23', 'c17', 'seaplane', 'glider', 'perlan']
 /** The aircraft the Flight School coach can teach (the others need water or have no engine). */
 export const noLessons = (id: AircraftId): boolean => id === 'seaplane' || id === 'glider' || id === 'perlan'
 export const isMilitary = (id: AircraftId): boolean => MILITARY_IDS.includes(id)
 /** The fighters (afterburning jets): they get the sonic vapour cone and afterburner flames. */
-export const isFighter = (id: AircraftId): boolean => id === 'f22' || id === 'f18' || id === 'f35' || id === 'mig23'
+export const isFighter = (id: AircraftId): boolean => id === 'f22' || id === 'f18' || id === 'f35' || id === 'rafale' || id === 'mig23'
 
-export const AIRCRAFT_IDS: readonly AircraftId[] = ['trainer', 'f22', 'a220', 'a320', 'a350', 'global8000', 'f18', 'f35', 'mig23', 'c17', 'seaplane', 'glider', 'perlan']
+export const AIRCRAFT_IDS: readonly AircraftId[] = ['trainer', 'f22', 'a220', 'a320', 'a350', 'global8000', 'f18', 'f35', 'rafale', 'mig23', 'c17', 'seaplane', 'glider', 'perlan']
 
 export type EngineKind = 'piston' | 'turbofan' | 'afterburningTurbofan'
 
@@ -396,6 +396,46 @@ export const AIRCRAFT: readonly AircraftInfo[] = [
       eyePoint: v(0, 0.9, -5.3),
     },
     sources: ['https://en.wikipedia.org/wiki/Lockheed_Martin_F-35_Lightning_II (F-35A specifications)', 'Approach and rotate speeds, runway need: estimates'],
+  },
+  {
+    id: 'rafale',
+    name: 'Dassault Rafale',
+    manufacturer: 'Dassault Aviation',
+    role: 'Carrier-capable delta-canard multirole fighter',
+    engineKind: 'afterburningTurbofan',
+    engines: 2,
+    blurb: 'A French twin-engine delta-wing fighter with canards: very agile, quick to climb and happy at high angles of attack. It can land on a carrier deck.',
+    specs: [
+      { label: 'Length / span', value: '15.27 m / 10.80 m' },
+      { label: 'Wing area', value: '45.7 m²' },
+      { label: 'Empty / max take-off weight', value: '10,300 kg / 24,500 kg' },
+      { label: 'Engines', value: '2 x M88-2: 50 kN dry, 75 kN with afterburner' },
+      { label: 'Max speed', value: 'Mach 1.8 at altitude' },
+      { label: 'Service ceiling', value: '50,000 ft' },
+      { label: 'g limits', value: '+9 / -3.2' },
+    ],
+    speeds: { stallClean: 55, rotate: 68, approach: 72, maxOperating: 380, maxMach: 1.8 },
+    minRunway: 1000,
+    minDeck: 320,
+    takeoffFlaps: 0,
+    landingFlaps: 0,
+    camera: { chaseDistance: 24, chaseHeight: 5.5 },
+    geometry: {
+      length: 15.27,
+      wingspan: 10.8,
+      height: 5.34,
+      wing: { area: 45.7, meanChord: 4.6, span: 10.8 },
+      gear: { nose: v(0, -2.15, -5.6), mainLeft: v(-1.9, -2.15, 0.9), mainRight: v(1.9, -2.15, 0.9), wheelRadius: 0.4, retractable: true },
+      strikePoints: {
+        tail: v(0, 0.3, 7.0),
+        leftWingtip: v(-5.4, -0.3, 2.6),
+        rightWingtip: v(5.4, -0.3, 2.6),
+        nose: v(0, -0.3, -8.1),
+        belly: v(0, -1.3, 0),
+      },
+      eyePoint: v(0, 1.2, -5.2),
+    },
+    sources: ['https://en.wikipedia.org/wiki/Dassault_Rafale (Rafale C / M specifications)', 'Approach and rotate speeds, runway need: estimates'],
   },
   {
     id: 'mig23',

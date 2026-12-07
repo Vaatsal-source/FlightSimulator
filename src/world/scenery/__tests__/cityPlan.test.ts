@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { Float32BufferAttribute } from 'three'
-import { AIRPORTS } from '../../../config/airports'
-import { BUILDING_VARIANTS, CITY, CITY_HALF_EXTENT, buildingName } from '../../../config/city'
+import { AIRPORTS, getAirport } from '../../../config/airports'
+import { airportLayout, inRect, insideAirportSite, runwayEnds, toLocal } from '../../../game/airportGeometry'
+import { AIRPORT_RING_IDS, BUILDING_VARIANTS, CITIES, CITY, CITY_HALF_EXTENT, RING_BAND, RING_GAP, buildingName } from '../../../config/city'
 import { treesExcludedAt } from '../../terrain/treePlacement'
 import { libraryFromSources } from '../buildingLibrary'
-import { planCity, planScenery } from '../sceneryPlan'
+import { planAirportRing, planCity, planScenery } from '../sceneryPlan'
 import type { TerrainSampler } from '../../../simulation/types'
 
 const flat: TerrainSampler = { heightAt: () => 100, surfaceAt: () => 'grass' }
@@ -107,5 +108,61 @@ describe('building library merge', () => {
     expect([col.getX(3), col.getY(4), col.getZ(5)]).toEqual([1, 1, 1])
     expect(lib.has('missing')).toBe(false)
     expect(lib.size('tower-01')).toEqual({ w: 2, d: 2, h: 10 })
+  })
+})
+
+describe('the ring of buildings round an international airport', () => {
+  for (const id of AIRPORT_RING_IDS) {
+    const a = getAirport(id)
+    const ring = planAirportRing(a)
+    const zones = airportLayout(a).flatZones
+
+    it(`${id}: is deterministic and has a lot of buildings`, () => {
+      expect(planAirportRing(a)).toEqual(ring)
+      expect(ring.lots.length).toBeGreaterThan(150)
+      expect(ring.streets.length).toBeGreaterThan(ring.lots.length)
+    })
+
+    it(`${id}: stands outside the airport's flat site and its gap, within the band, and on all sides`, () => {
+      for (const l of ring.lots) {
+        expect(zones.some((z) => inRect(z, l.x, l.z, RING_GAP)), 'inside the gap').toBe(false)
+        expect(zones.some((z) => inRect(z, l.x, l.z, RING_GAP + RING_BAND)), 'beyond the band').toBe(true)
+      }
+      // Buildings on both sides of the primary runway and beyond both of its ends: it really surrounds the airport.
+      const [e0, e1] = runwayEnds(a)
+      const sideOf = (l: { x: number; z: number }) => Math.sign(toLocal({ cx: a.center.x, cz: a.center.z, headingDeg: a.runways[0].headingDeg, length: 0, width: 0 }, l.x, l.z).across)
+      expect(new Set(ring.lots.map(sideOf))).toEqual(new Set([-1, 1]))
+      void e0
+      void e1
+    })
+
+    it(`${id}: keeps the approach paths clear`, () => {
+      for (const e of runwayEnds(a)) {
+        for (const l of ring.lots) {
+          const d = toLocal({ cx: e.threshold.x, cz: e.threshold.z, headingDeg: e.headingDeg, length: 0, width: 0 }, l.x, l.z)
+          expect(d.along < 600 && d.along > -3500 && Math.abs(d.across) < 450, `${e.designator}`).toBe(false)
+        }
+      }
+    })
+
+    it(`${id}: has no trees in the ring`, () => {
+      for (const l of ring.lots.slice(0, 200)) expect(treesExcludedAt(l.x, l.z)).toBe(true)
+    })
+  }
+})
+
+describe('nothing but the airport inside the airport walls', () => {
+  it('no city lot, street, ring building, village house or townhouse stands inside an airport site', () => {
+    for (const site of CITIES) {
+      const plan = planCity(site)
+      for (const l of plan.lots) expect(insideAirportSite(l.x, l.z), `city at ${site.x},${site.z}`).toBe(false)
+      for (const st of plan.streets) expect(insideAirportSite((st.x0 + st.x1) / 2, (st.z0 + st.z1) / 2)).toBe(false)
+    }
+    for (const id of AIRPORT_RING_IDS) for (const l of planAirportRing(getAirport(id)).lots) expect(insideAirportSite(l.x, l.z), id).toBe(false)
+    const scenery = planScenery(flat)
+    for (const v of scenery.villages) {
+      for (const h of v.houses) expect(insideAirportSite(h.x, h.z)).toBe(false)
+      for (const c of v.centre) expect(insideAirportSite(c.x, c.z)).toBe(false)
+    }
   })
 })

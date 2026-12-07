@@ -48,8 +48,8 @@ export interface Rect {
   maxZ: number
 }
 
-/** Flat airport plateau (runway, taxiway, apron, buildings). */
-export const AIRPORT_FLAT_ZONE: Rect = { minX: -350, maxX: 550, minZ: -1150, maxZ: 1150 }
+/** Flat airport plateau of the home field (runway, taxiway, apron, buildings): a rectangle that lies inside the field's flat zones. */
+export const AIRPORT_FLAT_ZONE: Rect = { minX: -100, maxX: 300, minZ: -1000, maxZ: 1000 }
 /** Width (m) of the smooth blend from the plateau to natural terrain. */
 export const AIRPORT_BLEND = 400
 

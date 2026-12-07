@@ -7,7 +7,9 @@ import { AirportProps } from './airport/AirportProps'
 import { Windsocks } from './airport/Windsocks'
 import { Carrier } from './airport/Carrier'
 import { Escorts } from './airport/Escorts'
+import { AirportBuses } from './airport/AirportBuses'
 import { AirportModels } from './airport/AirportModels'
+import { AirportWalls } from './airport/AirportWalls'
 import { Seaports } from './airport/Seaports'
 import { EdgeBackdrop } from './environment/EdgeBackdrop'
 import { CARRIER_SHIPS } from '../config/carrier'
@@ -73,6 +75,8 @@ function WorldContent({
       <Scenery terrain={terrain} />
       <Water profile={profile} timeOfDay={timeOfDay} weather={weather} />
       <Airports shadows={profile.shadows} />
+      <AirportWalls shadows={profile.shadows} />
+      <AirportBuses />
       <AirportProps />
       <AirportModels />
       <Seaports />

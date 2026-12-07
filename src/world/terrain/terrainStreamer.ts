@@ -23,6 +23,8 @@ const FALLBACK_BUDGET_MS = 4
 const JOBS_PER_WORKER = 2
 /** Re-run the selection when the camera has moved this far (m). */
 const RESELECT_DISTANCE = 30
+/** Ground chunks nearer than this (m) to the camera receive the aircraft's and the trees' shadows. */
+const SHADOW_RECEIVE_DISTANCE = 450
 
 interface Entry {
   level: number
@@ -270,7 +272,14 @@ export class TerrainStreamer {
     if (visible(MAX_LEVEL, 0, 0)) draw(MAX_LEVEL, 0, 0)
 
     for (const e of this.drawn) if (!next.has(e) && e.mesh) e.mesh.visible = false
-    for (const e of next) if (e.mesh) e.mesh.visible = true
+    for (const e of next) {
+      if (!e.mesh) continue
+      e.mesh.visible = true
+      // The sun's shadow map only covers a few hundred metres round the aircraft: only the ground chunks that close take part in the
+      // shadow lookups (every pixel of a chunk that does pays for several shadow-map taps).
+      const near = chunkDistance(e.level, e.cx, e.cz, camX, camY, camZ) < SHADOW_RECEIVE_DISTANCE
+      e.mesh.receiveShadow = this.receiveShadow && near
+    }
     this.drawn = next
   }
 

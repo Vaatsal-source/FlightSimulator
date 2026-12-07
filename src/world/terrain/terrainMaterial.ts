@@ -238,7 +238,8 @@ const FRAGMENT_COLOR = /* glsl */ `
 #ifndef TERRAIN_LITE
   // Cloud shadows: soft dark patches drifting with the wind, fading out with distance.
   {
-    if (dist < 22000.0) {
+    // (Off while uCloudShade is 0, as it is by default: no point sampling the noise twice per pixel for a shadow that is not drawn.)
+    if (uCloudShade > 0.001 && dist < 22000.0) {
       vec2 sp = wp * 0.00042 + vec2(uTime * 0.0011, uTime * 0.0004);
       float sn = 0.62 * tNoise(sp) + 0.38 * tNoise(sp * 2.7 + 11.0);
       float shadow = smoothstep(0.52, 0.74, sn) * (1.0 - smoothstep(9000.0, 22000.0, dist));

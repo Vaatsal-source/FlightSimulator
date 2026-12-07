@@ -40,7 +40,7 @@ export interface Settings {
   weather: Weather
   /** Strength of the wind (its direction depends on the airport). */
   wind: WindSetting
-  /** 'auto' lowers the render resolution when frames run long (down to 85%); 'smooth' aims for 60 fps and may go down to 70%; 'native' always renders at full sharpness (unless there is no GPU). */
+  /** 'auto' lowers the render resolution when frames run under about 55 fps (down to 65%); 'smooth' aims a little higher and may go down to 60%; 'native' always renders at full sharpness (unless there is no GPU). */
   resolution: 'auto' | 'smooth' | 'native'
   /** 'on' lets the game lower the quality tier by itself when it cannot keep up at the lowest resolution. */
   autoQuality: 'off' | 'on'

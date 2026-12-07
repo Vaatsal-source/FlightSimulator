@@ -39,7 +39,8 @@ void main() {
   float d = -mvPosition.z;
   // Face the camera, and thin out when the camera is inside or very close to a puff.
   mvPosition.xy += position.xy * size;
-  vFade = smoothstep(0.1, 0.8, d / (size.x * 0.9));
+  // (Fully gone inside about a third of its size: a screen-filling puff close up is the most expensive thing the clouds can do.)
+  vFade = smoothstep(0.3, 1.0, d / (size.x * 0.9));
   gl_Position = projectionMatrix * mvPosition;
   #include <logdepthbuf_vertex>
   #include <fog_vertex>

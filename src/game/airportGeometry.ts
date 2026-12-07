@@ -120,8 +120,9 @@ function parallelSuffix(rw: Runway, headingDeg: number): string {
     .map(lateral)
     .sort((p, q) => p - q)
     .indexOf(lateral(rw))
-  if (rank === 0) return 'L'
-  return rank === same.length - 1 ? 'R' : 'C'
+  // Up to five parallels: L, R for two; L, C, R for three; L, C, M, R for four (M the second middle one); L, C, M, N, R for five.
+  const letters = same.length === 2 ? ['L', 'R'] : same.length === 3 ? ['L', 'C', 'R'] : same.length === 4 ? ['L', 'C', 'M', 'R'] : ['L', 'C', 'M', 'N', 'R']
+  return letters[Math.min(rank, letters.length - 1)]
 }
 
 /** Both ends of one runway: [lower-numbered, higher-numbered]. */
@@ -144,8 +145,14 @@ export function endsOf(rw: Runway): [RunwayEnd, RunwayEnd] {
 }
 
 /** Every runway end of an airport: the primary's two ends first, then each other runway's. */
+const endsCache = new Map<string, RunwayEnd[]>()
 export function runwayEnds(a: AirportDef): RunwayEnd[] {
-  return airportRunways(a).flatMap(endsOf)
+  let ends = endsCache.get(a.id)
+  if (!ends) {
+    ends = airportRunways(a).flatMap(endsOf)
+    endsCache.set(a.id, ends)
+  }
+  return ends
 }
 
 /**
@@ -186,9 +193,9 @@ export interface AirportLayout {
 const layoutCache = new Map<string, AirportLayout>()
 
 /** Flat ground kept beside a secondary runway (m, each side of its edge). */
-const SECONDARY_FLAT_SIDE = 150
+const SECONDARY_FLAT_SIDE = 70
 /** Flat ground kept beyond each runway end (m). */
-const FLAT_END = 300
+const FLAT_END = 220
 
 export function airportLayout(a: AirportDef): AirportLayout {
   const cached = layoutCache.get(a.id)
@@ -204,9 +211,10 @@ export function airportLayout(a: AirportDef): AirportLayout {
   const primary = rws[0].def
   const h = primary.headingDeg
   const big = a.class === 'international'
-  const taxiOffset = big ? 190 : 130
+  // Compact fields: the taxiway close beside the runway and the apron right behind it, with no wide empty grass between them.
+  const taxiOffset = big ? 125 : 95
   const taxiWidth = big ? 23 : 18
-  const apronDepth = big ? 340 : a.class === 'short' ? 130 : 230
+  const apronDepth = big ? 300 : a.class === 'short' ? 120 : 200
   const apronLength = Math.min(primary.length * (big ? 0.55 : 0.45), big ? 1700 : 900)
   const d = headingVector(h)
   const right = { x: -d.z, z: d.x }
@@ -244,15 +252,59 @@ export function airportLayout(a: AirportDef): AirportLayout {
     length: apronLength,
     width: apronDepth,
   }
-  const flatWidth = 2 * (taxiOffset + taxiWidth / 2 + apronDepth + 220)
-  const flatZones: OrientedRect[] = [{ ...at(0, 0), headingDeg: h, length: primary.length + 2 * FLAT_END, width: flatWidth }]
+  const runways = rws.map((r) => r.rect)
+  const paved = [...runways, taxiway, ...connectors, apron]
+  // The main flat site holds the primary runway, the parallel runways beside it, the taxiway, the apron and room for the buildings behind it.
+  // A runway crossing at 90 degrees has a flat zone of its own (the zones overlap where they meet).
+  const frame = rws[0].rect
+  let a0 = -primary.length / 2
+  let a1 = primary.length / 2
+  let c0 = -primary.width / 2
+  let c1 = taxiOffset + taxiWidth / 2 + apronDepth
   for (const rw of rws.slice(1)) {
+    if ((rw.def.headingDeg - h) % 180 !== 0) continue
+    const al = rw.def.along ?? 0
+    const ac = rw.def.across ?? 0
+    a0 = Math.min(a0, al - rw.def.length / 2)
+    a1 = Math.max(a1, al + rw.def.length / 2)
+    c0 = Math.min(c0, ac - rw.def.width / 2)
+    c1 = Math.max(c1, ac + rw.def.width / 2)
+  }
+  void frame
+  const buildingsDepth = a.class === 'international' ? 150 : a.class === 'regional' ? 120 : 90
+  a0 -= FLAT_END
+  a1 += FLAT_END
+  c0 -= 95 // room for the windsock beside the runway
+  c1 += buildingsDepth
+  const flatZones: OrientedRect[] = [{ ...at((a0 + a1) / 2, (c0 + c1) / 2), headingDeg: h, length: a1 - a0, width: c1 - c0 }]
+  for (const rw of rws.slice(1)) {
+    if ((rw.def.headingDeg - h) % 180 === 0) continue
     flatZones.push({ ...rw.rect, length: rw.def.length + 2 * FLAT_END, width: rw.def.width + 2 * SECONDARY_FLAT_SIDE })
   }
-  const runways = rws.map((r) => r.rect)
-  const layout = { runways, taxiway, connectors, apron, paved: [...runways, taxiway, ...connectors, apron], flatZones }
+  const layout = { runways, taxiway, connectors, apron, paved, flatZones }
   layoutCache.set(a.id, layout)
   return layout
+}
+
+/** The flat zones of an airport pulled in a little from their edge: the walls run along their outline, so every wall stands on level ground. */
+export function airportWallRects(a: AirportDef): OrientedRect[] {
+  const inset = 25
+  return airportLayout(a).flatZones.map((z) => ({ ...z, length: z.length - 2 * inset, width: z.width - 2 * inset }))
+}
+
+/**
+ * Whether a point is inside the walls of any airport (its flat site) or within `margin` metres of them. Nothing but the airport's own
+ * buildings may stand there: the city and town plans keep their lots out of it.
+ */
+export function insideAirportSite(x: number, z: number, margin = 0): boolean {
+  for (const a of AIRPORTS) {
+    if (a.class === 'carrier' || a.class === 'seaport') continue
+    // Cheap reject: every zone lies within this distance of the airport's centre.
+    const reach = 6000 + margin
+    if (Math.abs(x - a.center.x) > reach || Math.abs(z - a.center.z) > reach) continue
+    for (const f of airportLayout(a).flatZones) if (inRect(f, x, z, margin)) return true
+  }
+  return false
 }
 
 export function isPavedAt(x: number, z: number): boolean {
