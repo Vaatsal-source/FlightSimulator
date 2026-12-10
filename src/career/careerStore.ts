@@ -103,8 +103,9 @@ export const useCareerStore = create<CareerState>()((set, get) => {
         writeJson(PROGRESS_KEY, merged)
         set({ progress: merged, sync: 'synced' })
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) {
-          // The token expired: back to guest, progress kept on this device.
+        // A missing or refused token is only a sign-out when the sign-in service says there is no session; a service that cannot be
+        // reached (a sleeping tab, a dropped connection) leaves the pilot signed in and saves later.
+        if (e instanceof ApiError && e.status === 401 && (await currentUser()) === null) {
           writeJson(SESSION_KEY, null)
           set({ user: null, sync: 'guest', error: 'Your session expired: sign in again to keep saving' })
         } else set({ sync: 'offline' })
@@ -170,11 +171,16 @@ export const useCareerStore = create<CareerState>()((set, get) => {
       if (!get().user) {
         // Back from Google (or signed in on another tab): the cookie says who it is.
         const back = await currentUser()
-        if (back) await enter(back.name)
+        if (back && back !== 'unreachable') await enter(back.name)
         return
       }
       // The session cookie decides: a signed-out browser goes back to guest (progress stays on the device).
       const who = await currentUser()
+      if (who === 'unreachable') {
+        // Cannot ask right now: stay signed in on the saved session and try again later.
+        set({ sync: 'offline' })
+        return
+      }
       if (!who) {
         writeJson(SESSION_KEY, null)
         set({ user: null, sync: 'guest' })

@@ -20,6 +20,12 @@ export default function App() {
   useAudioUnlock()
   useEffect(() => {
     void useCareerStore.getState().restore()
+    // Coming back to the tab re-checks the session (and retries a save that could not be sent while it was in the background).
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void useCareerStore.getState().restore()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   const screen = useGameStore((s) => s.screen)
   const inFlight = screen === 'flight' || screen === 'results'

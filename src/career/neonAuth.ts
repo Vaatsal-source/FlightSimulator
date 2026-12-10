@@ -38,18 +38,21 @@ const message = (e: unknown): string => {
 }
 
 export async function signUp(email: string, password: string, name: string): Promise<AuthUser> {
+  clearToken()
   const { data, error } = await get().adapter.signUp.email({ email, password, name }).catch((e: unknown) => ({ data: null, error: e }))
   if (error || !data?.user) throw new Error(message(error))
   return { name: data.user.name ?? name, email: data.user.email ?? email }
 }
 
 export async function signIn(email: string, password: string): Promise<AuthUser> {
+  clearToken()
   const { data, error } = await get().adapter.signIn.email({ email, password }).catch((e: unknown) => ({ data: null, error: e }))
   if (error || !data?.user) throw new Error(message(error))
   return { name: data.user.name ?? email.split('@')[0], email: data.user.email ?? email }
 }
 
 export async function signOut(): Promise<void> {
+  clearToken()
   try {
     await get().adapter.signOut()
   } catch {
@@ -57,23 +60,59 @@ export async function signOut(): Promise<void> {
   }
 }
 
-/** The signed-in pilot, restored from the session cookie, or null. */
-export async function currentUser(): Promise<AuthUser | null> {
+/**
+ * The signed-in pilot, restored from the session cookie. `null` means the service answered and there is no session (really signed out);
+ * 'unreachable' means it could not be asked (offline, a blocked request), which says nothing about whether the pilot is signed in.
+ */
+export async function currentUser(): Promise<AuthUser | null | 'unreachable'> {
   if (!authUrl()) return null
   try {
-    const { data } = await get().adapter.getSession()
+    const { data, error } = await get().adapter.getSession()
+    if (error && !data) return 'unreachable'
     return data?.user ? { name: data.user.name ?? data.user.email.split('@')[0], email: data.user.email } : null
+  } catch {
+    return 'unreachable'
+  }
+}
+
+let cached: { token: string; expiresAt: number } | null = null
+
+/** When a JWT expires (ms since 1970), read from its payload; 0 when it cannot be read. */
+function expiryOf(jwt: string): number {
+  try {
+    const body = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { exp } = JSON.parse(atob(body + '='.repeat((4 - (body.length % 4)) % 4))) as { exp?: number }
+    return typeof exp === 'number' ? exp * 1000 : 0
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * A sign-in token (JWT) for the game server, or null when signed out or unreachable. It comes from Neon Auth's /token endpoint, which
+ * answers for the session cookie; the library's own getJWTToken returns the opaque session token, which the server cannot verify.
+ * Tokens last about 15 minutes, so one is reused until a minute before it expires.
+ */
+export async function getToken(): Promise<string | null> {
+  const base = authUrl()
+  if (!base) return null
+  if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token
+  try {
+    const res = await fetch(`${base}/token`, { credentials: 'include' })
+    if (!res.ok) {
+      cached = null
+      return null
+    }
+    const { token } = (await res.json()) as { token?: unknown }
+    if (typeof token !== 'string' || token.split('.').length !== 3) return null
+    cached = { token, expiresAt: expiryOf(token) }
+    return token
   } catch {
     return null
   }
 }
 
-/** A fresh sign-in token for the game server (they last about 15 minutes), or null when signed out. */
-export async function getToken(): Promise<string | null> {
-  if (!authUrl()) return null
-  try {
-    return await get().getJWTToken()
-  } catch {
-    return null
-  }
+/** Forget the cached token (on sign-in and sign-out). */
+export function clearToken(): void {
+  cached = null
 }
