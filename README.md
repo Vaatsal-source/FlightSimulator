@@ -12,22 +12,27 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land: a ligh
 [![Three.js](https://img.shields.io/badge/Three.js-r186-black?logo=three.js)](https://threejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 
-<img src="docs/main-menu.png" alt="FlySim main menu: a photograph of an aircraft over mountains, angled buttons down the left and a flight-setup panel on the right" width="720">
+<img src="docs/main-menu.png" alt="FlySim main menu: a photograph of an aircraft over mountains, angled buttons down the left (Fly, Multiplayer, Settings, Controls, Manoeuvre Catalogue, Operating Manual) and the time-of-day and weather choice at the bottom right" width="720">
+
+<img src="docs/dogfight-lobby.png" alt="The single-player dogfight menu: four map cards (Urban, Countryside, Naval and Island) with top-down map pictures, the difficulty buttons, the aircraft choice and the start position" width="720">
 
 </div>
 
 ## Features
 
-- **Career mode:** a pilot profile with **XP, 12 ranks (Student Pilot to Aviation Legend) and 400 levels**, **certifications** (private, commercial and airline licences, night, instrument, seaplane, glider and military ratings) that unlock missions and aircraft, in-game **achievements** and a logbook. Open it from **Fly → Career**
+- **Career mode:** a pilot profile with **XP, 12 ranks (Student Pilot to Aviation Legend) and 400 levels**, with XP **paid the moment you earn it** in every mode (each minute in the air, each landing, a finished task, mission or race, every dogfight kill) and saved at once, so quitting mid-flight or mid-match loses nothing, **certifications** (private, commercial and airline licences, night, instrument, seaplane, glider and military ratings) that unlock missions and aircraft, in-game **achievements** and a logbook. Open it from **Fly → Career**
 - **Missions:** medevac, search and rescue (including a moving ship at sea), aerial firefighting (a floatplane scoops water, then drops it), remote cargo, VIP charter and airline passenger flights, each with stages, a time limit, a beacon in the world and a score for a smooth, punctual ride
 - **Air races and the Challenge League:** a Reno pylon race and an island rally, plus weekly league events with leaderboards stored on the server. Weather changes during missions and races, and ships sail out of the seaports
-- **Fighter manoeuvres:** the fighters pitch and roll faster, and the computer can fly an aileron roll, barrel roll, loop, Immelmann, Split-S or break turn (`4` / `5` choose, `6` flies)
+- **Fighter manoeuvres:** the fighters pitch and roll faster, and fly aerobatics by hand (see the Manoeuvre Catalogue in the main menu)
 - **Accounts:** sign up or sign in (email and password) with [Neon Auth](https://neon.com/docs/auth/overview); a pilot's rank, progress and profile picture are stored in Neon Postgres and follow them between devices. Guests can play everything and keep progress on the device
 - **Flight physics:** lift, drag, thrust, ground handling and wind (gusts, crosswind) for each aircraft, including landing on open ground
 - **Fourteen aircraft, two worlds:** **Fly** opens a hub with **Commercial Flight** (the main island world: FS-1 Trainer, A220, A320, A350, Global 8000, Cessna 172 Floatplane, Ballerina and Perlan 2 gliders, with the military aircraft listed separately) and **Warzone** (a second map with military aircraft only: F-22, F/A-18C, F-35, Dassault Rafale, MiG-23 and C-17). Each is tuned against published figures where they exist; the floatplane and the Ballerina are deliberately faster than the real aircraft (see below). Airliners and fighters are drawn from 3D models; the A320 and A220 have working, retracting landing gear, and fighters light their afterburners and fold their gear
 - **Free Flight jobs:** land and stop at an airport and a task list drops down: passengers, cargo or an urgent medical flight to another airport within a time limit. Accept one at a time, fly it and land at the destination
 - **Seaports and the floatplane:** six seaports (a pier, a pontoon, a quay with a tower, tanks, crates and boats, and buoy-marked water lanes) for the **Cessna 172 Floatplane**, which takes off from and lands on water, throws up spray, and rides the same swell you see (the physics and the shader share one wave definition). It is tuned fast: about 300 kt flat out and 200 to 250 kt in cruise. It holds its pitch when you let go of the stick; wheeled aircraft never use a seaport and the floatplane never uses a runway
 - **Gliders and lift stations:** the **Ballerina** (about 85 kt cruise) and the **Perlan 2** have no engine and start high over the field. Thermals rise from warm land (strong at noon, weak in the morning and evening, none at night, weaker under cloud) and ridge lift rises on slopes facing the wind. A lift gauge shows the air's vertical speed with a beep in lift, and the in-game map (`M`) marks the **lift stations** (thermals) around you, about one every 3 km over land
+- **Airport search:** type a name or code in the map's search box to jump to an airport (and choose it, when the map is for choosing)
+- **Operating Manual:** a page of its own in the main menu with the controls, the screen and every aircraft
+- **Manoeuvre catalogue:** a separate, searchable reference page in the main menu with about 190 fighter manoeuvres, figures and tactics (aerobatics, dogfighting, defensive and offensive manoeuvres, post-stall flying, intercepts, formations, carrier operations, stall and spin recovery), each section marked with what FlySim does and does not model today
 - **Map zoom:** on the Fly map and the in-game map, scroll or use `+` / `-` to zoom up to 16 times, drag to pan, reset, or centre on the aircraft
 - **Gate departure:** start cold and dark at the stand, refuel and board through a working jet bridge, stay within weight and balance limits, push back (`T`), start the engines, taxi with ATC and a checklist, and take off
 - **Gate arrival:** land, vacate the runway, taxi in, park on the stand and deplane
@@ -92,6 +97,7 @@ Open **Settings** to tune it, and press `F3` in flight to see what is happening.
 - **Resolution:** *Auto* (the default) aims for 55 to 60 fps: it lowers the render resolution when frames run under about 55 fps (never below 65% on a real GPU) and raises it again with real headroom (over about 70 fps); *Smooth* is the same with a lower floor (60%) and a slightly higher target; *Native* always renders at full sharpness.
 - **Smooth cockpit screens:** the live cockpit displays are redrawn a couple per frame in turn, so they do not cause a periodic frame hitch. Terrain and sky share one baked noise texture instead of computing noise per pixel, and the ocean's far waves cost nothing beyond their range.
 - **Auto quality:** off by default. When on, the game also lowers the quality level by itself if it still cannot keep up at the lowest resolution.
+- **The sea tells you your height:** the water has swell lines, patches, wind streaks and flecks fixed to the world, each fading in only when it is big enough on screen, so as you descend the pattern spreads out and shows how high you are. The Low quality level keeps this texture and drops only the wave train, foam and ripples.
 - **No GPU:** if the browser reports software rendering (SwiftShader, llvmpipe and similar), the game starts at a low resolution on the Low quality level. Enabling hardware acceleration in the browser is the biggest single improvement.
 - **F3** shows frames per second, the slowest frames, draw calls, triangles, the quality level and render scale, GPU time per frame (where the browser can measure it) and the graphics card's name.
 
@@ -129,7 +135,7 @@ The full list is also on the **Controls** screen in the game.
 
 - **Free Flight:** everyone online shares one world, up to 24 pilots, scored by flying time (below).
 - **Air / Rally Races:** the Reno pylon race against other pilots: four pylons round Central, three laps, flown low. The server tracks the gates and gives finishing places; a finish counts for your career.
-- **Dogfight:** fighter jets only. Hold `J` to fire the guns at what is on your nose; the server decides what is hit. First to 10 kills wins the match.
+- **Dogfight:** fighter jets only. Hold `J` to fire the guns at what is on your nose. First to 10 kills wins the match. Choose **Online** (the server decides what is hit; needs an account) or **Single player**, one AI fighter that hunts you and shoots back, running in your browser with no server or account. The single-player dogfight also has **missiles** (`U`: a lock makes it guided, and without one it flies straight until its seeker sees a target; guns (`J`) fire whenever you hold the key), **flares** (`O`, a limited magazine with a pause between bursts) and **ejection** (hold `Backspace`). Your aircraft has an **integrity percentage**: at zero it explodes, and if you are still in it the score drops by 150, while ejecting first costs nothing. A **radar** scope at the bottom right shows nearby and oncoming enemies in every view, the cockpit included. **Locking on is automatic**: keep the enemy within about 22 degrees of your nose, between 0.3 and 5.5 km, for about a second (a ring fills at the centre of the screen), then `U` fires a guided missile. A banner and a tone warn you when the enemy's radar is **locking on** to you, when it has the **lock**, and when a **missile is inbound**. The bandit has a **health bar** above it, and hits are marked with flashes, camera shakes, sounds and smoke or flames on a damaged aircraft. You choose **Easy, Normal or Hard** (on Easy there is an option to **repair your aircraft in full after every kill**) and a **map**. Pausing stops the whole fight, the AI included. The three dogfight maps are worlds of their own (`?world=urban`, `?world=country`, `?world=naval`), with no coast or island edge: **Urban** is a flat plain of cities built from the building models with a big city and two airfields in the middle, **Countryside** is valleys, ridges and mountains with forests and villages, and **Naval** is open ocean with a carrier group. The original island is the fourth choice, where any airport can be the start. The AI flies the same flight model as you and starts from **another airfield or carrier** a few kilometres away: it takes off by itself after a few seconds and flies out to find you. There is no autopilot in a dogfight. Online dogfights have the radar, the integrity percentage and the hit effects, but not missiles, flares or ejection yet.
 
 **How it plays**
 
@@ -234,6 +240,8 @@ The engine sounds are real recordings (see Credits), blended over the synthesise
 
 The prop, ship and light-aircraft models are baked by `node scripts/prepare-props.mjs`, the warplanes, floatplane and gliders by `node scripts/prepare-warplanes.mjs [id]`, and the war-map relief by `node scripts/prepare-war-tile.mjs`.
 
+The dogfight lobby's top-down map pictures (`public/maps/map-*.png`) are baked from each world's own terrain by `node --import tsx scripts/bake-map-previews.ts <urban|country|naval|main>`; run it again if you change an arena.
+
 The 3D models in `public/models` are built from the original downloads (kept in `assets-src/`, which is git-ignored and not deployed) by `node scripts/prepare-f22.mjs`, `node scripts/prepare-aircraft.mjs [id]`, `node scripts/prepare-carrier.mjs` and `node scripts/prepare-buildings.mjs` (from the packs in `assets-src/scenery`). The mountain scenery is baked by `node scripts/prepare-terrain-tile.mjs` into `public/terrain/` and `src/world/terrain/tileData.ts`. You only need to run them to change a model.
 
 ## Project layout
@@ -242,7 +250,7 @@ The 3D models in `public/models` are built from the original downloads (kept in 
 src/
 ├── simulation/   Flight physics (forces, engines, ground contact), thermals and ridge lift (lift.ts), the sea swell (waves.ts)
 ├── config/       Aircraft, airports and world settings
-├── autopilot/    Autopilot holds, the landing assist and the fighter manoeuvres
+├── autopilot/    Autopilot holds and the landing assist
 ├── career/       XP, ranks and levels, certifications, achievements, progress, the Neon Auth client and the career store
 ├── game/         Modes, lessons, challenges, missions, races, maritime traffic, scoring and the landing coach
 ├── world/        Three.js scene: terrain, airports, aircraft, cockpits, scenery, sky, camera
@@ -250,12 +258,14 @@ src/
 ├── input/        Keyboard controls and hotkeys
 ├── audio/        Engine sound and callouts
 ├── session/      Flight session lifecycle
-├── net/          Multiplayer protocol, client and remote-pose smoothing
+├── net/          Multiplayer protocol, client and remote-pose smoothing, and the single-player dogfight (the AI pilot, its weapons and the radar contacts)
 └── state/        Zustand stores
 server/           Backend (Node + ws): HTTP API, Neon Auth token check, Postgres store, and the free / race / dogfight skies
 scripts/          Build-time tools that shrink the 3D models for the web
 public/models/    Web-ready 3D models and their licences (aircraft, carrier, traffic)
 public/terrain/   Baked colour map for the mountain scenery
+public/maps/      Top-down map pictures for the dogfight menu (see `scripts/bake-map-previews.ts`)
+docs/             Screenshots for this README, design records (adr/) and plans
 ```
 
 ## Contributing

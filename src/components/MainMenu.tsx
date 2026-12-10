@@ -22,6 +22,7 @@ const ICONS = {
   pick: 'M4 6h16M4 12h10M4 18h16',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8l-2-.5-1 3 2 1v2l-2 1 1 3 2-.5L7.5 18l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
   controls: 'M4 8h16v9H4zM8 12h2M14 12h2M7 5h10',
+  catalogue: 'M5 12c0-4 4-4 7 0s7 4 7 0-4-4-7 0-7 4-7 0z',
   help: 'M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-6a2 2 0 00-2 2v14a2 2 0 012-2h6z',
   multiplayer: 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5s4 2 4 5',
 } as const
@@ -80,13 +81,16 @@ export function MainMenu() {
   const goToFlyHub = useGameStore((s) => s.goToFlyHub)
   const goToMultiplayerHub = useGameStore((s) => s.goToMultiplayerHub)
   const openOverlay = useGameStore((s) => s.openOverlay)
+  const goToManual = useGameStore((s) => s.goToManual)
+  const goToCatalogue = useGameStore((s) => s.goToCatalogue)
 
   const actions: Action[] = [
     { label: 'Fly', hint: 'Commercial flights or your career', icon: ICONS.quick, run: goToFlyHub },
     { label: 'Multiplayer', hint: 'Free flight, air races or dogfights', icon: ICONS.multiplayer, run: goToMultiplayerHub },
     { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => openOverlay('settings') },
     { label: 'Controls', hint: 'Every key, in one list', icon: ICONS.controls, run: () => openOverlay('controls') },
-    { label: 'How It Works', hint: 'Learn the basics', icon: ICONS.help, run: () => openOverlay('howItWorks') },
+    { label: 'Manoeuvre Catalogue', hint: 'Fighter aerobatics, dogfighting and tactics', icon: ICONS.catalogue, run: goToCatalogue },
+    { label: 'Operating Manual', hint: 'Learn to fly, aircraft by aircraft', icon: ICONS.help, run: goToManual },
   ]
 
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAircraft } from '../config/aircraftCatalog'
 import { useGameStore } from '../state/gameStore'
-import { useMultiplayerStore } from '../state/multiplayerStore'
+import { holdEject, useMultiplayerStore } from '../state/multiplayerStore'
 import { formatTime } from './format'
 import './Multiplayer.css'
 
@@ -129,16 +129,19 @@ export function CrashPanel() {
   const reason = useMultiplayerStore((s) => s.crashReason)
   const respawn = useMultiplayerStore((s) => s.respawn)
   const quitToMenu = useGameStore((s) => s.quitToMenu)
+  const solo = useMultiplayerStore((s) => s.solo)
   if (!reason) return null
   const midAir = reason.startsWith('Mid-air collision')
+  const ejected = reason.startsWith('Ejected')
+  const destroyed = reason.startsWith('Your aircraft was destroyed')
   return (
     <div className="screen screen-center scrim" role="dialog" aria-modal="true" aria-label="Crashed">
       <div className="panel menu-panel mp-crash">
-        <h2>Crashed</h2>
+        <h2>{ejected ? 'You ejected' : destroyed ? 'Aircraft destroyed' : 'Crashed'}</h2>
         <p>{reason}</p>
-        <p className="mp-intro">
-          {midAir ? 'Both pilots crashed and both scores were reset.' : 'Your score was reset.'}
-        </p>
+        {!solo && (
+          <p className="mp-intro">{midAir ? 'Both pilots crashed and both scores were reset.' : 'Your score was reset.'}</p>
+        )}
         <div className="menu-buttons">
           <button type="button" className="btn primary" autoFocus onClick={respawn}>
             Respawn
@@ -187,12 +190,21 @@ export function ModeHud() {
   const race = useMultiplayerStore((s) => s.race)
   const combat = useMultiplayerStore((s) => s.combat)
   const lastHit = useMultiplayerStore((s) => s.lastHit)
+  const view = useMultiplayerStore((s) => s.soloView)
+  const notice = useMultiplayerStore((s) => s.notice)
+  const solo = useMultiplayerStore((s) => s.solo)
+  const ejecting = useMultiplayerStore((s) => s.ejecting)
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!lastHit) return
     const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, lastHit.until - performance.now()))
     return () => clearTimeout(t)
   }, [lastHit])
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, notice.until - performance.now()))
+    return () => clearTimeout(t)
+  }, [notice])
   if (!myId || mode === 'free') return null
   const name = (id: string) => roster.find((p) => p.id === id)?.name ?? '?'
 
@@ -219,15 +231,37 @@ export function ModeHud() {
   const mine = combat?.entries.find((e) => e.id === myId)
   const rows = [...(combat?.entries ?? [])].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
   const shown = lastHit && performance.now() < lastHit.until ? lastHit.text : null
+  const said = notice && performance.now() < notice.until ? notice.text : null
+  const integrity = Math.round(mine?.health ?? 100)
+  const critical = integrity <= 25
   return (
     <section className="panel mp-panel mp-chip" aria-label="Dogfight">
       <div className="mp-chip-row">
         <strong>Dogfight</strong>
         <span className="mp-chip-mult">first to {combat?.target ?? 10}</span>
       </div>
-      <div className="mp-health" role="progressbar" aria-label="Health" aria-valuenow={mine?.health ?? 100} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ width: `${mine?.health ?? 100}%` }} />
+      <div className={`mp-integrity ${critical ? 'critical' : ''}`}>
+        <span>Aircraft integrity</span>
+        <strong>{integrity}%</strong>
       </div>
+      <div className="mp-health" role="progressbar" aria-label="Aircraft integrity" aria-valuenow={integrity} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ width: `${integrity}%` }} />
+      </div>
+      {critical && integrity > 0 && <p className="mp-grade bad">Critical: hold Backspace to eject</p>}
+      {view && (
+        <>
+          <div className="mp-ammo">
+            <span title="Missiles (U)">Missiles {view.missiles_left}/4</span>
+            <span title="Flares (O)">Flares {view.flares_left}/12</span>
+            <span title="Score">Score {view.score}</span>
+          </div>
+          <p className={`mp-lock ${view.lock >= 1 ? 'locked' : view.lock > 0 ? 'tracking' : ''}`}>
+            {view.lock >= 1 ? 'LOCKED: U fires a guided missile' : view.lock > 0 ? 'Tracking…' : 'No lock: nose on the enemy'}
+            {view.missileWait > 0 && ` · missile ready in ${Math.ceil(view.missileWait)} s`}
+          </p>
+          {view.inbound && <p className="mp-warn flash">MISSILE INBOUND: flares (O)</p>}
+        </>
+      )}
       <ol className="mp-mini">
         {rows.map((r) => (
           <li key={r.id} className={r.id === myId ? 'me' : undefined}>
@@ -235,9 +269,25 @@ export function ModeHud() {
           </li>
         ))}
       </ol>
-      {combat?.winner && <p className="mp-grade good">{name(combat.winner)} wins the match</p>}
+      {combat?.winner && (
+        <p className="mp-grade good">
+          {name(combat.winner)} wins the match{view ? `. Your final score: ${view.score}` : ''}
+        </p>
+      )}
       {shown && <p className="mp-grade">{shown}</p>}
-      <p className="mp-panel-note">Hold J to fire the guns.</p>
+      {said && <p className="mp-grade bad">{said}</p>}
+      <p className="mp-panel-note">J guns · U missile · O flares · hold Backspace to eject</p>
+      {solo && (
+        <button
+          type="button"
+          className={`btn danger mp-eject ${ejecting ? 'holding' : ''}`}
+          onPointerDown={() => holdEject(true)}
+          onPointerUp={() => holdEject(false)}
+          onPointerLeave={() => holdEject(false)}
+        >
+          {ejecting ? 'Ejecting…' : 'Eject (hold)'}
+        </button>
+      )}
     </section>
   )
 }

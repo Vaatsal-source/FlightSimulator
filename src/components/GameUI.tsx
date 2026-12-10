@@ -9,9 +9,9 @@ import { AirportPicker, SetupSummary } from './AirportPicker'
 import { FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
 import { GliderVario } from './GliderVario'
-import { ManoeuvrePanel } from './ManoeuvrePanel'
 import { useTerrainLoad } from '../state/terrainLoad'
-import { IS_WAR_WORLD } from '../config/worldId'
+import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
+import { switchWorld } from '../state/worldSwitch'
 import { isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
@@ -25,9 +25,14 @@ import { MainMenu } from './MainMenu'
 import { LightningFlash } from './LightningFlash'
 import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
+import { DogfightRadar } from './DogfightRadar'
+import { LockReticle, LockWarning } from './LockWarning'
+import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
 import { MultiplayerHub } from './MultiplayerHub'
 import { CareerScreen } from './CareerScreen'
+import { OperatingManual } from './OperatingManual'
+import { ManoeuvreCatalogue } from './ManoeuvreCatalogue'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
@@ -43,18 +48,6 @@ const MODE_WHERE: Partial<Record<GameMode, string>> = {
   landing: 'Lands on your runway',
   rings: 'Fixed course',
 }
-
-/** The two maps are different worlds chosen when the page loads, so switching reloads it; the page opens on `screen` afterwards. */
-function switchWorld(toWar: boolean, screen: 'modeSelect' | 'flyHub' = 'modeSelect'): void {
-  try {
-    sessionStorage.setItem('flysim-goto', screen)
-  } catch {
-    // storage blocked: the page just opens on the main menu
-  }
-  const base = import.meta.env.BASE_URL
-  window.location.assign(toWar ? `${base}?world=war` : base)
-}
-
 
 interface FlyCardProps {
   label: string
@@ -107,8 +100,8 @@ function FlyHub() {
           title="Commercial Flight"
           blurb="Airports, cities and open sea. Fly airliners, the business jet and the trainer, or take the military fleet out for a spin."
           points={['Airliners, business jet, trainer and military aircraft', 'Passenger, cargo and medical jobs', 'Aircraft carriers to land on']}
-          go={IS_WAR_WORLD ? 'Go to the main island' : 'Choose aircraft'}
-          onGo={() => (IS_WAR_WORLD ? switchWorld(false) : goToModeSelect())}
+          go={IS_MAIN_WORLD ? 'Choose aircraft' : 'Go to the main island'}
+          onGo={() => (IS_MAIN_WORLD ? goToModeSelect() : switchWorld('main'))}
         />
         <FlyCard
           label="Career"
@@ -226,7 +219,7 @@ function PauseMenu() {
             Controls
           </button>
           <button type="button" className="btn" onClick={() => openOverlay('howItWorks')}>
-            How It Works
+            Operating Manual
           </button>
           <button type="button" className="btn danger" onClick={quitToMenu}>
             Main Menu
@@ -575,6 +568,10 @@ export function GameUI() {
       sessionStorage.removeItem('flysim-goto')
       if (goto === 'modeSelect') useGameStore.getState().goToModeSelect()
       else if (goto === 'flyHub') useGameStore.getState().goToFlyHub()
+      else if (goto === 'dogfight') {
+        useMultiplayerStore.getState().setMode('dogfight', true)
+        useGameStore.getState().goToMultiplayer()
+      }
     } catch {
       // storage blocked
     }
@@ -588,6 +585,8 @@ export function GameUI() {
   const weather = useGameStore((s) => s.settings.weather)
   // The 3D flight deck replaces the flat gauges in the cockpit view.
   const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
+  // The dogfight (online or against the AI) is about the fight: no airport tasks.
+  const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && (s.status === 'inSky' || s.status === 'reconnecting'))
   const online = useMultiplayerStore(
     (s) => s.status === 'inSky' || s.status === 'reconnecting' || s.connectionLost,
   )
@@ -601,13 +600,14 @@ export function GameUI() {
       {screen === 'multiplayer' && <MultiplayerLobby />}
       {screen === 'multiplayerHub' && <MultiplayerHub />}
       {screen === 'career' && <CareerScreen />}
+      {screen === 'manual' && <OperatingManual />}
+      {screen === 'catalogue' && <ManoeuvreCatalogue />}
       {screen === 'flight' && (
         <>
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
-          {showHud && <AutopilotPanel />}
-          {showHud && <ManoeuvrePanel />}
+          {showHud && !inDogfight && <AutopilotPanel />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />
           <GliderVario />
@@ -616,8 +616,12 @@ export function GameUI() {
               Loading terrain…
             </div>
           )}
-          {mode === 'freeFlight' && !IS_WAR_WORLD && <FreeJobs />}
+          {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && <FreeJobs />}
           {online && <MultiplayerHud />}
+          {inDogfight && <DogfightRadar />}
+          {inDogfight && <LockWarning />}
+          {inDogfight && <LockReticle />}
+          {inDogfight && <CombatFeedback />}
           {paused && <PauseMenu />}
         </>
       )}

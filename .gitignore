@@ -30,6 +30,14 @@ Thumbs.db
 assets-src/
 data/
 
+# Scratch files from local testing (screenshot scripts, test output, temporary captures)
+_shot*.mjs
+_*.tmp
+test-results/
+playwright-report/
+*.heapsnapshot
+*.cpuprofile
+
 # Local credentials and tool state: never pushed
 google-secret*
 *.rea.backup*

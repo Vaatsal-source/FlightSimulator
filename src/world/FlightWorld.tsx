@@ -15,6 +15,7 @@ import { Seaports } from './airport/Seaports'
 import { EdgeBackdrop } from './environment/EdgeBackdrop'
 import { CARRIER_SHIPS } from '../config/carrier'
 import { CrashEffects } from './effects/CrashEffects'
+import { CombatEffects } from './effects/CombatEffects'
 import { SonicEffects } from './effects/SonicEffects'
 import { WaterSpray } from './effects/WaterSpray'
 import { Storm } from './effects/Storm'
@@ -97,6 +98,7 @@ function WorldContent({
       {rings && <Rings course={rings} />}
       <AircraftModel renderState={renderState} cameraMode={cameraMode} shadows={profile.shadows} />
       <CrashEffects renderState={renderState} terrain={terrain} />
+      <CombatEffects renderState={renderState} />
       <SpeedStreaks renderState={renderState} quality={quality} />
       <SonicEffects renderState={renderState} />
       <WaterSpray renderState={renderState} />

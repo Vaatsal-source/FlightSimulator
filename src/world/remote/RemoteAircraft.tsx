@@ -11,7 +11,7 @@ import { AircraftModel } from '../aircraft/AircraftModel'
 /** Below this height above the ground a remote aircraft is drawn with its gear down. */
 const GEAR_DOWN_HEIGHT = 150
 /** Label height above the aircraft's centre (m). */
-const LABEL_LIFT = 6
+const LABEL_LIFT = 7
 
 function remoteRenderState(aircraftId: AircraftId): AircraftRenderState {
   return {
@@ -34,19 +34,22 @@ function remoteRenderState(aircraftId: AircraftId): AircraftRenderState {
   }
 }
 
-/** Screen-constant name tag drawn from a small canvas. */
+/**
+ * Screen-constant name tag drawn from a small canvas. In a dogfight it also carries the aircraft's integrity
+ * as a bar under the name (green to red); `health` is null outside a dogfight and the bar is left out.
+ */
 function useNameTag(name: string) {
   const tag = useMemo(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 256
-    canvas.height = 64
+    canvas.height = 96
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace
     const material = new SpriteMaterial({ map: texture, depthWrite: false, sizeAttenuation: false, transparent: true })
     const sprite = new Sprite(material)
-    sprite.scale.set(0.16, 0.04, 1)
+    sprite.scale.set(0.16, 0.06, 1)
     sprite.renderOrder = 10
-    const draw = (crashed: boolean) => {
+    const draw = (crashed: boolean, health: number | null) => {
       const g = canvas.getContext('2d')
       if (!g) return
       g.clearRect(0, 0, canvas.width, canvas.height)
@@ -55,10 +58,29 @@ function useNameTag(name: string) {
       g.textBaseline = 'middle'
       g.lineWidth = 6
       g.strokeStyle = 'rgba(0, 0, 0, 0.75)'
-      const text = crashed ? `${name} (crashed)` : name
-      g.strokeText(text, 128, 32, 248)
+      const text = crashed ? `${name} (down)` : name
+      g.strokeText(text, 128, 28, 248)
       g.fillStyle = crashed ? '#ff6b6b' : '#ffffff'
-      g.fillText(text, 128, 32, 248)
+      g.fillText(text, 128, 28, 248)
+      if (health !== null && !crashed) {
+        const f = Math.max(0, Math.min(1, health / 100))
+        const x = 38
+        const y = 56
+        const w = 180
+        const h = 16
+        g.fillStyle = 'rgba(0, 0, 0, 0.7)'
+        g.fillRect(x - 3, y - 3, w + 6, h + 6)
+        g.fillStyle = 'rgba(255, 255, 255, 0.15)'
+        g.fillRect(x, y, w, h)
+        // Green when healthy, amber in the middle, red when nearly gone.
+        g.fillStyle = `hsl(${Math.round(f * 120)}, 85%, 50%)`
+        g.fillRect(x, y, w * f, h)
+        g.font = 'bold 18px system-ui, sans-serif'
+        g.lineWidth = 4
+        g.strokeText(`${Math.round(health)}%`, 128, y + h / 2 + 1)
+        g.fillStyle = '#ffffff'
+        g.fillText(`${Math.round(health)}%`, 128, y + h / 2 + 1)
+      }
       texture.needsUpdate = true
     }
     return { sprite, texture, material, draw }
@@ -78,7 +100,8 @@ function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain:
   const [pose] = useState(createRemotePose)
   const group = useRef<Group>(null)
   const tag = useNameTag(entry.name)
-  const drawnCrashed = useRef<boolean | null>(null)
+  /** What the tag shows now, so the canvas is redrawn only when it changes. */
+  const drawn = useRef('')
 
   // Priority -1: before AircraftModel (priority 0) reads the render state.
   useFrame(() => {
@@ -108,9 +131,12 @@ function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain:
     rs.gearPosition = pose.onGround || height < GEAR_DOWN_HEIGHT ? 1 : 0
 
     tag.sprite.position.set(pose.position.x, pose.position.y + LABEL_LIFT, pose.position.z)
-    if (drawnCrashed.current !== pose.crashed) {
-      drawnCrashed.current = pose.crashed
-      tag.draw(pose.crashed)
+    const combat = useMultiplayerStore.getState().combat
+    const health = combat ? (combat.entries.find((e) => e.id === entry.id)?.health ?? null) : null
+    const key = `${pose.crashed}:${health === null ? '-' : Math.round(health)}`
+    if (drawn.current !== key) {
+      drawn.current = key
+      tag.draw(pose.crashed, health)
     }
   }, -1)
 

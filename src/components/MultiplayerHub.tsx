@@ -14,7 +14,7 @@ interface Choice {
 const CHOICES: Choice[] = [
   { id: 'free', title: 'Free Flight', blurb: 'Share the sky with other pilots: fly together, see each other, and score by flying well.', ready: true },
   { id: 'race', title: 'Air / Rally Races', blurb: 'The Reno pylon race against other pilots, scored by finishing place. Solo rally races and the weekly league are in Career.', ready: true },
-  { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets and guns, first to ten kills wins.', ready: true },
+  { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets and guns, first to ten kills wins. Play the computer on your own, or other pilots online.', ready: true },
 ]
 
 /** Multiplayer: pick free flight, the races or the dogfight. Needs an account so progress is saved. */
@@ -24,8 +24,11 @@ export function MultiplayerHub() {
   const setMode = useMultiplayerStore((s) => s.setMode)
   const user = useCareerStore((s) => s.user)
   const [signIn, setSignIn] = useState(false)
+  /** The dogfight asks one more question: against other pilots online, or against the computer. */
+  const [dogfight, setDogfight] = useState(false)
 
   const choose = (c: Choice) => {
+    if (c.id === 'dogfight') return setDogfight(true)
     if (c.id !== 'free' && !user) return setSignIn(true)
     setMode(c.id === 'free' ? 'free' : c.id)
     goToMultiplayer()
@@ -43,15 +46,52 @@ export function MultiplayerHub() {
           Back
         </button>
       </div>
+      {dogfight ? (
+        <div className="fly-cards" aria-label="Dogfight">
+          <button
+            type="button"
+            className="fly-card"
+            aria-label="Single player"
+            onClick={() => {
+              setMode('dogfight', true)
+              goToMultiplayer()
+            }}
+          >
+            <h3>Single player</h3>
+            <p>Fight one AI fighter. Same guns and rules as online: first to ten kills wins. No account or server needed.</p>
+            <span className="fly-go">Play</span>
+          </button>
+          <button
+            type="button"
+            className="fly-card"
+            aria-label="Online"
+            onClick={() => {
+              if (!user) return setSignIn(true)
+              setMode('dogfight')
+              goToMultiplayer()
+            }}
+          >
+            <h3>Online</h3>
+            <p>Dogfight other pilots in a shared sky.</p>
+            <span className="fly-go">{user ? 'Play' : 'Sign in to play'}</span>
+          </button>
+          <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setDogfight(false)}>
+            <h3>Back</h3>
+            <p>Choose another multiplayer mode.</p>
+            <span className="fly-go">Back</span>
+          </button>
+        </div>
+      ) : (
       <div className="fly-cards" aria-label="Multiplayer modes">
         {CHOICES.map((c) => (
           <button key={c.id} type="button" className="fly-card" aria-label={c.title} disabled={!c.ready} onClick={() => choose(c)}>
             <h3>{c.title}</h3>
             <p>{c.blurb}</p>
-            <span className="fly-go">{c.id !== 'free' && !user ? 'Sign in to play' : 'Play'}</span>
+            <span className="fly-go">{c.id === 'race' && !user ? 'Sign in to play' : 'Play'}</span>
           </button>
         ))}
       </div>
+      )}
       {signIn && <AuthDialog onClose={() => setSignIn(false)} />}
     </div>
   )

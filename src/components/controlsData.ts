@@ -1,4 +1,4 @@
-/** Key bindings shown in the HUD, the Controls panel and How It Works. Mirrors src/input. */
+/** Key bindings shown in the HUD, the Controls panel and the Operating Manual. Mirrors src/input. */
 
 export interface Binding {
   action: string
@@ -22,7 +22,7 @@ export const FLIGHT_BINDINGS: readonly Binding[] = [
   { action: 'Call the tug: pushback from the stand (T again to stop)', keys: 'T' },
   { action: 'Auto take-off: from a runway, takes off by itself and hands over to the autopilot climbing (press again to cancel)', keys: '8' },
   { action: 'Fly to airport: the autopilot flies to the airport chosen in the autopilot panel and lands there if asked (press again to cancel)', keys: '7' },
-  { action: 'Fighter manoeuvres: choose one / fly it (roll, barrel roll, loop, Immelmann, Split-S, break turn; press again to cancel)', keys: '4, 5 / 6' },
+  { action: 'Dogfight: guns (hold) / missile (needs a lock) / flares (limited, with a pause) / eject (hold)', keys: 'J / U / O / Backspace' },
   { action: 'Autoland: flies the approach to the runway ahead, flares, lands and stops on the runway (press again to cancel)', keys: '9' },
   { action: 'Landing assist: fly the approach to the runway ahead down to 100 ft, then hand over for the flare (press again to cancel)', keys: '0' },
 ]

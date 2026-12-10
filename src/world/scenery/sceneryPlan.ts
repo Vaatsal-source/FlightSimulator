@@ -7,6 +7,7 @@
  */
 
 import { AIRPORTS } from '../../config/airports'
+import { WORLD_ID } from '../../config/worldId'
 import { BUILDING_VARIANTS, buildingName, CITIES, CITY, RING_BAND, RING_GAP, cityHalfExtent, type BuildingKind, type CitySite } from '../../config/city'
 import type { AirportDef } from '../../config/airports'
 import { airportLayout, inRect, insideAirportSite, runwayEnds, toLocal } from '../../game/airportGeometry'
@@ -360,6 +361,8 @@ export function planAirportRing(a: AirportDef): CityPlan {
 }
 
 export function planScenery(terrain: TerrainSampler): SceneryPlan {
+  // The city arena is all city and the naval arena all sea: no villages, roads or wind farms.
+  if (WORLD_ID === 'urban' || WORLD_ID === 'naval') return { villages: [], roads: [], turbines: [], masts: [] }
   const rand = rng(WORLD.seed ^ 0x5eed)
   const half = WORLD.islandRadius - 2500
   const villages: Village[] = []

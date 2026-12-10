@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useAutopilotStore } from '../../state/autopilotStore'
 import { useGameStore } from '../../state/gameStore'
+import { useMultiplayerStore } from '../../state/multiplayerStore'
 import { handleHotkey } from '../hotkeys'
 
 const initial = useGameStore.getInitialState()
@@ -72,4 +73,20 @@ it('flight keys do nothing on the main menu', () => {
   expect(handleHotkey('KeyC')).toBe(false)
   expect(handleHotkey('Digit0')).toBe(false)
   expect(useAutopilotStore.getState().assistRequests).toBe(0)
+})
+
+describe('no autopilot in a dogfight', () => {
+  it('the autopilot keys (7, 8, 9, 0) work in free flight and do nothing in a dogfight', () => {
+    useGameStore.getState().startFlight('freeFlight')
+    useAutopilotStore.setState({ assistRequests: 0, autolandRequests: 0, takeoffRequests: 0, navRequests: 0 })
+    for (const k of ['Digit0', 'Digit9', 'Digit8', 'Digit7']) expect(handleHotkey(k)).toBe(true)
+    expect(useAutopilotStore.getState().autolandRequests).toBe(1)
+
+    useAutopilotStore.setState({ assistRequests: 0, autolandRequests: 0, takeoffRequests: 0, navRequests: 0 })
+    useMultiplayerStore.setState({ mode: 'dogfight', status: 'inSky' })
+    for (const k of ['Digit0', 'Digit9', 'Digit8', 'Digit7', 'Numpad9']) handleHotkey(k)
+    const a = useAutopilotStore.getState()
+    expect([a.assistRequests, a.autolandRequests, a.takeoffRequests, a.navRequests]).toEqual([0, 0, 0, 0])
+    useMultiplayerStore.setState({ mode: 'free', status: 'idle' })
+  })
 })

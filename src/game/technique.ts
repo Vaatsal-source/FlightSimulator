@@ -7,7 +7,7 @@
 
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import { HOME_AIRPORT_ID, getAirport } from '../config/airports'
-import { IS_WAR_WORLD } from '../config/worldId'
+import { IS_MAIN_WORLD } from '../config/worldId'
 import { runwayEnds } from './airportGeometry'
 import type { FlightPlace } from './spawns'
 
@@ -162,7 +162,7 @@ export function techniqueFor(id: AircraftId): Technique {
   const tail = tailStrikePitch(id)
   const maxGround = Math.min(12, tail - 2)
   const jet = ac.engineKind !== 'piston'
-  const airport = getAirport(IS_WAR_WORLD ? HOME_AIRPORT_ID : LESSON_AIRPORT[id])
+  const airport = getAirport(IS_MAIN_WORLD ? LESSON_AIRPORT[id] : HOME_AIRPORT_ID)
   return {
     aircraftId: id,
     rotateSpeed: ac.speeds.rotate,

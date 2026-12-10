@@ -6,14 +6,12 @@
 
 import { AutopilotController } from '../autopilot/Autopilot'
 import { AutoTakeoff } from '../autopilot/autoTakeoff'
-import { ManoeuvreDirector } from '../autopilot/manoeuvres'
-import { resetManoeuvres, useManoeuvreStore } from '../state/manoeuvreStore'
 import { useCareerStore } from '../career/careerStore'
 import { FlightRecorder } from '../career/recorder'
 import { useGameStore } from '../state/gameStore'
 import { LandingAssist } from '../autopilot/landingAssist'
 import { Navigator } from '../autopilot/navigator'
-import { getAircraft, isFighter } from '../config/aircraftCatalog'
+import { getAircraft } from '../config/aircraftCatalog'
 import { AP_MIN_HEIGHT } from '../autopilot/tuning'
 import type { AutopilotTargets, TargetField } from '../autopilot/types'
 import { getAircraftConfig } from '../config/aircraft'
@@ -130,8 +128,6 @@ export class FlightSession {
   private takeoffThrottle = 0
   /** Landing-assist key presses already handled, and the throttle the assist last set. */
   private assistRequestsSeen = 0
-  private readonly manoeuvre: ManoeuvreDirector
-  private manoeuvreRequestsSeen = 0
   private autolandRequestsSeen = 0
   private assistThrottle = 0
   private apActive = false
@@ -181,7 +177,11 @@ export class FlightSession {
   private resultDelay: number | null = null
   private reported = false
 
+  /** Closing or reloading the tab mid-flight still saves the flight's XP (the career writes to local storage at once). */
+  private readonly onPageHide = (): void => this.commitCareer()
+
   constructor(options: FlightSessionOptions) {
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide)
     this.terrainTarget = options.terrain ?? getTerrainSampler()
     this.mode = options.mode
     this.place = options.place ?? HOME_PLACE
@@ -196,7 +196,6 @@ export class FlightSession {
     this.flareAssistGain = getAircraftConfig(this.aircraftId).fbw ? 1 / (GRAVITY * 1.5) : 0.6
     this.onFinish = options.onFinish
     this.autopilot = new AutopilotController(this.aircraftId)
-    this.manoeuvre = new ManoeuvreDirector(this.aircraftId)
     this.landingAssist = new LandingAssist(this.aircraftId)
     this.autoTakeoff = new AutoTakeoff(this.aircraftId)
     this.recorder = this.newRecorder()
@@ -288,6 +287,7 @@ export class FlightSession {
     this.physics.reset(this.spawnAt(mode, place))
     this.timestep.reset()
     this.challenge = createChallenge(mode, this.ringView, place, this.aircraftId, this.job)
+    this.resultPaid = false
     this.syncKeyboard()
     this.telemetryClock = 0
     this.resultDelay = null
@@ -308,9 +308,6 @@ export class FlightSession {
     this.commitCareer()
     this.takeoffRequestsSeen = useAutopilotStore.getState().takeoffRequests
     this.autoTakeoff.cancel()
-    this.manoeuvre.cancel()
-    resetManoeuvres()
-    this.manoeuvreRequestsSeen = useManoeuvreStore.getState().requests
     this.navigator.cancel()
     this.navRequestsSeen = useAutopilotStore.getState().navRequests
     this.engineTogglesSeen = this.keyboard.engineToggles
@@ -408,48 +405,33 @@ export class FlightSession {
     })
   }
 
-  /** Fighter figures (keys 4-6): start the chosen one, or cancel the one flying; while one flies it sets the stick and throttle. */
-  private applyManoeuvre(controls: ControlInputs, dt: number): void {
-    if (!isFighter(this.aircraftId)) return
-    const store = useManoeuvreStore.getState()
-    if (store.requests !== this.manoeuvreRequestsSeen) {
-      this.manoeuvreRequestsSeen = store.requests
-      if (this.manoeuvre.active) {
-        this.manoeuvre.cancel('Manoeuvre cancelled')
-        useManoeuvreStore.setState({ view: null, message: 'Manoeuvre cancelled' })
-      } else if (this.autoTakeoff.active || this.landingAssist.active || this.navigator.active) {
-        useManoeuvreStore.setState({ message: 'Turn the assists and autopilot off first' })
-      } else {
-        const refusal = this.manoeuvre.engage(store.selected, this.physics.state)
-        useManoeuvreStore.setState({ message: refusal })
-        if (!refusal) {
-          // The autopilot drops out: the figure flies the stick.
-          useAutopilotStore.setState({ ap: false, athr: false })
-          this.apActive = false
-          this.athrActive = false
-        }
-      }
-    }
-    if (!this.manoeuvre.active) return
-    const ended = this.manoeuvre.update(this.physics.state, controls, dt)
-    if (ended) useManoeuvreStore.setState({ view: null, message: this.manoeuvre.note ?? 'Manoeuvre complete' })
-    else useManoeuvreStore.setState({ view: this.manoeuvre.view })
+  /** XP the flight has paid so far (its logbook line shows the total). */
+  private flightXp = 0
+  /** A task, mission or race result has been paid to the career. */
+  private resultPaid = false
+
+  /** Pay XP to the career as it is earned (a minute in the air, a landing, a task done), not at the end of the flight. */
+  private payLiveXp(): void {
+    const piece = this.recorder.checkpoint('Free flight')
+    if (piece) this.flightXp += useCareerStore.getState().flight(piece).xpGained
+    // A task, mission or race is paid the moment its result is known, not when the results screen closes.
+    if (this.challenge.result && !this.resultPaid) this.payResult()
   }
 
-  /** Hand the flight to the career (once) when it ends, is restarted or is left. */
-  private commitCareer(): void {
-    const r = this.recorder
-    if (!r.hasActivity) return
+  /** The XP of a finished race, mission or task, paid once. */
+  private payResult(): void {
+    this.resultPaid = true
     const result = this.challenge.result
+    if (!result) return
     const race = this.job?.race
-    if (race && result) {
+    if (race) {
       const finished = result.outcome === 'success'
       const career = useCareerStore.getState()
       career.race({ kind: race.kind, key: race.key, aircraft: this.aircraftId, finished, place: null, score: finished ? result.score : 0 })
       if (finished && race.league) void career.submitLeague(race.key, leagueScore(result.timeSec, race.parTime))
     }
     const plan = this.job?.mission
-    if (plan && result) {
+    if (plan) {
       useCareerStore.getState().mission({
         kind: plan.kind,
         id: plan.id,
@@ -460,13 +442,23 @@ export class FlightSession {
         night: useGameStore.getState().settings.timeOfDay === 'night',
       })
     }
-    if (this.mode === 'job' && result?.outcome === 'success') r.markJobDone()
+    if (this.mode === 'job' && result.outcome === 'success') this.recorder.markJobDone()
+  }
+
+  /** Hand the flight to the career (once) when it ends, is restarted or is left. */
+  private commitCareer(): void {
+    const r = this.recorder
+    if (!r.hasActivity) return
+    const result = this.challenge.result
+    if (result && !this.resultPaid) this.payResult()
     const title = result?.headline && this.mode !== 'freeFlight' ? result.headline : 'Free flight'
-    useCareerStore.getState().flight(r.summary(title, result && result.outcome === 'success' ? result.score : null))
+    useCareerStore.getState().flight({ ...r.summary(title, result && result.outcome === 'success' ? result.score : null), xpAlready: this.flightXp })
+    this.flightXp = 0
     this.recorder = this.newRecorder()
   }
 
   dispose(): void {
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide)
     this.commitCareer()
     this.keyboard.releaseAll()
     useGroundStore.getState().setRoute(null)
@@ -911,6 +903,7 @@ export class FlightSession {
       else controls.pitch = Math.max(controls.pitch, LAUNCH_PITCH)
     }
     this.recorder.update(this.physics.state, dt)
+    this.payLiveXp()
     this.handleGroundKeys()
     this.runServices(dt)
     if (this.parkingBrake) controls.brakes = 1
@@ -922,7 +915,6 @@ export class FlightSession {
     if (this.autoTakeoff.active) this.applyAutoTakeoff(controls)
     else if (this.landingAssist.active) this.applyLandingAssist(controls, dt)
     else this.applyAutopilot(controls, dt)
-    this.applyManoeuvre(controls, dt)
     const approach = this.challenge.approachAssists === true
     if (approach && !this.approachPhase) {
       // Entering the approach (from the start of a landing lesson, or after a circuit's

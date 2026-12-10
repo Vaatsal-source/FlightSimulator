@@ -191,6 +191,11 @@ export class TrafficPlanner {
     this.airports = (opts.airports ?? AIRPORTS).filter((a) => a.class !== 'carrier' && a.class !== 'seaport' && this.usableEnds(a).length > 0)
   }
 
+  /** Airliners need two airports to fly between: a world with fewer (the naval arena, a pair of short strips) has no airline traffic. */
+  get canFly(): boolean {
+    return this.airports.length >= 2
+  }
+
   private usableEnds(a: AirportDef): RunwayEnd[] {
     let ends = this.endsCache.get(a.id)
     if (!ends) {

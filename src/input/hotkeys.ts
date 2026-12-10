@@ -3,11 +3,10 @@
  * place that listens for these keys, so UI components must not add their own.
  */
 
-import { useManoeuvreStore } from '../state/manoeuvreStore'
 import { useEffect } from 'react'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
-import { inMultiplayer, setFiring, useMultiplayerStore } from '../state/multiplayerStore'
+import { dropFlares, fireMissile, holdEject, inMultiplayer, setFiring, useMultiplayerStore } from '../state/multiplayerStore'
 import type { CameraMode } from '../game/types'
 
 const CAMERA_KEYS: Record<string, CameraMode> = { Digit1: 'chase', Digit2: 'cockpit', Digit3: 'free' }
@@ -17,6 +16,12 @@ function isTextInput(target: EventTarget | null): boolean {
     target instanceof HTMLElement &&
     (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')
   )
+}
+
+/** In a dogfight (online or against the AI) the autopilot, auto take-off, fly-to and autoland keys do nothing: you fly it yourself. */
+function inDogfight(): boolean {
+  const mp = useMultiplayerStore.getState()
+  return mp.mode === 'dogfight' && (mp.status === 'inSky' || mp.status === 'reconnecting')
 }
 
 /** Returns true when the key was handled. Exported for tests. */
@@ -39,6 +44,7 @@ export function handleHotkey(code: string): boolean {
     else if (s.screen === 'flyHub' && code === 'Escape') s.goToMainMenu()
     else if (s.screen === 'career' && code === 'Escape') s.leaveCareer()
     else if (s.screen === 'multiplayerHub' && code === 'Escape') s.goToMainMenu()
+    else if ((s.screen === 'manual' || s.screen === 'catalogue') && code === 'Escape') s.goToMainMenu()
     else return false
     return true
   }
@@ -49,12 +55,12 @@ export function handleHotkey(code: string): boolean {
   else if (code === 'KeyH') s.toggleHud()
   else if (code === 'KeyI') s.toggleInstruments()
   else if (code === 'KeyM') s.openOverlay('map')
+  else if (code === 'KeyU') fireMissile()
+  else if (code === 'KeyO') dropFlares()
+  else if (/^(Digit|Numpad)[0789]$/.test(code) && inDogfight()) return true
   else if (code === 'Digit0' || code === 'Numpad0') useAutopilotStore.getState().requestAssist()
   else if (code === 'Digit9' || code === 'Numpad9') useAutopilotStore.getState().requestAutoland()
   else if (code === 'Digit8' || code === 'Numpad8') useAutopilotStore.getState().requestTakeoff()
-  else if (code === 'Digit4' || code === 'Numpad4') useManoeuvreStore.getState().step(-1)
-  else if (code === 'Digit5' || code === 'Numpad5') useManoeuvreStore.getState().step(1)
-  else if (code === 'Digit6' || code === 'Numpad6') useManoeuvreStore.getState().request()
   else if (code === 'Digit7' || code === 'Numpad7') useAutopilotStore.getState().requestNav()
   else return false
   return true
@@ -82,6 +88,11 @@ export function useHotkeys(): void {
         e.preventDefault()
         return
       }
+      if (e.code === 'Backspace' && !e.repeat && !isTextInput(e.target) && useMultiplayerStore.getState().solo) {
+        holdEject(true)
+        e.preventDefault()
+        return
+      }
       if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextInput(e.target)) {
         setFiring(true)
         return
@@ -92,12 +103,14 @@ export function useHotkeys(): void {
     }
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'KeyJ') setFiring(false)
+      if (e.code === 'Backspace') holdEject(false)
       if (handleBoardKey(e.code, false)) e.preventDefault()
     }
     // Releasing Tab in another window never arrives here: hide the board when focus leaves.
     const onBlur = () => {
       useMultiplayerStore.getState().setBoardVisible(false)
       setFiring(false)
+      holdEject(false)
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)

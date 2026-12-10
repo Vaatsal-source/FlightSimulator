@@ -40,7 +40,10 @@ describe('the flight recorder', () => {
     }
     // Let it settle on the ground for the two-second rule, then end the flight.
     for (let i = 0; i < 200; i++) session.frame(1 / 60, false)
-    expect(useCareerStore.getState().progress.stats.flights).toBe(0)
+    // The landing was paid the moment it settled, long before the flight ended.
+    const live = useCareerStore.getState().progress
+    expect(live.stats.landings).toBe(1)
+    expect(live.xp).toBeGreaterThan(40)
     session.dispose()
     const p = useCareerStore.getState().progress
     expect(JSON.stringify(p.stats), useAutopilotStore.getState().message ?? '').toContain('"flights":1')
@@ -65,5 +68,27 @@ describe('the flight recorder', () => {
     for (let i = 0; i < 120; i++) session.frame(1 / 60, false)
     session.dispose()
     expect(useCareerStore.getState().progress.stats.flights).toBe(0)
+  })
+
+  it('XP is paid as it is earned: a minute in the air pays at once, and ending the flight adds no second count', () => {
+    const place = { airportId: 'central', runwayEnd: '36' }
+    const session = new FlightSession({ mode: 'freeFlight', aircraft: 'trainer', place, onFinish: () => {} })
+    session.reset('freeFlight')
+    const end = getRunwayEnd(place.airportId, place.runwayEnd)
+    session.physics.reset({ position: { x: end.threshold.x, y: end.airport.elevation + 900, z: end.threshold.z }, headingDeg: end.headingDeg, pitchDeg: 0, airspeed: 50, throttle: 0.6, flaps: 0, onGround: false, gearUp: true })
+    session.keyboard.reset({ throttle: 0.6, flaps: 0, trim: 0, gear: 0 })
+    for (let t = 0; t < 50; t += 1 / 60) session.frame(1 / 60, false)
+    expect(useCareerStore.getState().progress.xp).toBe(0)
+    for (let t = 0; t < 20; t += 1 / 60) session.frame(1 / 60, false)
+    const mid = useCareerStore.getState().progress
+    expect(mid.xp).toBeGreaterThanOrEqual(1)
+    expect(mid.stats.flights).toBe(1)
+    session.dispose()
+    const end2 = useCareerStore.getState().progress
+    expect(end2.stats.flights).toBe(1)
+    expect(end2.stats.airSeconds).toBeGreaterThan(60)
+    expect(end2.xp).toBe(mid.xp)
+    expect(end2.logbook).toHaveLength(1)
+    expect(end2.logbook[0].xp).toBe(mid.xp)
   })
 })

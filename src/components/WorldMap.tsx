@@ -62,6 +62,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const units = useGameStore((s) => s.settings.units)
   const selectAirport = useGameStore((s) => s.selectAirport)
   const [hoverId, setHoverId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const size = WORLD.terrainSize
   const half = size / 2
   // Zoom and pan: the view is a square window of the map (centre and width in metres).
@@ -123,6 +124,20 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
     }, 0)
   }
   const wasDrag = () => drag.current?.moved === true
+  /** Airports matching the search box (name, ICAO-style code or class), best matches first. */
+  const q = query.trim().toLowerCase()
+  const found = q
+    ? AIRPORTS.filter((a) => `${a.name} ${a.code} ${a.id} ${AIRPORT_CLASS_LABEL[a.class]}`.toLowerCase().includes(q))
+        .sort((a, b) => Number(b.name.toLowerCase().startsWith(q) || b.code.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q) || a.code.toLowerCase().startsWith(q)))
+        .slice(0, 7)
+    : []
+  /** Show an airport: centre and zoom the map on it, and choose it when the map is for choosing. */
+  const goTo = (a: AirportDef) => {
+    setView(clampView({ w: Math.min(view.w, size / 10), cx: a.center.x, cz: a.center.z }))
+    setHoverId(a.id)
+    setQuery('')
+    if (canSelect) selectAirport(a.id)
+  }
   const vx = view.cx - view.w / 2
   /** A round length that fills about a quarter of the view. */
   const scaleM = [500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m <= view.w * 0.28).pop() ?? 500
@@ -177,6 +192,34 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
 
   return (
     <div className="map-zoom-wrap">
+    <div className="map-search">
+      <input
+        type="search"
+        value={query}
+        placeholder="Find an airport (name or code)"
+        aria-label="Find an airport"
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && found[0]) goTo(found[0])
+          if (e.key === 'Escape' && query) {
+            setQuery('')
+            e.stopPropagation()
+          }
+        }}
+      />
+      {found.length > 0 && (
+        <ul className="map-search-results" role="listbox" aria-label="Matching airports">
+          {found.map((a) => (
+            <li key={a.id}>
+              <button type="button" role="option" aria-selected="false" onClick={() => goTo(a)}>
+                <strong>{a.code}</strong> {a.name} <span>{AIRPORT_CLASS_LABEL[a.class]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {q && found.length === 0 && <p className="map-search-none">No airport matches “{query}”.</p>}
+    </div>
     <svg
       ref={svgRef}
       className={inline ? 'world-map inline' : 'world-map'}

@@ -2,6 +2,7 @@ import { getAircraft } from '../config/aircraftCatalog'
 import { CAMERA_MODES, type CameraMode } from '../game/types'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
+import { useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
 import { ApproachIndicator } from './Approach'
 import { CoachPanel } from './Coach'
@@ -63,6 +64,8 @@ export function Hud() {
   const cameraMode = useGameStore((s) => s.cameraMode)
   const setCameraMode = useGameStore((s) => s.setCameraMode)
   const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
+  // The dogfight radar sits at the bottom right (DogfightRadar.tsx): keep the right-hand column above it.
+  const radarUp = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status === 'inSky')
   const assist = useAutopilotStore((s) => s.assist)
   const apMessage = useAutopilotStore((s) => s.message)
   const lesson = t.lesson
@@ -74,7 +77,7 @@ export function Hud() {
   const flapsLabel = `${flapDetent(t.flaps)} (${Math.round(t.flapsDeg)}°)`
 
   return (
-    <div className={`hud${showInstruments ? ' with-instruments' : ''}`} data-testid="hud">
+    <div className={`hud${showInstruments ? ' with-instruments' : ''}${radarUp ? ' with-radar' : ''}`} data-testid="hud">
       <div className="hud-top">
         <div className="hud-camera" role="group" aria-label="Camera mode">
           {CAMERA_MODES.map((m) => (
@@ -218,7 +221,8 @@ export function Hud() {
         </div>
 
         <div className="hud-navgroup">
-          <Minimap />
+          {/* In a dogfight the radar (bottom right) is the situational display instead of the minimap. */}
+          {!radarUp && <Minimap />}
           {nav.nearest && (
             <div className="hud-nav" data-testid="hud-nav">
               {nav.nearest.code} {nav.nearest.name} · {formatDistance(nav.nearest.distance, units)} ·{' '}

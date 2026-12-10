@@ -6,6 +6,7 @@
 
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import type { AircraftState } from '../simulation/types'
+import { XP } from './xp'
 import type { FlightSummary, LandingRecord } from './progress'
 
 export interface RecorderContext {
@@ -33,6 +34,8 @@ export class FlightRecorder {
   private autoland = false
   private crashed = false
   private jobDone = false
+  /** What the career has been paid for so far (live saving): see checkpoint(). */
+  private taken = { airSeconds: 0, distanceM: 0, landings: 0, minutes: 0, crashed: false, jobDone: false, counted: false }
 
   constructor(private readonly aircraft: AircraftId, private readonly ctx: RecorderContext) {}
 
@@ -94,24 +97,51 @@ export class FlightRecorder {
     }
   }
 
+  /** Minutes of air time that have not been paid yet (the pay for air time stops at XP.minutesCap a flight). */
+  private minutesDue(): number {
+    return Math.max(0, Math.min(XP.minutesCap, Math.floor(this.airSeconds / 60)) - this.taken.minutes)
+  }
+
+  /**
+   * What is new since the last piece was taken, if any of it earns XP right now (a minute more in the air, a landing settled, a crash,
+   * a task done), else null. The FlightSession pays it to the career at once, so XP never waits for the end of the flight.
+   */
+  checkpoint(title: string): FlightSummary | null {
+    const t = this.taken
+    const due = this.minutesDue() > 0 || this.landings.length > t.landings || (this.crashed && !t.crashed) || (this.jobDone && !t.jobDone)
+    return due ? this.take(title, null, false) : null
+  }
+
   /** Worth saving: it flew, or landed. */
   get hasActivity(): boolean {
     return this.airSeconds >= 30 || this.landings.length > 0
   }
 
+  /** The rest of the flight, as the final piece (what the earlier checkpoints already paid is left out). */
   summary(title: string, score: number | null): FlightSummary {
-    return {
+    return this.take(title, score, true)
+  }
+
+  private take(title: string, score: number | null, log: boolean): FlightSummary {
+    const t = this.taken
+    const out: FlightSummary = {
       aircraft: this.aircraft,
-      airSeconds: this.airSeconds,
-      distanceM: this.distanceM,
+      airSeconds: this.airSeconds - t.airSeconds,
+      distanceM: this.distanceM - t.distanceM,
       maxAltitudeM: this.maxAltitudeM,
       maxSpeedMs: this.maxSpeedMs,
       maxMach: this.maxMach,
-      landings: [...this.landings],
-      crashed: this.crashed,
-      jobDone: this.jobDone,
+      landings: this.landings.slice(t.landings),
+      crashed: this.crashed && !t.crashed,
+      jobDone: this.jobDone && !t.jobDone,
       title,
       score,
+      minutesDue: this.minutesDue(),
+      airSecondsTotal: this.airSeconds,
+      newFlight: !t.counted,
+      log,
     }
+    this.taken = { airSeconds: this.airSeconds, distanceM: this.distanceM, landings: this.landings.length, minutes: t.minutes + out.minutesDue!, crashed: this.crashed, jobDone: this.jobDone, counted: true }
+    return out
   }
 }

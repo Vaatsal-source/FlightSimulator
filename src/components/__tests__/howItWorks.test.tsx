@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGameStore } from '../../state/gameStore'
 import { GameUI } from '../GameUI'
@@ -9,22 +9,23 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('How It Works page', () => {
-  it('opens from the main menu and closes with "Got it"', () => {
+describe('Operating manual', () => {
+  it('opens as a page from the main menu, without the fighter manoeuvres, and Back returns', () => {
     render(<GameUI />)
-    fireEvent.click(screen.getByRole('button', { name: 'How It Works' }))
-    const dialog = screen.getByRole('dialog', { name: 'How it works' })
-    expect(within(dialog).getByText('Your first flight')).toBeTruthy()
-    expect(within(dialog).getByText('Throttle up / down')).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Got it' }))
-    expect(useGameStore.getState().overlay).toBe('none')
+    fireEvent.click(screen.getByRole('button', { name: 'Operating Manual' }))
+    expect(useGameStore.getState().screen).toBe('manual')
+    expect(screen.getByText('Your first flight')).toBeTruthy()
+    expect(screen.queryByText('Fighter manoeuvres')).toBeNull()
+    expect(screen.queryByText('Split-S')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(useGameStore.getState().screen).toBe('mainMenu')
   })
 
   it('opens from the pause menu during a flight', () => {
     useGameStore.getState().startFlight('freeFlight')
     useGameStore.getState().pause()
     render(<GameUI />)
-    fireEvent.click(screen.getByRole('button', { name: 'How It Works' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Operating Manual' }))
     expect(useGameStore.getState().overlay).toBe('howItWorks')
     expect(useGameStore.getState().paused).toBe(true)
   })

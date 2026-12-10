@@ -338,7 +338,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) { .fly-card, .fly-card-art svg { transition: none; } .fly-card:hover { transform: none; } }
 
 /* ---- Free Flight tasks ---- */
-.freejobs { position: absolute; left: 16px; top: 96px; width: min(340px, calc(100% - 32px)); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; border-color: rgba(255, 110, 110, 0.35); background: rgba(24, 8, 10, 0.88); z-index: 5; }
+.freejobs { position: absolute; left: 176px; top: 140px; width: min(340px, calc(100% - 192px)); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; border-color: rgba(255, 110, 110, 0.35); background: rgba(24, 8, 10, 0.88); z-index: 5; }
 .freejobs-head { all: unset; cursor: pointer; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8rem; color: #ff6a6a; }
 .freejobs-label { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); }
 .freejobs-select { width: 100%; padding: 8px 10px; border-radius: 6px; background: #14080a; color: var(--text); border: 1px solid rgba(255, 110, 110, 0.4); font: inherit; }
@@ -461,14 +461,6 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .auth-field select { padding: 9px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: rgba(20,28,40,.9); color: inherit; font-size: 1rem; }
 .league-board { margin: 0 0 8px; padding-left: 0; list-style: none; }
 
-/* Fighter manoeuvres */
-.mv-panel { position: absolute; right: 12px; bottom: 12px; width: 190px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; border-radius: 10px; background: rgba(10, 16, 26, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); color: #e6edf6; font-size: 0.8rem; z-index: 6; pointer-events: auto; }
-.mv-head { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: 0.78rem; color: #ff8a7a; }
-.mv-list { display: grid; gap: 3px; }
-.mv-item { all: unset; cursor: pointer; padding: 3px 8px; border-radius: 6px; border: 1px solid transparent; }
-.mv-item:hover { background: rgba(255, 255, 255, 0.08); }
-.mv-item.on { background: rgba(224, 72, 60, 0.28); border-color: rgba(224, 72, 60, 0.7); }
-.mv-msg { color: #ffd479; font-size: 0.74rem; }
 
 /* Career: roomier boxes */
 .career-screen { padding: clamp(20px, 4vw, 56px); }
@@ -550,3 +542,55 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .fly-top .auth-chip { align-items: center; }
 .career-screen .fly-back, .career-screen .fly-top .btn { align-self: center; }
 .fly-top > .auth-chip { flex-wrap: nowrap; }
+
+/* Operating manual page */
+.manual-page { padding: clamp(20px, 4vw, 56px); }
+.manual-jump { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; }
+.manual-jump a { color: #8fc7ff; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
+.manual-body { max-width: 900px; padding: 28px 34px; }
+.manual-body h4 { margin: 18px 0 4px; font-size: 1.05rem; }
+
+/* Map: airport search */
+.map-search { position: absolute; left: 8px; top: 8px; width: min(320px, calc(100% - 70px)); z-index: 3; }
+.map-search input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(12, 20, 34, 0.9); color: #fff; font: inherit; font-size: 0.9rem; }
+.map-search input:focus { outline: 2px solid #7cc7ff; outline-offset: 1px; }
+.map-search-results { list-style: none; margin: 4px 0 0; padding: 4px; border-radius: 8px; background: rgba(12, 20, 34, 0.97); border: 1px solid rgba(255, 255, 255, 0.25); display: grid; gap: 2px; }
+.map-search-results button { all: unset; box-sizing: border-box; width: 100%; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; display: flex; gap: 8px; align-items: baseline; }
+.map-search-results button:hover, .map-search-results button:focus-visible { background: rgba(255, 255, 255, 0.14); }
+.map-search-results span { margin-left: auto; font-size: 0.72rem; opacity: 0.65; }
+.map-search-none { margin: 4px 0 0; padding: 6px 10px; border-radius: 8px; background: rgba(12, 20, 34, 0.95); font-size: 0.82rem; }
+
+/* Manoeuvre catalogue */
+.catalogue-page .catalogue-intro, .catalogue-page .catalogue-section { max-width: 980px; margin-bottom: 22px; }
+.catalogue-intro p { margin: 0; line-height: 1.6; }
+.catalogue-search { margin-top: 14px; max-width: 420px; }
+.catalogue-status { padding: 10px 14px; border-left: 3px solid #e0242a; background: rgba(255, 255, 255, 0.04); font-size: 0.9rem; }
+.catalogue-group { margin-top: 10px; }
+.catalogue-group h4 { margin: 8px 0 6px; font-size: 1rem; color: #ffb3a8; }
+.catalogue-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.catalogue-table th, .catalogue-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); vertical-align: top; }
+.catalogue-table thead th { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); }
+.catalogue-table tbody th { width: 30%; font-weight: 700; }
+.catalogue-milestones { display: grid; gap: 12px; padding-left: 22px; }
+.catalogue-milestones ul { columns: 2; margin: 6px 0 0; }
+@media (max-width: 700px) { .catalogue-milestones ul { columns: 1; } .catalogue-table tbody th { width: 38%; } }
+
+/* Catalogue: roomier boxes, buttons for the section jump */
+.catalogue-page { padding: clamp(20px, 4vw, 56px); }
+.catalogue-page .panel { padding: 28px 34px; display: flex; flex-direction: column; gap: 16px; }
+.catalogue-page .panel > p, .catalogue-page .panel h3, .catalogue-page .panel h4 { margin: 0; }
+.catalogue-page .catalogue-intro, .catalogue-page .catalogue-section { margin-bottom: 26px; }
+.catalogue-jump { display: flex; flex-wrap: wrap; gap: 10px; max-width: 980px; margin: 0 0 28px; }
+.catalogue-jump .btn { font-size: 0.78rem; padding: 10px 16px; }
+.catalogue-status { padding: 14px 18px; }
+.catalogue-group { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.catalogue-table th, .catalogue-table td { padding: 11px 16px; }
+.catalogue-milestones { gap: 18px; padding-left: 26px; }
+.catalogue-search { margin-top: 6px; }
+
+.catalogue-notes { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
+.catalogue-recipes { display: grid; gap: 16px; }
+.catalogue-recipe { padding: 18px 22px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; background: rgba(255, 255, 255, 0.03); display: flex; flex-direction: column; gap: 10px; }
+.catalogue-recipe h4 { margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.catalogue-recipe p { margin: 0; }
+.catalogue-recipe ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.5; }

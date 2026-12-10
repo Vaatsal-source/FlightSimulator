@@ -22,8 +22,8 @@ interface Plane {
  * are hidden.
  */
 export function TrafficFleet({ terrain, profile }: { terrain: TerrainSampler; profile: QualityProfile }) {
-  const count = profile.trafficCount
   const planner = useMemo(() => new TrafficPlanner({ seed: 1, heightAt: (x, z) => terrain.heightAt(x, z) }), [terrain])
+  const count = planner.canFly ? profile.trafficCount : 0
   const [planes, setPlanes] = useState<Plane[]>([])
   const clock = useRef(0)
   const pose = useRef<TrafficPose>({ visible: false, x: 0, y: 0, z: 0, headingDeg: 0, pitchDeg: 0, bankDeg: 0, onGround: true, speed: 0 })

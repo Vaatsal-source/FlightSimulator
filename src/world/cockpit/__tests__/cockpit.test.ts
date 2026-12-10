@@ -8,7 +8,8 @@ import { buildCockpit } from '../buildCockpit'
 import type { Ctx, PanelState } from '../canvasKit'
 import { cockpitSpecFor } from '../cockpitSpec'
 import { drawSixPack } from '../dialDraw'
-import { drawHud, drawMfd } from '../fighterDraw'
+import { drawHud, drawMfd, drawMfdNav } from '../fighterDraw'
+import { useMultiplayerStore } from '../../../state/multiplayerStore'
 import { drawEicas, drawMcp, drawPfd } from '../glassDraw'
 
 /** A canvas context that accepts any call and records the text drawn. */
@@ -189,5 +190,21 @@ describe('buildCockpit', () => {
     expect(cockpitSpecFor('f22').style).toBe('fighter')
     expect(cockpitSpecFor('trainer').style).toBe('light')
     expect(cockpitSpecFor('a350').style).toBe('airliner')
+  })
+})
+
+describe('the cockpit radar', () => {
+  it('the right-hand fighter display stays the compass, even in a dogfight (the radar is the bottom-right overlay)', () => {
+    const state = { t: { ...INITIAL_TELEMETRY }, units: 'imperial', speeds: getAircraft('f22').speeds, engines: 2, ap: { ap: false, athr: false, vertical: 'ALT', targets: { speed: 0, headingDeg: 0, altitude: 0, verticalSpeed: 0 } } } as unknown as PanelState
+    useMultiplayerStore.setState({ mode: 'free', status: 'idle' })
+    const compass = fakeCtx()
+    drawMfdNav(compass.ctx, 256, 256, state)
+    expect(compass.texts).toContain('HSD')
+    useMultiplayerStore.setState({ mode: 'dogfight', status: 'inSky', roster: [], myId: 'me' })
+    const radar = fakeCtx()
+    drawMfdNav(radar.ctx, 256, 256, state)
+    expect(radar.texts).toContain('HSD')
+    expect(radar.texts).not.toContain('RDR')
+    useMultiplayerStore.setState({ mode: 'free', status: 'idle' })
   })
 })

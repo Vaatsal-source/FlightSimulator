@@ -7,7 +7,7 @@
  * the ship, +Z towards the bow, +X to port. The landing deck is a rectangle on the flight deck, clear of the island.
  */
 
-import { IS_WAR_WORLD } from './worldId'
+import { WORLD_ID } from './worldId'
 
 /** Id of the first carrier (the one off the east coast). */
 export const CARRIER_ID = 'carrier'
@@ -76,21 +76,34 @@ function makeShip(id: string, code: string, name: string, headingDeg: number, de
 }
 
 /** The fleet: all in deep open water, well clear of the island, its islets and each other. */
-export const CARRIER_SHIPS: readonly CarrierShip[] = IS_WAR_WORLD
-  ? [
+export const CARRIER_SHIPS: readonly CarrierShip[] = (() => {
+  switch (WORLD_ID) {
+    case 'war':
       // The Warzone fleet: two ships in the open sea off the island's south and north-west coasts.
-      makeShip(CARRIER_ID, 'FWAC', 'Warhammer (carrier)', 90, { x: 2000, z: 33000 }),
-      makeShip('carrier-2', 'FWAD', 'Sentinel (carrier)', 45, { x: -33000, z: -25000 }),
-    ]
-  : [
+      return [makeShip(CARRIER_ID, 'FWAC', 'Warhammer (carrier)', 90, { x: 2000, z: 33000 }), makeShip('carrier-2', 'FWAD', 'Sentinel (carrier)', 45, { x: -33000, z: -25000 })]
+    case 'naval':
+      // The naval arena: a carrier group in open water round the origin, each ship with its escorts.
+      return [
+        makeShip('arena-carrier', 'FNAC', 'Resolute (carrier)', 0, { x: 0, z: 0 }),
+        makeShip('arena-carrier-2', 'FNAD', 'Valiant (carrier)', 35, { x: 7500, z: -6500 }),
+        makeShip('arena-carrier-3', 'FNAE', 'Steadfast (carrier)', 330, { x: -7000, z: -8500 }),
+      ]
+    case 'urban':
+    case 'country':
+      // The land arenas have no ships: one carrier far out of the way keeps the code that expects a first ship happy.
+      return [makeShip('arena-carrier', 'FUAC', 'Reserve (carrier)', 0, { x: 140000, z: 140000 })]
+    default:
       // Out in the open sea beyond the main island's coast, spread round the larger map.
-      makeShip(CARRIER_ID, 'FSAC', 'Colossus (carrier)', 120, { x: 122500, z: -21250 }),
-      makeShip('carrier-2', 'FSAD', 'Leviathan (carrier)', 300, { x: -75000, z: 122500 }),
-      makeShip('carrier-3', 'FSAE', 'Titan (carrier)', 75, { x: -137500, z: -21250 }),
-      makeShip('carrier-4', 'FSAF', 'Goliath (carrier)', 75, { x: 57500, z: -137500 }),
-      makeShip('carrier-5', 'FSAG', 'Behemoth (carrier)', 200, { x: 135000, z: 105000 }),
-      makeShip('carrier-6', 'FSAH', 'Juggernaut (carrier)', 250, { x: -45000, z: -140000 }),
-    ]
+      return [
+        makeShip(CARRIER_ID, 'FSAC', 'Colossus (carrier)', 120, { x: 122500, z: -21250 }),
+        makeShip('carrier-2', 'FSAD', 'Leviathan (carrier)', 300, { x: -75000, z: 122500 }),
+        makeShip('carrier-3', 'FSAE', 'Titan (carrier)', 75, { x: -137500, z: -21250 }),
+        makeShip('carrier-4', 'FSAF', 'Goliath (carrier)', 75, { x: 57500, z: -137500 }),
+        makeShip('carrier-5', 'FSAG', 'Behemoth (carrier)', 200, { x: 135000, z: 105000 }),
+        makeShip('carrier-6', 'FSAH', 'Juggernaut (carrier)', 250, { x: -45000, z: -140000 }),
+      ]
+  }
+})()
 
 export const isCarrierId = (id: string): boolean => CARRIER_SHIPS.some((c) => c.id === id)
 

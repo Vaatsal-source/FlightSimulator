@@ -81,7 +81,22 @@ let pushTimer: ReturnType<typeof setTimeout> | null = null
 export const useCareerStore = create<CareerState>()((set, get) => {
   const commit = (outcome: Outcome, title: string): Outcome => {
     writeJson(PROGRESS_KEY, outcome.progress)
-    set({ progress: outcome.progress, lastOutcome: outcome.xpGained > 0 || outcome.rankUp ? { ...outcome, title } : get().lastOutcome })
+    // XP now arrives in small pieces while you play: a piece that comes before the last one was dismissed is added to it.
+    const prev = get().lastOutcome
+    const next =
+      outcome.xpGained > 0 || outcome.rankUp
+        ? prev
+          ? {
+              ...outcome,
+              title,
+              xpGained: prev.xpGained + outcome.xpGained,
+              achievements: [...prev.achievements, ...outcome.achievements],
+              certifications: [...prev.certifications, ...outcome.certifications],
+              rankUp: outcome.rankUp ?? prev.rankUp,
+            }
+          : { ...outcome, title }
+        : prev
+    set({ progress: outcome.progress, lastOutcome: next })
     schedulePush()
     return outcome
   }

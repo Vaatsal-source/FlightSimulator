@@ -3,7 +3,6 @@ import { useFrame, useThree } from '@react-three/fiber'
 import {
   Color,
   Mesh,
-  MeshStandardMaterial,
   PlaneGeometry,
   ShaderMaterial,
   UniformsLib,
@@ -85,17 +84,19 @@ void main() {
   // Metres of sea one pixel covers along the view (about a 0.12 degree pixel), stretched at glancing angles.
   float foot = dist * 0.0022 / (V.y + 0.04);
 
-  // Fine octaves fade out with distance, so the far sea does not shimmer; beyond their range they cost nothing at all.
   vec2 s = vec2(0.0);
+  vec2 swell = vec2(0.0);
+  float foam = 0.0;
+#ifndef CHEAP
+  // Fine octaves fade out with distance, so the far sea does not shimmer; beyond their range they cost nothing at all.
   // The wave trains are bent by a slow warp, so the crests curve and bunch instead of running in dead-straight parallel lines.
   vec2 warp = (vec2(tNoise(p * 0.0035), tNoise(p * 0.0035 + 17.3)) - 0.5) * 90.0;
   p += warp;
 ${WAVE_CODE}
 
   s *= uChop;
-  vec2 swell = s;
+  swell = s;
   // Whitecaps break on the steepest crests (taken from the swell alone, before the ripples), broken up by a slow noise.
-  float foam = 0.0;
   if (dist < 6000.0) {
     float cap = tNoise(p * 0.05 + vec2(uTime * 0.03, 0.0));
     float crest = length(swell) + 0.4 * (cap - 0.5);
@@ -112,6 +113,8 @@ ${WAVE_CODE}
              + vec2(tNoise(q2 + vec2(0.37, 0.0)) - a2, tNoise(q2 + vec2(0.0, 0.37)) - a2) * 0.12);
   }
 
+#endif
+
   vec3 N = normalize(vec3(-s.x, 1.0, -s.y));
   float ndv = clamp(dot(N, V), 0.0, 1.0);
   float fres = mix(0.05, 1.0, pow(1.0 - ndv, 4.0));
@@ -126,14 +129,49 @@ ${WAVE_CODE}
   // Depth-free shallow tint: lighter at glancing angles and on wave faces, with broad patches of clearer and darker water.
   float patchTint = tNoise(p * 0.0011) - 0.5;
   float tint = clamp(0.2 + 0.55 * pow(1.0 - ndv, 1.5) + length(swell) * 1.2 + 0.28 * patchTint, 0.0, 1.0);
-  vec3 body = mix(uDeep, uShallow, tint) * uLight;
+  // Altitude cues: swell lines and sea texture at several scales, fixed to the world. A pixel-size test fades each scale in only when a
+  // pixel covers a small part of it (no shimmer), so from high up you see the broad swell and patches, and as you come down the lines
+  // spread apart, finer streaks and white flecks appear: how big and how far apart they look is how high you are.
+  float cue = 0.0;
+  float line = 0.0;
+  float fleck = 0.0;
+  if (dist < 30000.0) {
+    float f0 = 1.0 - smoothstep(130.0, 480.0, foot);
+    float f1 = 1.0 - smoothstep(26.0, 90.0, foot);
+    float f2 = 1.0 - smoothstep(7.0, 24.0, foot);
+    float f3 = 1.0 - smoothstep(1.8, 6.0, foot);
+    vec2 drift = vec2(uTime * 0.05, uTime * 0.02);
+    // Blotches (contrast stretched: the texture's values sit close to the middle).
+    float n0 = (tNoise(p * 0.0016 + 21.0) - 0.5) * 2.4;
+    float n1 = (tNoise(p * 0.0045 + drift * 0.1) - 0.5) * 2.4;
+    float n2 = (tNoise(p * 0.018 + drift * 0.4 + 3.1) - 0.5) * 2.4;
+    float n3 = (tNoise(p * 0.07 + drift + 7.7) - 0.5) * 2.4;
+    // Wind streaks: long thin lines along the wind, spacing about 30 m.
+    vec2 wd = vec2(0.8, 0.6);
+    vec2 wn = vec2(-wd.y, wd.x);
+    float streak = (tNoise(vec2(dot(p, wd) * 0.004, dot(p, wn) * 0.034) + 11.0) - 0.5) * 2.4;
+    cue = n0 * f0 * 0.45 + n1 * f1 * 0.5 + n2 * f2 * 0.45 + n3 * f3 * 0.4 + streak * f2 * 0.5;
+    // Swell lines: bright crests running across the wind, wavy rather than ruler-straight, at 90 m, 380 m and 1.5 km spacing. Their
+    // spacing on the screen is the clearest height cue there is.
+    float bend = (tNoise(p * 0.003 + 5.0) - 0.5) * 6.0;
+    float w1 = sin(dot(p, wn) * 0.0698 + bend * 1.0 + uTime * 0.6) * 0.5 + 0.5;
+    float w2 = sin(dot(p, wn * 0.9 + wd * 0.44) * 0.0165 + bend * 0.7 + uTime * 0.3) * 0.5 + 0.5;
+    float w3 = sin(dot(p, wn * 0.95 - wd * 0.31) * 0.0042 + bend * 0.5) * 0.5 + 0.5;
+    line = pow(w1, 7.0) * (1.0 - smoothstep(22.0, 70.0, foot)) * 0.6
+         + pow(w2, 6.0) * (1.0 - smoothstep(95.0, 320.0, foot)) * 0.6
+         + pow(w3, 5.0) * (1.0 - smoothstep(380.0, 1300.0, foot)) * 0.5;
+    // Small white flecks where the wind tears the tops off the waves; only near the surface.
+    fleck = smoothstep(0.76, 0.9, tNoise(p * 0.22 + drift * 2.0 + 5.3)) * f3 * (0.5 + uFoam);
+  }
+  tint = clamp(tint + cue * 0.55 + line * 0.5, 0.0, 1.0);
+  vec3 body = mix(uDeep, uShallow, tint) * uLight * (1.0 + cue * 0.3 + line * 0.45);
   // Light shining through the waves facing away from the sun: the crests glow a green-blue.
   float back = pow(max(dot(-V, uSunDir), 0.0), 3.0) * clamp(length(swell) * 5.0, 0.0, 1.0) * max(uSunDir.y, 0.0);
   body += uShallow * vec3(0.5, 0.95, 0.85) * (0.55 * back) * uLight;
   vec3 col = mix(body, sky, fres);
   // Foam: white, lit like the sky, and it shows through the glint.
   vec3 foamCol = mix(vec3(0.74, 0.8, 0.84), vec3(1.0), uLight) * (0.35 + 0.65 * uLight);
-  col = mix(col, foamCol, clamp(foam, 0.0, 1.0) * 0.85);
+  col = mix(col, foamCol, clamp(foam + fleck * 0.7, 0.0, 1.0) * 0.85);
 
   // Sun glitter: the sharp core is kept but capped, so it sparkles instead of burning white patches into the sea.
   float sd2 = sd * sd;
@@ -173,50 +211,45 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
 
   const material = useMemo(() => {
     const look = environmentFor('noon')
-    if (animated) {
-      return new ShaderMaterial({
-        uniforms: UniformsUtils.merge([
-          UniformsLib.fog,
-          {
-            uTime: { value: 0 },
-            uSunDir: { value: new Vector3() },
-            uSunColor: { value: new Color() },
-            uDeep: { value: new Color() },
-            uShallow: { value: new Color() },
-            uHorizon: { value: new Color() },
-            uZenith: { value: new Color() },
-            uLight: { value: look.waterLight },
-            uChop: { value: 1 },
-            uFoam: { value: 0.3 },
-            uNoiseTex: { value: getNoiseTexture() },
-          },
-        ]),
-        vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
-        fog: true,
-        transparent: true,
-      })
-    }
-    return new MeshStandardMaterial({ roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.86 })
+    return new ShaderMaterial({
+      uniforms: UniformsUtils.merge([
+        UniformsLib.fog,
+        {
+          uTime: { value: 0 },
+          uSunDir: { value: new Vector3() },
+          uSunColor: { value: new Color() },
+          uDeep: { value: new Color() },
+          uShallow: { value: new Color() },
+          uHorizon: { value: new Color() },
+          uZenith: { value: new Color() },
+          uLight: { value: look.waterLight },
+          uChop: { value: 1 },
+          uFoam: { value: 0.3 },
+          uNoiseTex: { value: getNoiseTexture() },
+        },
+      ]),
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      // The low tier skips the wave train, foam and ripples but keeps the sea texture and swell lines, so height can still be read.
+      defines: animated ? {} : { CHEAP: '' },
+      fog: true,
+      transparent: true,
+    })
   }, [animated])
 
   useEffect(() => {
     const look = environmentFor(timeOfDay, weather)
-    if (material instanceof ShaderMaterial) {
-      const u = material.uniforms
-      u.uSunDir.value.copy(look.sunDirection)
-      u.uSunColor.value.copy(displayColor(look.sunColor))
-      u.uDeep.value.copy(displayColor(look.waterDeep))
-      u.uShallow.value.copy(displayColor(look.waterShallow))
-      u.uHorizon.value.copy(displayColor(look.horizonColor))
-      u.uZenith.value.copy(displayColor(look.zenithColor))
-      u.uLight.value = look.waterLight
-      // Sea state follows the weather: a storm heaps the sea up and breaks it white.
-      u.uChop.value = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
-      u.uFoam.value = weather === 'thunderstorm' ? 1.2 : weather === 'overcast' ? 0.55 : weather === 'fog' ? 0.2 : 0.3
-    } else {
-      material.color.set(look.waterDeep).lerp(new Color(look.waterShallow), 0.35).multiplyScalar(look.waterLight)
-    }
+    const u = material.uniforms
+    u.uSunDir.value.copy(look.sunDirection)
+    u.uSunColor.value.copy(displayColor(look.sunColor))
+    u.uDeep.value.copy(displayColor(look.waterDeep))
+    u.uShallow.value.copy(displayColor(look.waterShallow))
+    u.uHorizon.value.copy(displayColor(look.horizonColor))
+    u.uZenith.value.copy(displayColor(look.zenithColor))
+    u.uLight.value = look.waterLight
+    // Sea state follows the weather: a storm heaps the sea up and breaks it white.
+    u.uChop.value = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
+    u.uFoam.value = weather === 'thunderstorm' ? 1.2 : weather === 'overcast' ? 0.55 : weather === 'fog' ? 0.2 : 0.3
   }, [material, timeOfDay, weather])
 
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -229,7 +262,7 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
     m.position.z = snapWaterCenter(camera.position.z)
     waveState.time = state.clock.elapsedTime
     waveState.chop = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
-    if (material instanceof ShaderMaterial) material.uniforms.uTime.value = state.clock.elapsedTime
+    material.uniforms.uTime.value = state.clock.elapsedTime
   })
 
   return <mesh ref={ref} geometry={geometry} material={material} position={[0, 0, 0]} renderOrder={1} frustumCulled={false} />

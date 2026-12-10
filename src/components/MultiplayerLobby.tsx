@@ -2,6 +2,12 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { AIRCRAFT_IDS, getAircraft, isFighter, type AircraftId } from '../config/aircraftCatalog'
 import { useCareerStore } from '../career/careerStore'
 import { RACE_AIRCRAFT } from '../game/races'
+import { DIFFICULTIES } from '../net/soloDogfight'
+import { DOGFIGHT_MAPS, mapForWorld, type DogfightMap } from '../game/dogfightMaps'
+import { AIRPORTS } from '../config/airports'
+import { IS_MAIN_WORLD, WORLD_ID } from '../config/worldId'
+import { switchWorld } from '../state/worldSwitch'
+import { runwayNeeded } from '../config/aircraftCatalog'
 import { AuthDialog } from './AuthPanel'
 import { getAirport } from '../config/airports'
 import { getRunwayEnd } from '../game/airportGeometry'
@@ -34,8 +40,16 @@ export function MultiplayerLobby() {
   const user = useCareerStore((s) => s.user)
   const selectAirport = useGameStore((s) => s.selectAirport)
   const [signIn, setSignIn] = useState(false)
-  const needsAccount = mode !== 'free'
-  const allowed = mode === 'dogfight' ? AIRCRAFT_IDS.filter(isFighter) : mode === 'race' ? RACE_AIRCRAFT.reno : AIRCRAFT_IDS
+  const solo = useMultiplayerStore((s) => s.solo)
+  const difficulty = useMultiplayerStore((s) => s.difficulty)
+  const setDifficulty = useMultiplayerStore((s) => s.setDifficulty)
+  const repairOnKill = useMultiplayerStore((s) => s.repairOnKill)
+  const setRepairOnKill = useMultiplayerStore((s) => s.setRepairOnKill)
+  const startSolo = useMultiplayerStore((s) => s.startSoloDogfight)
+  const needsAccount = mode !== 'free' && !solo
+  // The map is the world this page is running.
+  const map: DogfightMap | undefined = solo ? mapForWorld(WORLD_ID) : undefined
+  const allowed = mode === 'dogfight' ? AIRCRAFT_IDS.filter((id) => isFighter(id) && (map?.allows?.(id) ?? true)) : mode === 'race' ? RACE_AIRCRAFT.reno : AIRCRAFT_IDS
 
   // The race is flown at one field; the dogfight and free flight start where the pilot picks. A signed-in pilot flies under their account name.
   useEffect(() => {
@@ -64,7 +78,13 @@ export function MultiplayerLobby() {
     }
   }, [busy])
 
-  const join = () => (needsAccount && !user ? setSignIn(true) : joinSky(aircraftId))
+  /** Another map is another world: the page reloads into it (and comes back to this lobby). The same world just moves the start. */
+  const chooseMap = (m: DogfightMap) => {
+    if (m.world !== WORLD_ID) return switchWorld(m.world, 'dogfight')
+  }
+  /** Start places in this world that the chosen aircraft can use. */
+  const starts = AIRPORTS.filter((a) => runwayNeeded(getAircraft(aircraftId), a.class) !== Infinity && (a.class !== 'carrier' || WORLD_ID === 'naval'))
+  const join = () => (solo ? startSolo(aircraftId) : needsAccount && !user ? setSignIn(true) : joinSky(aircraftId))
   const onJoin = (e: FormEvent) => {
     e.preventDefault()
     join()
@@ -73,7 +93,7 @@ export function MultiplayerLobby() {
   return (
     <div className="screen screen-scroll">
       <div className="mode-header">
-        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? 'Multiplayer · Dogfight' : 'Multiplayer'}</h2>
+        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
         <button type="button" className="btn" onClick={goToMainMenu}>
           Back
         </button>
@@ -81,13 +101,46 @@ export function MultiplayerLobby() {
 
       <form className="panel mp-lobby" role="region" aria-label="Multiplayer" onSubmit={onJoin} noValidate>
         {mode === 'race' && <p className="mp-intro">The Reno air race: four pylons round Central, three laps, flown low. First through the last pylon wins the round. Your finish counts for your career.</p>}
-        {mode === 'dogfight' && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
+        {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. First to 10 kills wins the match; your result counts for your career.</p>}
+        {mode === 'dogfight' && !solo && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
         {mode === 'free' && <p className="mp-intro">
           One sky for everyone online. Your score is flying time times your multiplier: clean take-offs and soft
           landings raise it. Crash or touch another aircraft and it resets to zero. Hold Tab in flight to see
           everyone&apos;s score.
         </p>}
-        <div className="mp-fields">
+        {solo && (
+          <div className="dg-maps" role="radiogroup" aria-label="Map">
+            {DOGFIGHT_MAPS.map((m) => (
+              <button key={m.id} type="button" role="radio" aria-checked={map?.id === m.id} className={`dg-map ${map?.id === m.id ? 'on' : ''}`} disabled={busy} onClick={() => chooseMap(m)}>
+                <img src={`${import.meta.env.BASE_URL}${m.image}`} alt={`Map of ${m.name}`} loading="lazy" />
+                <strong>{m.name}</strong>
+                <em>Map view: {m.area}</em>
+                <span>{m.blurb}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="mp-fields solo-fields">
+          {solo && (
+            <div className="field" role="radiogroup" aria-label="Difficulty">
+              <span className="field-label">Difficulty</span>
+              <div className="mp-difficulty">
+                {DIFFICULTIES.map((d) => (
+                  <button key={d} type="button" role="radio" aria-checked={difficulty === d} className={`btn ${difficulty === d ? 'primary' : ''}`} disabled={busy} onClick={() => setDifficulty(d)}>
+                    {d === 'easy' ? 'Easy' : d === 'normal' ? 'Normal' : 'Hard'}
+                  </button>
+                ))}
+              </div>
+              {difficulty === 'easy' && (
+                <label className="mp-repair">
+                  <input type="checkbox" checked={repairOnKill} disabled={busy} onChange={(e) => setRepairOnKill(e.target.checked)} />
+                  Repair my aircraft fully after every kill
+                </label>
+              )}
+              <span className="note">{difficulty === 'easy' ? 'A slow, poor shot with one missile and no flares. You take less damage.' : difficulty === 'normal' ? 'A fair opponent: some missiles, a few flares.' : 'A quick, accurate pilot with all its weapons.'}</span>
+            </div>
+          )}
+          {!solo && (
           <label className="field" htmlFor={`${uid}-name`}>
             <span className="field-label">Pilot name</span>
             <input
@@ -104,6 +157,7 @@ export function MultiplayerLobby() {
               }}
             />
           </label>
+          )}
           <label className="field" htmlFor={`${uid}-aircraft`}>
             <span className="field-label">Aircraft</span>
             <select
@@ -123,12 +177,26 @@ export function MultiplayerLobby() {
         </div>
       </form>
 
-      {mode !== 'race' && <AirportPicker />}
+      {mode !== 'race' && (!solo || IS_MAIN_WORLD) && <AirportPicker />}
+      {solo && !IS_MAIN_WORLD && (
+        <div className="panel mp-lobby">
+          <div className="field" role="radiogroup" aria-label="Start">
+            <span className="field-label">Start from</span>
+            <div className="mp-difficulty">
+              {starts.map((a) => (
+                <button key={a.id} type="button" role="radio" aria-checked={airportId === a.id} className={`btn ${airportId === a.id ? 'primary' : ''}`} disabled={busy} onClick={() => selectAirport(a.id)}>
+                  {a.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="panel mp-join-bar">
         <span className="mp-join-where">{spawn}</span>
         <button type="button" className="btn primary" disabled={busy} onClick={join}>
-          {needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
+          {solo ? 'Start the dogfight' : needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
         </button>
         <p className="mp-status" role="status">
           {busy ? (slow ? 'Waking up the multiplayer server... this can take up to a minute.' : 'Connecting...') : ''}

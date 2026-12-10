@@ -16,7 +16,7 @@ import { CAMERA_MODES, type CameraMode, type FlightResult, type GameMode } from 
 import { WIND_SETTINGS, type WindSetting } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/types'
 
-export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'flight' | 'results'
+export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'catalogue' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -108,6 +108,8 @@ export interface GameState {
   goToMultiplayerHub(): void
   /** Career mode: profile, missions, licences, achievements and the league. */
   goToCareer(): void
+  goToManual(): void
+  goToCatalogue(): void
   /** Back from the Career screen: to the screen it was opened from (the main menu or the Fly page). */
   leaveCareer(): void
   openOverlay(overlay: Exclude<Overlay, 'none'>): void
@@ -280,6 +282,8 @@ export const useGameStore = create<GameState>()(
         if (get().screen !== 'career') careerFrom = get().screen === 'mainMenu' ? 'mainMenu' : 'flyHub'
         set({ screen: 'career', overlay: 'none', paused: false, result: null, newBest: false })
       },
+      goToManual: () => set({ screen: 'manual', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCatalogue: () => set({ screen: 'catalogue', overlay: 'none', paused: false, result: null, newBest: false }),
       leaveCareer: () => (careerFrom === 'mainMenu' ? get().goToMainMenu() : get().goToFlyHub()),
       openOverlay: (overlay) => set({ overlay }),
       closeOverlay: () => set({ overlay: 'none' }),

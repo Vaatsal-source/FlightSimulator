@@ -20,17 +20,10 @@ function BindingTable({ caption, rows }: { caption: string; rows: readonly Bindi
   )
 }
 
-/** Beginner's guide: how the aircraft flies, the controls, the HUD and the modes. */
-export function HowItWorks() {
-  const closeOverlay = useGameStore((s) => s.closeOverlay)
+/** The manual's sections: flying, the controls, the screen, and the aircraft. */
+export function ManualBody() {
   return (
-    <div className="screen screen-center scrim overlay" role="dialog" aria-modal="true" aria-label="How it works">
-      <div className="panel dialog-panel guide-panel">
-        {/* Focus the heading, not the bottom button, so the guide opens at the top. */}
-        <h2 tabIndex={-1} autoFocus>
-          How it works
-        </h2>
-
+    <>
         <section className="guide-section">
           <h3>Flight School</h3>
           <p>
@@ -304,6 +297,22 @@ export function HowItWorks() {
             ring and the crash. Set the volume in Settings.
           </p>
         </section>
+    </>
+  )
+}
+
+/** The manual as a dialog (from the pause menu during a flight). */
+export function HowItWorks() {
+  const closeOverlay = useGameStore((s) => s.closeOverlay)
+  return (
+    <div className="screen screen-center scrim overlay" role="dialog" aria-modal="true" aria-label="Operating manual">
+      <div className="panel dialog-panel guide-panel">
+        {/* Focus the heading, not the bottom button, so the manual opens at the top. */}
+        <h2 tabIndex={-1} autoFocus>
+          Operating manual
+        </h2>
+
+        <ManualBody />
 
         <div className="menu-buttons row">
           <button type="button" className="btn primary" onClick={closeOverlay}>

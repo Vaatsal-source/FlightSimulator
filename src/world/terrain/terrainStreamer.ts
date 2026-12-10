@@ -10,7 +10,7 @@
  */
 
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Material } from 'three'
-import { IS_WAR_WORLD } from '../../config/worldId'
+import { WORLD_ID } from '../../config/worldId'
 import { buildChunk, type ChunkData } from './chunkBuilder'
 import type { ChunkJob, ChunkResult } from './chunkProtocol'
 import { MAX_LEVEL, chunkDistance, chunkKey, chunkSize, chunkVisible, shouldSplit } from './lod'
@@ -97,10 +97,17 @@ export class TerrainStreamer {
     const count = Math.max(1, Math.min(3, hc - 1))
     try {
       for (let i = 0; i < count; i++) {
-        // Two entry files because Vite wants the worker options static; the Warzone one tells the worker which world it builds.
-        const worker = IS_WAR_WORLD
-          ? new Worker(new URL('./terrainWorkerWar.ts', import.meta.url), { type: 'module' })
-          : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
+        // One entry file per world (Vite wants the worker options static); each tells the worker which world it builds.
+        const worker =
+          WORLD_ID === 'war'
+            ? new Worker(new URL('./terrainWorkerWar.ts', import.meta.url), { type: 'module' })
+            : WORLD_ID === 'urban'
+              ? new Worker(new URL('./terrainWorkerUrban.ts', import.meta.url), { type: 'module' })
+              : WORLD_ID === 'country'
+                ? new Worker(new URL('./terrainWorkerCountry.ts', import.meta.url), { type: 'module' })
+                : WORLD_ID === 'naval'
+                  ? new Worker(new URL('./terrainWorkerNaval.ts', import.meta.url), { type: 'module' })
+                  : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
         const slot = this.workers.length
         this.inflight.push(new Map())
         worker.onmessage = (e: MessageEvent<ChunkResult>) => this.onResult(slot, e.data.data)

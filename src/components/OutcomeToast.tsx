@@ -1,9 +1,17 @@
+import { useEffect } from 'react'
 import { useCareerStore } from '../career/careerStore'
 
 /** "You earned…" panel after a flight, mission or race: XP, rank-ups, new licences and achievements. */
 export function OutcomeToast() {
   const outcome = useCareerStore((s) => s.lastOutcome)
   const dismiss = useCareerStore((s) => s.dismissOutcome)
+  // Plain XP fades by itself (it arrives every minute or so while flying); a promotion, licence or achievement waits for OK.
+  const plain = outcome !== null && !outcome.rankUp && outcome.certifications.length === 0 && outcome.achievements.length === 0
+  useEffect(() => {
+    if (!outcome || !plain) return
+    const t = setTimeout(dismiss, 6000)
+    return () => clearTimeout(t)
+  }, [outcome, plain, dismiss])
   if (!outcome) return null
   return (
     <div className="outcome-toast" role="status">

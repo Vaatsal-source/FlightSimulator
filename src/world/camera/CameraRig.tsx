@@ -52,6 +52,7 @@ interface RigState {
   fovKick: number
   /** The last crash the camera has felt, and how hard it is still shaking. */
   crashSeen: number
+  hitSeen: number
   shake: number
   /** Mach number last frame, to feel the sound barrier go by. */
   lastMach: number
@@ -88,6 +89,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     dist: 25,
     fovKick: 0,
     crashSeen: fxBus.crash.id,
+    hitSeen: fxBus.hitShake.id,
     shake: 0,
     lastMach: 0,
   })
@@ -265,12 +267,17 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
       r.crashSeen = fxBus.crash.id
       r.shake = Math.min(1, fxBus.crash.speed / 110)
     }
+    // Rounds or a missile hitting your aircraft shake the view: the cockpit trembles and tilts.
+    if (fxBus.hitShake.id !== r.hitSeen) {
+      r.hitSeen = fxBus.hitShake.id
+      r.shake = Math.max(r.shake, fxBus.hitShake.strength)
+    }
     if (r.shake > 0.01) {
-      const k = r.shake * (mode === 'cockpit' ? 0.4 : 1.1)
+      const k = r.shake * (mode === 'cockpit' ? 0.7 : 1.1)
       camera.position.x += (Math.random() - 0.5) * k
       camera.position.y += (Math.random() - 0.5) * k
       camera.position.z += (Math.random() - 0.5) * k
-      if (mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.12 * r.shake)
+      if (mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.2 * r.shake)
       r.shake *= Math.exp(-2.8 * dt)
     }
     r.mode = mode

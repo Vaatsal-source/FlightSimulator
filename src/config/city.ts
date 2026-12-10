@@ -4,6 +4,9 @@
  * Pure constants, shared by the tree placement (no trees in the city), the scenery plan and the renderer.
  */
 
+import { URBAN_CITIES } from './arenas'
+import { WORLD_ID } from './worldId'
+
 export const CITY = {
   x: -38500,
   z: 31500,
@@ -29,7 +32,7 @@ export interface CitySite {
 
 /** Big cities beside the international airports, on flat low ground found by probing the terrain (clear of every airport and approach path). */
 const BIG = { blocks: 15, pitch: 150, lot: 118, tall: 1.7 } as const
-export const CITIES: readonly CitySite[] = [
+const MAIN_CITIES: readonly CitySite[] = [
   CITY,
   { x: 3000, z: 50000, yaw: 0.2, ...BIG }, // Bluewater
   { x: -36750, z: -43750, yaw: 0.6, ...BIG }, // Cape Haven
@@ -38,6 +41,9 @@ export const CITIES: readonly CitySite[] = [
   { x: -11000, z: 48000, yaw: 0.3, blocks: 11, pitch: 150, lot: 118, tall: 1.4 }, // Southgate
   { x: -49750, z: -5000, yaw: 0.7, blocks: 11, pitch: 150, lot: 118, tall: 1.4 }, // Westport
 ]
+
+/** The cities of this world: the main island's, the urban arena's, or none (the other worlds have no cities). */
+export const CITIES: readonly CitySite[] = WORLD_ID === 'main' ? MAIN_CITIES : WORLD_ID === 'urban' ? URBAN_CITIES : []
 
 /** Half the width of the square that holds a city's whole grid, whatever its rotation (m). */
 export const cityHalfExtent = (c: CitySite): number => ((c.blocks * c.pitch) / 2) * Math.SQRT2
@@ -55,7 +61,7 @@ export const buildingName = (kind: BuildingKind, n: number): string => `${kind}-
  * International airports that have a city all round them: behind the wall (and a road's width of clear ground) a band of buildings runs right round the
  * airport, low-rise and mid-rise next to it and taller blocks further out. Cape Haven and Bluewater.
  */
-export const AIRPORT_RING_IDS: readonly string[] = ['capehaven', 'bluewater']
+export const AIRPORT_RING_IDS: readonly string[] = WORLD_ID === 'main' ? ['capehaven', 'bluewater'] : WORLD_ID === 'urban' ? ['metro', 'harbourside'] : []
 /** Clear ground between the airport's flat site and its ring of buildings, and the depth of the ring (m). */
 export const RING_GAP = 150
 export const RING_BAND = 560

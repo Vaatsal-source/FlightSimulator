@@ -52,10 +52,11 @@ export const AIRPORT_CLASS_LABEL: Record<AirportClass, string> = {
 }
 
 import { CARRIER_DECK, CARRIER_SHIPS } from './carrier'
-import { IS_WAR_WORLD } from './worldId'
+import { COUNTRY_AIRPORTS, URBAN_AIRPORTS } from './arenas'
+import { WORLD_ID } from './worldId'
 
 /** The original airport; spawns, challenges and the ring course default to it. */
-export const HOME_AIRPORT_ID = IS_WAR_WORLD ? 'ironcrest' : 'central'
+export const HOME_AIRPORT_ID: string = { main: 'central', war: 'ironcrest', urban: 'metro', country: 'highland', naval: 'arena-carrier' }[WORLD_ID]
 
 /** The Warzone island's airfields, on the flattest ground of the baked relief (found by scripts probing the height grid). */
 const WAR_AIRPORTS: readonly AirportDef[] = [
@@ -456,7 +457,9 @@ const CARRIER_AIRPORTS: readonly AirportDef[] = CARRIER_SHIPS.map(
     }),
   )
 
-export const AIRPORTS: readonly AirportDef[] = [...(IS_WAR_WORLD ? WAR_AIRPORTS : MAIN_AIRPORTS), ...CARRIER_AIRPORTS]
+const LAND_AIRPORTS: readonly AirportDef[] = { main: MAIN_AIRPORTS, war: WAR_AIRPORTS, urban: URBAN_AIRPORTS, country: COUNTRY_AIRPORTS, naval: [] }[WORLD_ID]
+
+export const AIRPORTS: readonly AirportDef[] = [...LAND_AIRPORTS, ...CARRIER_AIRPORTS]
 
 export function getAirport(id: string): AirportDef {
   const a = AIRPORTS.find((x) => x.id === id)

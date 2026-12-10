@@ -35,6 +35,17 @@ export interface FlightSummary {
   jobDone: boolean
   title: string
   score: number | null
+  /**
+   * Live saving: a flight is paid in pieces while it goes on (see FlightRecorder.checkpoint), so each summary holds only what is new.
+   * `minutesDue` is the minutes of air time not yet paid, `airSecondsTotal` the flight's air time so far, `newFlight` false after the
+   * flight has been counted once, `log` false for a piece that is not the end of the flight (no logbook line), and `xpAlready` the XP
+   * the earlier pieces paid (so the logbook line shows the whole flight).
+   */
+  minutesDue?: number
+  airSecondsTotal?: number
+  newFlight?: boolean
+  log?: boolean
+  xpAlready?: number
 }
 
 export interface Outcome {
@@ -88,7 +99,7 @@ function finish(p: PlayerProgress, xp: number, entry: { aircraft: AircraftId; ti
 export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.now()): Outcome {
   const p = clone(prev)
   const s = p.stats
-  s.flights += 1
+  if (f.newFlight !== false) s.flights += 1
   s.airSeconds += f.airSeconds
   s.distanceM += f.distanceM
   s.maxAltitudeM = Math.max(s.maxAltitudeM, f.maxAltitudeM)
@@ -96,8 +107,8 @@ export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.
   s.maxMach = Math.max(s.maxMach, f.maxMach)
   if (f.crashed) s.crashes += 1
   if (GLIDERS.includes(f.aircraft)) s.gliderSeconds += f.airSeconds
-  if (!s.aircraftFlown.includes(f.aircraft) && f.airSeconds >= 30 && AIRCRAFT_IDS.includes(f.aircraft)) s.aircraftFlown.push(f.aircraft)
-  let xp = f.crashed ? 0 : Math.min(XP.minutesCap, Math.floor(f.airSeconds / 60)) * XP.perMinute
+  if (!s.aircraftFlown.includes(f.aircraft) && (f.airSecondsTotal ?? f.airSeconds) >= 30 && AIRCRAFT_IDS.includes(f.aircraft)) s.aircraftFlown.push(f.aircraft)
+  let xp = f.crashed ? 0 : (f.minutesDue ?? Math.min(XP.minutesCap, Math.floor(f.airSeconds / 60))) * XP.perMinute
   for (const l of f.landings) {
     s.landings += 1
     if (l.sink < 1.0) s.butterLandings += 1
@@ -115,7 +126,11 @@ export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.
     s.jobsDone += 1
     xp += XP.job
   }
-  return finish(p, xp, f.airSeconds >= 30 || f.landings.length > 0 ? { aircraft: f.aircraft, title: f.title, score: f.score } : null, now)
+  const logged = f.log !== false && ((f.airSecondsTotal ?? f.airSeconds) >= 30 || f.landings.length > 0)
+  const out = finish(p, xp, logged ? { aircraft: f.aircraft, title: f.title, score: f.score } : null, now)
+  // The logbook line shows the whole flight's XP, the pieces paid earlier included.
+  if (logged && f.xpAlready) out.progress.logbook[0].xp += f.xpAlready
+  return out
 }
 
 /** A mission result. A failure counts as a failure and earns nothing; a success earns its kind's XP scaled by the score. */
