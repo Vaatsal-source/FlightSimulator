@@ -1,8 +1,3 @@
 {
-  "rewrites": [
-    {
-      "source": "/neon-auth/:path*",
-      "destination": "https://ep-dark-paper-besuetka.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth/:path*"
-    }
-  ]
+  "rewrites": [{ "source": "/neon-auth/:path*", "destination": "/api/neon-auth/:path*" }]
 }
