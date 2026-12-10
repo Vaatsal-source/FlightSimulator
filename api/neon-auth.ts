@@ -11,11 +11,23 @@ const BASE = (process.env.NEON_AUTH_BASE_URL ?? 'https://ep-dark-paper-besuetka.
 const FORWARD = ['content-type', 'cookie', 'authorization', 'accept', 'accept-language', 'user-agent']
 const MAX_BODY = 256 * 1024
 
-/** The path (and query) after "/neon-auth/" in a request URL, or null. */
+/**
+ * The Neon Auth address for a request. vercel.json rewrites /neon-auth/<path> to /api/neon-auth?path=<path> (a catch-all file route only
+ * matches one path segment on Vercel), so the path comes in the "path" query parameter; the rest of the query string goes on to Neon.
+ */
 export function targetFor(rawUrl: string | undefined, base: string = BASE): string | null {
-  const m = /\/neon-auth\/([^?]*)(\?.*)?$/.exec(rawUrl ?? '')
-  if (!m || m[1].includes('..')) return null
-  return `${base}/${m[1]}${m[2] ?? ''}`
+  let url: URL
+  try {
+    url = new URL(rawUrl ?? '', 'http://localhost')
+  } catch {
+    return null
+  }
+  let path = url.searchParams.get('path')
+  if (path === null) path = /\/neon-auth\/(.+)$/.exec(url.pathname)?.[1] ?? null
+  if (!path || path.includes('..') || path.startsWith('/') || path.includes('//')) return null
+  url.searchParams.delete('path')
+  const query = url.searchParams.toString()
+  return `${base}/${path}${query ? `?${query}` : ''}`
 }
 
 async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {

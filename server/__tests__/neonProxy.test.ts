@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
-import handler, { targetFor } from '../../api/neon-auth/[...path]'
+import handler, { targetFor } from '../../api/neon-auth'
 
 const BASE = 'https://neon.example/neondb/auth'
 
@@ -27,9 +27,12 @@ function fakeRes() {
 
 describe('the Neon Auth proxy function', () => {
   it('maps the request path onto the Neon Auth address', () => {
-    expect(targetFor('/neon-auth/sign-up/email', BASE)).toBe(`${BASE}/sign-up/email`)
-    expect(targetFor('/api/neon-auth/token?x=1', BASE)).toBe(`${BASE}/token?x=1`)
-    expect(targetFor('/neon-auth/../x', BASE)).toBeNull()
+    expect(targetFor('/api/neon-auth?path=sign-up/email', BASE)).toBe(`${BASE}/sign-up/email`)
+    expect(targetFor('/api/neon-auth?path=token&x=1', BASE)).toBe(`${BASE}/token?x=1`)
+    expect(targetFor('/api/neon-auth?path=callback%2Fgoogle&code=a%20b', BASE)).toBe(`${BASE}/callback/google?code=a+b`)
+    expect(targetFor('/neon-auth/token?x=1', BASE)).toBe(`${BASE}/token?x=1`)
+    expect(targetFor('/api/neon-auth?path=../x', BASE)).toBeNull()
+    expect(targetFor('/api/neon-auth', BASE)).toBeNull()
     expect(targetFor('/other', BASE)).toBeNull()
   })
 
@@ -43,7 +46,7 @@ describe('the Neon Auth proxy function', () => {
       return new Response('{"ok":true}', { status: 200, headers: h })
     })
     const { res, out } = fakeRes()
-    await handler(fakeReq('/neon-auth/sign-in/email?x=1', 'POST', { origin: 'https://game.app', host: 'game.app', 'content-type': 'application/json', cookie: 'c=3' }, '{"email":"a@b.c"}'), res)
+    await handler(fakeReq('/api/neon-auth?path=sign-in/email&x=1', 'POST', { origin: 'https://game.app', host: 'game.app', 'content-type': 'application/json', cookie: 'c=3' }, '{"email":"a@b.c"}'), res)
     expect(seen[0].url).toContain('/sign-in/email?x=1')
     const sent = new Headers(seen[0].init.headers)
     expect(sent.get('origin')).toBe('https://game.app')
@@ -57,7 +60,7 @@ describe('the Neon Auth proxy function', () => {
   it('passes an error status through, refuses other paths and answers 502 when Neon is unreachable', async () => {
     vi.stubGlobal('fetch', async () => new Response('{"error":"nope"}', { status: 400, headers: { 'content-type': 'application/json' } }))
     let r = fakeRes()
-    await handler(fakeReq('/neon-auth/x'), r.res)
+    await handler(fakeReq('/api/neon-auth?path=x'), r.res)
     expect(r.out.status).toBe(400)
     r = fakeRes()
     await handler(fakeReq('/elsewhere'), r.res)
@@ -66,7 +69,7 @@ describe('the Neon Auth proxy function', () => {
       throw new Error('down')
     })
     r = fakeRes()
-    await handler(fakeReq('/neon-auth/x'), r.res)
+    await handler(fakeReq('/api/neon-auth?path=x'), r.res)
     expect(r.out.status).toBe(502)
   })
 })
