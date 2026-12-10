@@ -902,6 +902,8 @@ export class AircraftPhysics implements FlightModel {
       const gearDownCfg = s.gearPosition > 0.5
       const nzMax = gearDownCfg ? Math.min(f.nzMax, GEAR_DOWN_NZ_MAX) : f.nzMax
       const nzMin = gearDownCfg ? Math.max(f.nzMin, GEAR_DOWN_NZ_MIN) : f.nzMin
+      // Fighters pitch faster with the gear up (clean) than on the runway and the approach.
+      const maxPitchRate = gearDownCfg ? f.maxPitchRate : (f.maxPitchRateClean ?? f.maxPitchRate)
       let nCmd: number
       if (stickActive) {
         this.gammaRef = gamma
@@ -921,7 +923,7 @@ export class AircraftPhysics implements FlightModel {
         nCmd = n0 + (f.pathHoldGain * (this.gammaRef - gamma) * Math.max(0, Math.cos(phi))) / gv
       }
       const ff = gv * (nCmd - n0)
-      const loadLimited = inFlightLaw && Math.abs(ff) < f.maxPitchRate
+      const loadLimited = inFlightLaw && Math.abs(ff) < maxPitchRate
       if (stickActive && loadLimited && Math.abs(nCmd - s.gForce) < NZ_INTEGRAL_WINDOW) {
         // Load-factor limited and close to the demand: trim out the residual g error
         // (AoA / thrust geometry). Not during the onset, so it cannot wind up.
@@ -929,7 +931,7 @@ export class AircraftPhysics implements FlightModel {
       } else if (stickActive) {
         this.nzInt = moveTowards(this.nzInt, 0, NZ_INTEGRAL_GAIN * dt)
       }
-      let qCmd = qTurn + clamp(ff, -f.maxPitchRate, f.maxPitchRate)
+      let qCmd = qTurn + clamp(ff, -maxPitchRate, maxPitchRate)
       if (loadLimited) {
         // AoA lead: drive alpha towards the value the demanded g (plus the trimmed residual)
         // needs, so the g (and path) follow crisply without overshoot.
@@ -955,7 +957,7 @@ export class AircraftPhysics implements FlightModel {
         let over = (eas - cfg.vmo * 1.02) / cfg.vmo
         if (cfg.mmo !== null) over = Math.max(over, (this.adMach - (cfg.mmo + 0.01)) / cfg.mmo)
         if (over > 0) {
-          qCmd = Math.max(qCmd, Math.min(f.maxPitchRate, f.overspeedGain * over))
+          qCmd = Math.max(qCmd, Math.min(maxPitchRate, f.overspeedGain * over))
           // Neutral stick then holds the protected (shallower) path instead of diving back.
           this.gammaRef = gamma
         }

@@ -9,6 +9,7 @@ import { AirportPicker, SetupSummary } from './AirportPicker'
 import { FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
 import { GliderVario } from './GliderVario'
+import { ManoeuvrePanel } from './ManoeuvrePanel'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_WAR_WORLD } from '../config/worldId'
 import { isMilitary } from '../config/aircraftCatalog'
@@ -25,6 +26,8 @@ import { LightningFlash } from './LightningFlash'
 import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
 import { MultiplayerLobby } from './MultiplayerLobby'
+import { MultiplayerHub } from './MultiplayerHub'
+import { CareerScreen } from './CareerScreen'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
@@ -52,9 +55,6 @@ function switchWorld(toWar: boolean, screen: 'modeSelect' | 'flyHub' = 'modeSele
   window.location.assign(toWar ? `${base}?world=war` : base)
 }
 
-/** Top-view silhouettes for the two cards (nose to the right). */
-const AIRLINER_ART = 'M96 30 C90 27 80 27 70 27 L44 8 L36 8 L46 27 L14 27 L7 19 L5 19 L8 30 L5 41 L7 41 L14 33 L46 33 L36 52 L44 52 L70 33 C80 33 90 33 96 30 Z'
-const FIGHTER_ART = 'M98 30 L74 26 L52 8 L36 8 L44 26 L22 24 L8 16 L5 24 L14 30 L5 36 L8 44 L22 36 L44 34 L36 52 L52 52 L74 34 Z'
 
 interface FlyCardProps {
   label: string
@@ -63,18 +63,12 @@ interface FlyCardProps {
   blurb: string
   points: string[]
   go: string
-  art: string
   onGo(): void
 }
 
-function FlyCard({ label, tag, title, blurb, points, go, art, onGo }: FlyCardProps) {
+function FlyCard({ label, tag, title, blurb, points, go, onGo }: FlyCardProps) {
   return (
     <button type="button" className="fly-card" aria-label={label} onClick={onGo}>
-      <div className="fly-card-art" aria-hidden="true">
-        <svg viewBox="0 0 100 60">
-          <path d={art} />
-        </svg>
-      </div>
       <span className="fly-card-tag">
         <span>{tag}</span>
       </span>
@@ -94,6 +88,7 @@ function FlyCard({ label, tag, title, blurb, points, go, art, onGo }: FlyCardPro
 function FlyHub() {
   const goToMainMenu = useGameStore((s) => s.goToMainMenu)
   const goToModeSelect = useGameStore((s) => s.goToModeSelect)
+  const goToCareer = useGameStore((s) => s.goToCareer)
   return (
     <div className="screen screen-scroll theme-red fly-hub">
       <div className="fly-top">
@@ -113,18 +108,16 @@ function FlyHub() {
           blurb="Airports, cities and open sea. Fly airliners, the business jet and the trainer, or take the military fleet out for a spin."
           points={['Airliners, business jet, trainer and military aircraft', 'Passenger, cargo and medical jobs', 'Aircraft carriers to land on']}
           go={IS_WAR_WORLD ? 'Go to the main island' : 'Choose aircraft'}
-          art={AIRLINER_ART}
           onGo={() => (IS_WAR_WORLD ? switchWorld(false) : goToModeSelect())}
         />
         <FlyCard
-          label="Warzone"
-          tag="Combat zone"
-          title="Warzone"
-          blurb="A rugged mountain island of air bases and a naval station, with two carriers at sea. Fighters and the heavy transport only."
-          points={['Fighters and the C-17 airlifter', 'Dogfights and missions are coming next', 'Mountain terrain built from real elevation data']}
-          go={IS_WAR_WORLD ? 'Choose aircraft' : 'Enter the Warzone'}
-          art={FIGHTER_ART}
-          onGo={() => (IS_WAR_WORLD ? goToModeSelect() : switchWorld(true))}
+          label="Career"
+          tag="Aviation career"
+          title="Career"
+          blurb="Earn experience, ranks and licences. Fly medevac, search and rescue, firefighting, cargo, VIP charter and airline missions."
+          points={['Ranks from Student Pilot to Aviation Legend', 'Certifications unlock missions and aircraft', 'Achievements, logbook and league events']}
+          go="Open career"
+          onGo={goToCareer}
         />
       </div>
     </div>
@@ -606,12 +599,15 @@ export function GameUI() {
       {screen === 'modeSelect' && <ModeSelect />}
       {screen === 'flightSchool' && <FlightSchool />}
       {screen === 'multiplayer' && <MultiplayerLobby />}
+      {screen === 'multiplayerHub' && <MultiplayerHub />}
+      {screen === 'career' && <CareerScreen />}
       {screen === 'flight' && (
         <>
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
           {showHud && <AutopilotPanel />}
+          {showHud && <ManoeuvrePanel />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />
           <GliderVario />

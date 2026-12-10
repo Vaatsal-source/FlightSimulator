@@ -1,3 +1,4 @@
+import { MaritimeTraffic } from './traffic/MaritimeTraffic'
 import { QUALITY_PROFILES } from '../config/quality'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { RemoteAircraft } from './remote/RemoteAircraft'
@@ -88,6 +89,7 @@ function WorldContent({
         <Escorts key={`escorts-${c.id}`} ship={c} drawDistance={profile.fogFar * 1.05 + 900} />
       ))}
       <GroundTraffic />
+      <MaritimeTraffic />
       <TaxiRoute />
       <JetBridge />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />

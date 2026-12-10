@@ -16,7 +16,7 @@ import { CAMERA_MODES, type CameraMode, type FlightResult, type GameMode } from 
 import { WIND_SETTINGS, type WindSetting } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/types'
 
-export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'flight' | 'results'
+export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -104,6 +104,12 @@ export interface GameState {
   startJob(job: Job): void
   goToFlightSchool(): void
   goToMultiplayer(): void
+  /** Multiplayer: choose free flight, air / rally races or dogfight. */
+  goToMultiplayerHub(): void
+  /** Career mode: profile, missions, licences, achievements and the league. */
+  goToCareer(): void
+  /** Back from the Career screen: to the screen it was opened from (the main menu or the Fly page). */
+  leaveCareer(): void
   openOverlay(overlay: Exclude<Overlay, 'none'>): void
   closeOverlay(): void
   startFlight(mode: GameMode): void
@@ -204,6 +210,9 @@ export function sanitizeBestScores(raw: unknown): Partial<Record<GameMode, numbe
   return out
 }
 
+/** Where the Career screen was opened from (not persisted). */
+let careerFrom: 'mainMenu' | 'flyHub' = 'flyHub'
+
 export const useGameStore = create<GameState>()(
   persist(
     (set, get) => ({
@@ -265,6 +274,13 @@ export const useGameStore = create<GameState>()(
         set({ screen: 'flightSchool', overlay: 'none', paused: false, result: null, newBest: false }),
       goToMultiplayer: () =>
         set({ screen: 'multiplayer', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToMultiplayerHub: () => set({ screen: 'multiplayerHub', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCareer: () => {
+        // Remember where Career was opened from, so Back returns there.
+        if (get().screen !== 'career') careerFrom = get().screen === 'mainMenu' ? 'mainMenu' : 'flyHub'
+        set({ screen: 'career', overlay: 'none', paused: false, result: null, newBest: false })
+      },
+      leaveCareer: () => (careerFrom === 'mainMenu' ? get().goToMainMenu() : get().goToFlyHub()),
       openOverlay: (overlay) => set({ overlay }),
       closeOverlay: () => set({ overlay: 'none' }),
 

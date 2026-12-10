@@ -1,0 +1,228 @@
+/**
+ * The pilot's career in the browser: who is signed in, their progress, and what the last flight earned. A guest keeps progress on this
+ * device; a signed-in pilot's progress is also saved to the server (merged, so playing on two devices loses nothing).
+ */
+
+import { create } from 'zustand'
+import type { AircraftId } from '../config/aircraftCatalog'
+import { ApiError, fetchMe, leagueSubmit, pushProgress, saveAvatar } from './api'
+import { imageToAvatar } from './avatar'
+import { currentUser, getToken, signIn, signOut, signUp } from './neonAuth'
+import {
+  mergeProgress,
+  recordDogfight,
+  recordFlight,
+  recordMission,
+  recordRace,
+  sanitizeProgress,
+  type FlightSummary,
+  type Outcome,
+} from './progress'
+import { emptyProgress, type MissionKind, type PlayerProgress, type RaceKind } from './types'
+
+const PROGRESS_KEY = 'flysim-career-v1'
+const SESSION_KEY = 'flysim-session-v1'
+const AVATAR_KEY = 'flysim-avatar-v1'
+
+export interface SignedIn {
+  username: string
+}
+
+export type SyncState = 'guest' | 'synced' | 'saving' | 'offline'
+
+interface CareerState {
+  user: SignedIn | null
+  progress: PlayerProgress
+  /** Profile picture (small data URL), or null. Kept on this device and, when signed in, in the account. */
+  avatar: string | null
+  sync: SyncState
+  /** The last thing that earned XP, for the "you earned" panel; cleared when it is dismissed. */
+  lastOutcome: (Outcome & { title: string }) | null
+  error: string | null
+  busy: boolean
+
+  /** Create an account (email, password and the pilot name shown to others). */
+  register(email: string, password: string, username: string): Promise<boolean>
+  login(email: string, password: string): Promise<boolean>
+  logout(): void
+  /** Re-read the account from the server (after the page loads). */
+  restore(): Promise<void>
+  dismissOutcome(): void
+  /** Choose a profile picture from a file (cropped and shrunk), or null to remove it. */
+  setAvatar(file: File | null): Promise<void>
+  flight(summary: FlightSummary): Outcome
+  mission(m: { kind: MissionKind; id: string; title: string; aircraft: AircraftId; score: number; success: boolean; night?: boolean }): Outcome
+  race(r: { kind: RaceKind; key: string; aircraft: AircraftId; finished: boolean; place: number | null; score: number }): Outcome
+  dogfight(d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean }): Outcome
+  /** Send a league score (signed-in pilots; a guest's score stays local). */
+  submitLeague(event: string, score: number): Promise<number | null>
+}
+
+function readJson<T>(key: string): T | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key)
+    else globalThis.localStorage?.setItem(key, JSON.stringify(value))
+  } catch {
+    // storage blocked or full: the progress still lives in memory
+  }
+}
+
+let pushTimer: ReturnType<typeof setTimeout> | null = null
+
+export const useCareerStore = create<CareerState>()((set, get) => {
+  const commit = (outcome: Outcome, title: string): Outcome => {
+    writeJson(PROGRESS_KEY, outcome.progress)
+    set({ progress: outcome.progress, lastOutcome: outcome.xpGained > 0 || outcome.rankUp ? { ...outcome, title } : get().lastOutcome })
+    schedulePush()
+    return outcome
+  }
+
+  /** Save to the server a few seconds after the last change (a flight ends in a burst of events). */
+  const schedulePush = (): void => {
+    const { user } = get()
+    if (!user) return
+    if (pushTimer) clearTimeout(pushTimer)
+    set({ sync: 'saving' })
+    pushTimer = setTimeout(async () => {
+      pushTimer = null
+      const u = get().user
+      if (!u) return
+      try {
+        const token = await getToken()
+        if (!token) throw new ApiError('Signed out', 401)
+        const merged = await pushProgress(token, get().progress)
+        writeJson(PROGRESS_KEY, merged)
+        set({ progress: merged, sync: 'synced' })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          // The token expired: back to guest, progress kept on this device.
+          writeJson(SESSION_KEY, null)
+          set({ user: null, sync: 'guest', error: 'Your session expired: sign in again to keep saving' })
+        } else set({ sync: 'offline' })
+      }
+    }, 2500)
+  }
+
+  const enter = async (username: string): Promise<void> => {
+    const user = { username }
+    writeJson(SESSION_KEY, user)
+    // What is on this device joins what is in the account.
+    let progress = get().progress
+    try {
+      const token = await getToken()
+      if (token) {
+        const me = await fetchMe(token)
+        progress = mergeProgress(progress, me.progress)
+        if (me.user.avatar) {
+          writeJson(AVATAR_KEY, me.user.avatar)
+          set({ avatar: me.user.avatar })
+        } else if (get().avatar) void saveAvatar(token, get().avatar).catch(() => {})
+      }
+    } catch {
+      // offline: the device copy is kept and pushed later
+    }
+    writeJson(PROGRESS_KEY, progress)
+    set({ user, progress, sync: 'saving', error: null })
+    schedulePush()
+  }
+
+  const run = (fn: () => Promise<{ name: string }>) => async (): Promise<boolean> => {
+    set({ busy: true, error: null })
+    try {
+      await enter((await fn()).name)
+      return true
+    } catch (e) {
+      set({ error: e instanceof Error ? e.message : 'Something went wrong' })
+      return false
+    } finally {
+      set({ busy: false })
+    }
+  }
+
+  return {
+    user: readJson<SignedIn>(SESSION_KEY),
+    progress: sanitizeProgress(readJson(PROGRESS_KEY) ?? emptyProgress()),
+    avatar: readJson<string>(AVATAR_KEY),
+    sync: readJson<SignedIn>(SESSION_KEY) ? 'saving' : 'guest',
+    lastOutcome: null,
+    error: null,
+    busy: false,
+
+    register: (email, password, username) => run(() => signUp(email, password, username))(),
+    login: (email, password) => run(() => signIn(email, password))(),
+    logout: () => {
+      if (pushTimer) clearTimeout(pushTimer)
+      void signOut()
+      writeJson(SESSION_KEY, null)
+      writeJson(AVATAR_KEY, null)
+      set({ user: null, avatar: null, sync: 'guest', error: null })
+    },
+    restore: async () => {
+      if (!get().user) {
+        // Back from Google (or signed in on another tab): the cookie says who it is.
+        const back = await currentUser()
+        if (back) await enter(back.name)
+        return
+      }
+      // The session cookie decides: a signed-out browser goes back to guest (progress stays on the device).
+      const who = await currentUser()
+      if (!who) {
+        writeJson(SESSION_KEY, null)
+        set({ user: null, sync: 'guest' })
+        return
+      }
+      try {
+        const token = await getToken()
+        if (!token) throw new ApiError('Signed out', 401)
+        const me = await fetchMe(token)
+        const progress = mergeProgress(get().progress, me.progress)
+        if (me.user.avatar) {
+          writeJson(AVATAR_KEY, me.user.avatar)
+          set({ avatar: me.user.avatar })
+        }
+        writeJson(PROGRESS_KEY, progress)
+        set({ user: { username: who.name }, progress, sync: 'synced' })
+        schedulePush()
+      } catch {
+        set({ sync: 'offline' })
+      }
+    },
+    setAvatar: async (file) => {
+      try {
+        const avatar = file ? await imageToAvatar(file) : null
+        writeJson(AVATAR_KEY, avatar)
+        set({ avatar, error: null })
+        if (get().user) {
+          const token = await getToken()
+          if (token) await saveAvatar(token, avatar)
+        }
+      } catch (e) {
+        set({ error: e instanceof Error ? e.message : 'Could not save the picture' })
+      }
+    },
+    dismissOutcome: () => set({ lastOutcome: null }),
+    flight: (summary) => commit(recordFlight(get().progress, summary), summary.title),
+    mission: (m) => commit(recordMission(get().progress, m), m.title),
+    race: (r) => commit(recordRace(get().progress, r), r.kind === 'reno' ? 'Reno air race' : 'Air rally'),
+    dogfight: (d) => commit(recordDogfight(get().progress, d), 'Dogfight'),
+    submitLeague: async (event, score) => {
+      const u = get().user
+      if (!u) return null
+      try {
+        const token = await getToken()
+        return token ? (await leagueSubmit(token, event, score)).place : null
+      } catch {
+        return null
+      }
+    },
+  }
+})

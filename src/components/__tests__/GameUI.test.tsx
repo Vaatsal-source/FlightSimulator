@@ -59,12 +59,12 @@ describe('main menu', () => {
     expect(state().overlay).toBe('controls')
   })
 
-  it('Fly opens the page with Commercial Flight and Warzone, which leads to the aircraft page', () => {
+  it('Fly opens the page with Commercial Flight and Career, which leads to the aircraft page', () => {
     render(<GameUI />)
     click('Fly')
     expect(state().screen).toBe('flyHub')
     expect(screen.getByRole('button', { name: 'Commercial Flight' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Warzone' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Career' })).toBeTruthy()
     click('Commercial Flight')
     expect(state().screen).toBe('modeSelect')
     // Commercial and military aircraft are grouped separately.

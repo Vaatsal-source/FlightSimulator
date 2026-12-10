@@ -3,10 +3,11 @@
  * place that listens for these keys, so UI components must not add their own.
  */
 
+import { useManoeuvreStore } from '../state/manoeuvreStore'
 import { useEffect } from 'react'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
-import { inMultiplayer, useMultiplayerStore } from '../state/multiplayerStore'
+import { inMultiplayer, setFiring, useMultiplayerStore } from '../state/multiplayerStore'
 import type { CameraMode } from '../game/types'
 
 const CAMERA_KEYS: Record<string, CameraMode> = { Digit1: 'chase', Digit2: 'cockpit', Digit3: 'free' }
@@ -36,6 +37,8 @@ export function handleHotkey(code: string): boolean {
     else if (s.screen === 'commercial' && code === 'Escape') s.goToModeSelect()
     else if (s.screen === 'modeSelect' && code === 'Escape') s.goToFlyHub()
     else if (s.screen === 'flyHub' && code === 'Escape') s.goToMainMenu()
+    else if (s.screen === 'career' && code === 'Escape') s.leaveCareer()
+    else if (s.screen === 'multiplayerHub' && code === 'Escape') s.goToMainMenu()
     else return false
     return true
   }
@@ -49,6 +52,9 @@ export function handleHotkey(code: string): boolean {
   else if (code === 'Digit0' || code === 'Numpad0') useAutopilotStore.getState().requestAssist()
   else if (code === 'Digit9' || code === 'Numpad9') useAutopilotStore.getState().requestAutoland()
   else if (code === 'Digit8' || code === 'Numpad8') useAutopilotStore.getState().requestTakeoff()
+  else if (code === 'Digit4' || code === 'Numpad4') useManoeuvreStore.getState().step(-1)
+  else if (code === 'Digit5' || code === 'Numpad5') useManoeuvreStore.getState().step(1)
+  else if (code === 'Digit6' || code === 'Numpad6') useManoeuvreStore.getState().request()
   else if (code === 'Digit7' || code === 'Numpad7') useAutopilotStore.getState().requestNav()
   else return false
   return true
@@ -76,15 +82,23 @@ export function useHotkeys(): void {
         e.preventDefault()
         return
       }
+      if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextInput(e.target)) {
+        setFiring(true)
+        return
+      }
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (isTextInput(e.target) && e.code !== 'Escape') return
       if (handleHotkey(e.code)) e.preventDefault()
     }
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyJ') setFiring(false)
       if (handleBoardKey(e.code, false)) e.preventDefault()
     }
     // Releasing Tab in another window never arrives here: hide the board when focus leaves.
-    const onBlur = () => useMultiplayerStore.getState().setBoardVisible(false)
+    const onBlur = () => {
+      useMultiplayerStore.getState().setBoardVisible(false)
+      setFiring(false)
+    }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)

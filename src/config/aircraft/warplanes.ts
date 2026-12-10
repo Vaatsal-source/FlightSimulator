@@ -66,8 +66,10 @@ function fighter(s: FighterSpec): Cfg {
       ...base.fbw!,
       nzMax: s.nz[0],
       nzMin: s.nz[1],
-      maxRollRate: s.maxRollRateDeg * DEG,
-      rollBandwidth: s.rollBandwidth ?? base.fbw!.rollBandwidth,
+      // Sharper than the airliners' laws: quicker pitch authority and snappier roll for dogfighting and aerobatics.
+      maxPitchRateClean: 0.85,
+      maxRollRate: s.maxRollRateDeg * 1.2 * DEG,
+      rollBandwidth: s.rollBandwidth ?? 8,
       alphaProtMarginDeg: s.alphaProtMargin,
       alphaMaxMarginDeg: s.alphaProtMargin,
     },

@@ -164,10 +164,11 @@ export const F22_CONFIG: AircraftConfig & { engine: TurbofanEngineConfig } = {
 
   fbw: {
     pitchBandwidth: 5,
-    rollBandwidth: 6,
+    rollBandwidth: 8,
     yawBandwidth: 3,
     maxPitchRate: 0.6,
-    maxRollRate: 200 * DEG,
+    maxPitchRateClean: 0.85,
+    maxRollRate: 240 * DEG,
     maxPedalYawRate: 0.3,
     nzMax: 9,
     nzMin: -3,

@@ -21,7 +21,8 @@ export function ScoreChip() {
     const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, grade.until - performance.now()))
     return () => clearTimeout(t)
   }, [grade])
-  if (!myId) return null
+  const mode = useMultiplayerStore((s) => s.mode)
+  if (!myId || mode !== 'free') return null
   const showGrade = grade && performance.now() < grade.until
 
   return (
@@ -178,11 +179,75 @@ export function ConnectionLostPanel() {
  * The multiplayer overlays on the flight: the Tab scoreboard and the crash or
  * connection-lost dialogs. (Your own score chip lives in the HUD, see Hud.tsx.)
  */
+/** Race standings or the dogfight's health and kills, instead of the free-flight score. */
+export function ModeHud() {
+  const mode = useMultiplayerStore((s) => s.mode)
+  const myId = useMultiplayerStore((s) => s.myId)
+  const roster = useMultiplayerStore((s) => s.roster)
+  const race = useMultiplayerStore((s) => s.race)
+  const combat = useMultiplayerStore((s) => s.combat)
+  const lastHit = useMultiplayerStore((s) => s.lastHit)
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!lastHit) return
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, lastHit.until - performance.now()))
+    return () => clearTimeout(t)
+  }, [lastHit])
+  if (!myId || mode === 'free') return null
+  const name = (id: string) => roster.find((p) => p.id === id)?.name ?? '?'
+
+  if (mode === 'race') {
+    const rows = [...(race?.entries ?? [])].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || b.gate - a.gate)
+    return (
+      <section className="panel mp-panel mp-chip" aria-label="Race standings">
+        <div className="mp-chip-row">
+          <strong>Reno race</strong>
+          <span className="mp-chip-mult">round {race?.round ?? 1}</span>
+        </div>
+        <ol className="mp-mini">
+          {rows.map((r) => (
+            <li key={r.id} className={r.id === myId ? 'me' : undefined}>
+              {name(r.id)} {r.place ? `· P${r.place} ${(Math.round((r.timeMs ?? 0) / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
+            </li>
+          ))}
+        </ol>
+        <p className="mp-panel-note">Fly the four pylons low, three laps.</p>
+      </section>
+    )
+  }
+
+  const mine = combat?.entries.find((e) => e.id === myId)
+  const rows = [...(combat?.entries ?? [])].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
+  const shown = lastHit && performance.now() < lastHit.until ? lastHit.text : null
+  return (
+    <section className="panel mp-panel mp-chip" aria-label="Dogfight">
+      <div className="mp-chip-row">
+        <strong>Dogfight</strong>
+        <span className="mp-chip-mult">first to {combat?.target ?? 10}</span>
+      </div>
+      <div className="mp-health" role="progressbar" aria-label="Health" aria-valuenow={mine?.health ?? 100} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ width: `${mine?.health ?? 100}%` }} />
+      </div>
+      <ol className="mp-mini">
+        {rows.map((r) => (
+          <li key={r.id} className={r.id === myId ? 'me' : undefined}>
+            {name(r.id)} · {r.kills} kills · {r.deaths} deaths
+          </li>
+        ))}
+      </ol>
+      {combat?.winner && <p className="mp-grade good">{name(combat.winner)} wins the match</p>}
+      {shown && <p className="mp-grade">{shown}</p>}
+      <p className="mp-panel-note">Hold J to fire the guns.</p>
+    </section>
+  )
+}
+
 export function MultiplayerHud() {
   const connectionLost = useMultiplayerStore((s) => s.connectionLost)
   if (connectionLost) return <ConnectionLostPanel />
   return (
     <>
+      <ModeHud />
       <Scoreboard />
       <CrashPanel />
     </>

@@ -18,6 +18,11 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land: a ligh
 
 ## Features
 
+- **Career mode:** a pilot profile with **XP, 12 ranks (Student Pilot to Aviation Legend) and 400 levels**, **certifications** (private, commercial and airline licences, night, instrument, seaplane, glider and military ratings) that unlock missions and aircraft, in-game **achievements** and a logbook. Open it from **Fly → Career**
+- **Missions:** medevac, search and rescue (including a moving ship at sea), aerial firefighting (a floatplane scoops water, then drops it), remote cargo, VIP charter and airline passenger flights, each with stages, a time limit, a beacon in the world and a score for a smooth, punctual ride
+- **Air races and the Challenge League:** a Reno pylon race and an island rally, plus weekly league events with leaderboards stored on the server. Weather changes during missions and races, and ships sail out of the seaports
+- **Fighter manoeuvres:** the fighters pitch and roll faster, and the computer can fly an aileron roll, barrel roll, loop, Immelmann, Split-S or break turn (`4` / `5` choose, `6` flies)
+- **Accounts:** sign up or sign in (email and password) with [Neon Auth](https://neon.com/docs/auth/overview); a pilot's rank, progress and profile picture are stored in Neon Postgres and follow them between devices. Guests can play everything and keep progress on the device
 - **Flight physics:** lift, drag, thrust, ground handling and wind (gusts, crosswind) for each aircraft, including landing on open ground
 - **Fourteen aircraft, two worlds:** **Fly** opens a hub with **Commercial Flight** (the main island world: FS-1 Trainer, A220, A320, A350, Global 8000, Cessna 172 Floatplane, Ballerina and Perlan 2 gliders, with the military aircraft listed separately) and **Warzone** (a second map with military aircraft only: F-22, F/A-18C, F-35, Dassault Rafale, MiG-23 and C-17). Each is tuned against published figures where they exist; the floatplane and the Ballerina are deliberately faster than the real aircraft (see below). Airliners and fighters are drawn from 3D models; the A320 and A220 have working, retracting landing gear, and fighters light their afterburners and fold their gear
 - **Free Flight jobs:** land and stop at an airport and a task list drops down: passengers, cargo or an urgent medical flight to another airport within a time limit. Accept one at a time, fly it and land at the destination
@@ -57,7 +62,27 @@ npm install
 npm run dev
 ```
 
-Then open the local URL Vite prints (usually http://localhost:5173). Pick **Fly**, then **Commercial Flight** (the main island) or **Warzone**, choose your aircraft and airport, and start a mode.
+Then open the local URL Vite prints (usually http://localhost:5173). Pick **Fly**, then **Commercial Flight** (the main island) or **Career**, choose your aircraft and airport, and start a mode.
+
+Everything except accounts and multiplayer works with just that. To sign in and play online, set up the backend (next section).
+
+### Running the backend (accounts, saved progress, multiplayer)
+
+The backend is a small Node server ([server/](server/)) that checks sign-in tokens, stores accounts, progress and league scores in Postgres, and runs the multiplayer skies. Sign-in is [Neon Auth](https://neon.com/docs/auth/overview) and the database is [Neon](https://neon.com) Postgres.
+
+1. Create a Neon project, enable **Neon Auth** on it, and copy `.env.example` to `.env.local`.
+2. Fill in `.env.local`: `DATABASE_URL` and `NEON_AUTH_BASE_URL` (for the server) and `VITE_NEON_AUTH_URL` (for the page). For local development set `VITE_NEON_AUTH_URL=/neon-auth`: the Vite dev server forwards that path to Neon Auth (edit the target in [vite.config.ts](vite.config.ts) to your own Neon Auth host).
+3. Start the server in one terminal and the game in another:
+
+```bash
+npm run server:dev
+```
+
+```bash
+npm run dev
+```
+
+`localhost` is trusted by Neon Auth by default. Without `DATABASE_URL` the server keeps accounts in memory (lost on restart); without `NEON_AUTH_BASE_URL` nobody can sign in.
 
 ## Performance
 
@@ -100,11 +125,15 @@ The full list is also on the **Controls** screen in the game.
 
 ## Multiplayer
 
-**Multiplayer is currently switched off in the game's menu** (the screen and the server are still in the code, so the server below is optional and nothing in the shipped menu reaches it). It adds a small server ([server/](server/)) that the browser connects to over WebSockets. Everyone online flies in the same sky.
+**Multiplayer** is in the main menu and offers three skies, all on the same server ([server/](server/), WebSockets). **Free Flight** works as a guest; the **race** and the **dogfight** need an account (the server checks your Neon Auth token and uses your account name, so nobody can pose as someone else).
+
+- **Free Flight:** everyone online shares one world, up to 24 pilots, scored by flying time (below).
+- **Air / Rally Races:** the Reno pylon race against other pilots: four pylons round Central, three laps, flown low. The server tracks the gates and gives finishing places; a finish counts for your career.
+- **Dogfight:** fighter jets only. Hold `J` to fire the guns at what is on your nose; the server decides what is hit. First to 10 kills wins the match.
 
 **How it plays**
 
-- **Join:** (needs the menu entry restored) Enter a pilot name, pick an aircraft, then pick an airport and runway on the map. **Join the sky** puts you in the middle of that runway. Aircraft that need more than half of it for take-off (the airliners and business jet, and the F-22 on short runways) start further back, with their minimum runway still ahead. There are no rooms or codes: everyone online shares one world, up to 24 pilots.
+- **Join:** Enter a pilot name, pick an aircraft, then pick an airport and runway on the map. **Join the sky** puts you in the middle of that runway. Aircraft that need more than half of it for take-off (the airliners and business jet, and the F-22 on short runways) start further back, with their minimum runway still ahead. There are no rooms or codes: everyone online shares one world, up to 24 pilots.
 - **Score:** your score is flying time × a multiplier. The multiplier starts at ×1.0, and the server grades every take-off and landing:
   - **Take-offs:** a clean take-off (wings level, no over-rotation) adds up to +0.25 once you've been airborne 10 s.
   - **Landings:** after a flight of at least 30 s, a soft landing adds up to +0.5. Under 1 m/s sink is a "Butter landing"; a hard one costs 0.25.
@@ -137,17 +166,20 @@ See [Deploying](#deploying) below.
 | `PORT`                     | server      | Listen port (default `8787`)                                                   |
 | `ALLOWED_ORIGINS`          | server      | Comma-separated site origins allowed to connect. `*` matches part of a host name, e.g. `https://flysim-*-yourname.vercel.app` for every preview |
 | `TRUST_PROXY`              | server      | `1` behind a proxy, so per-IP rate limits use `X-Forwarded-For`               |
+| `DATABASE_URL`             | server      | Neon Postgres connection string: accounts, progress, league scores. Unset = in memory |
+| `NEON_AUTH_BASE_URL`       | server      | Neon Auth URL; sign-in tokens are checked against its keys. Unset = nobody can sign in |
+| `VITE_NEON_AUTH_URL`       | site build  | The same Neon Auth URL for the page (`/neon-auth` in local development)       |
 
 **Decisions you might revisit:** these are in [docs/adr/0002-single-shared-sky.md](docs/adr/0002-single-shared-sky.md), which updates [ADR 0001](docs/adr/0001-multiplayer-room-server.md).
 - The take-off and landing grades and the multiplier limits (in [server/scoring.ts](server/scoring.ts)).
-- The score lives only as long as the server process. A free-tier sleep or a redeploy clears it.
+- The free-flight score lives only as long as the server process. A free-tier sleep or a redeploy clears it (accounts and career progress are in Neon and are kept).
 - One sky holds 24 pilots.
 - Mid-runway spawns are multiplayer only. Single-player modes still line up at the runway end.
 - Heavier aircraft start back from the middle so their minimum runway is ahead. Where the whole runway is shorter than that, they line up at the end as in single player, and the lobby warns as it does there.
 
 ## Deploying
 
-The game is a static site (Vercel). The multiplayer server is an optional always-on Node service (Render). Because the shipped menu has no Multiplayer entry, **the game works fully with only the Vercel part**; do the Render part if you want the server running for when multiplayer is switched back on.
+The game is a static site (Vercel). The server (accounts, saved progress, multiplayer) is an always-on Node service (Render) backed by Neon. **Single-player works with only the Vercel part**; accounts, the league and multiplayer need the Render service and Neon.
 
 ### 1. Put the code on GitHub
 
@@ -162,26 +194,27 @@ git push origin main
 1. Sign in at [vercel.com](https://vercel.com) with GitHub.
 2. **Add New → Project**, import `FlightSimulator`.
 3. Leave the detected settings: Framework **Vite**, Build Command `npm run build`, Output Directory `dist`, Install Command `npm install`. No `vercel.json` is needed.
-4. Under **Environment Variables**, add `VITE_MP_SERVER_URL` only when you have the Render URL (step 3 below). It is not needed for single-player.
+4. Under **Environment Variables**, add `VITE_NEON_AUTH_URL` (the full Neon Auth URL, `https://ep-….neonauth.<region>.aws.neon.tech/neondb/auth`) and, once you have the Render URL (step 3 below), `VITE_MP_SERVER_URL`. Neither is needed for single-player. In Neon, add your site's address under **Auth → Domains** (with `https://`, no trailing slash) or sign-in from the live site is refused.
 5. **Deploy.** You get `https://<project>.vercel.app`. Every push to `main` redeploys; other branches get preview URLs.
 
 Check it: open the URL, choose **Fly**, then Commercial Flight and Free Flight, and look for the cockpit and airport after the loading screen. The first load downloads the airliner models (about 1 MB) and builds the terrain, so give it a few seconds.
 
-### 3. Server on Render (optional)
+### 3. Server on Render
 
 1. Sign in at [render.com](https://render.com) with GitHub.
 2. **New → Blueprint**, pick `FlightSimulator` and the `main` branch. Render reads [`render.yaml`](render.yaml) and creates the `flysim-rooms` web service (Node 22, `npm ci` then `npm run server`, health check `/healthz`, free plan).
-3. When Render asks for `ALLOWED_ORIGINS`, enter your site's address, for example `https://<project>.vercel.app`. Use a comma between several, and `*` as a wildcard to also allow previews (`https://<project>-*-<team>.vercel.app`). Leaving it empty lets any website connect.
+3. When Render asks for `DATABASE_URL` and `NEON_AUTH_BASE_URL`, paste them from Neon (never commit them). When it asks for `ALLOWED_ORIGINS`, enter your site's address, for example `https://<project>.vercel.app`. Use a comma between several, and `*` as a wildcard to also allow previews (`https://<project>-*-<team>.vercel.app`). Leaving it empty lets any website connect.
 4. Wait for the first deploy to go **Live**, then open `https://<service>.onrender.com/healthz`. It should answer `200`.
 5. Copy the service URL, change `https://` to `wss://` (for example `wss://flysim-rooms-xxxx.onrender.com`; the name may get a random suffix if `flysim-rooms` is taken), and in Vercel go to **Project → Settings → Environment Variables**, add `VITE_MP_SERVER_URL` with that value for Production (and Preview), then **Deployments → Redeploy**. Vite bakes the value in at build time, so a redeploy is required.
 
-The free Render plan sleeps after about 15 minutes idle; the first connection afterwards takes up to a minute. Pilot scores live only as long as the server process.
+The free Render plan sleeps after about 15 minutes idle; the first connection afterwards takes up to a minute. Accounts, progress and league scores are in Neon, so a sleep or a redeploy loses nothing; only the live free-flight scores reset.
 
 ### Troubleshooting
 
 - **Blank page or build fails on Vercel:** run `npm run build` locally; Vercel runs the same command. Node 22 or newer is required (set it under Project → Settings → General → Node.js Version).
 - **The 3D view does not start:** the browser needs WebGL; turn on hardware acceleration.
 - **Render service fails to start:** check the logs for the `Listening` line; `PORT` is supplied by Render, do not set it.
+- **Sign-in says "invalid domain" or cannot reach the service:** add your site's address under Neon Auth → Domains. If sign-in fails only on one network, that network's DNS may not resolve Neon's host names (try another network or a public DNS such as 8.8.8.8).
 - **Multiplayer cannot connect:** confirm `/healthz` works, that `VITE_MP_SERVER_URL` starts with `wss://`, and that `ALLOWED_ORIGINS` contains your exact Vercel origin (no trailing slash).
 
 ## Scripts
@@ -189,7 +222,8 @@ The free Render plan sleeps after about 15 minutes idle; the first connection af
 | Command             | What it does                        |
 | ------------------- | ----------------------------------- |
 | `npm run dev`       | Start the dev server                |
-| `npm run server`    | Start the multiplayer room server   |
+| `npm run server`    | Start the backend (reads the environment) |
+| `npm run server:dev`| Start the backend with `.env.local` |
 | `npm run build`     | Type-check and build for production |
 | `npm run preview`   | Serve the production build          |
 | `npm test`          | Run the tests (Vitest)              |
@@ -208,8 +242,9 @@ The 3D models in `public/models` are built from the original downloads (kept in 
 src/
 ├── simulation/   Flight physics (forces, engines, ground contact), thermals and ridge lift (lift.ts), the sea swell (waves.ts)
 ├── config/       Aircraft, airports and world settings
-├── autopilot/    Autopilot holds and the landing assist
-├── game/         Modes, lessons, challenges, scoring and the landing coach
+├── autopilot/    Autopilot holds, the landing assist and the fighter manoeuvres
+├── career/       XP, ranks and levels, certifications, achievements, progress, the Neon Auth client and the career store
+├── game/         Modes, lessons, challenges, missions, races, maritime traffic, scoring and the landing coach
 ├── world/        Three.js scene: terrain, airports, aircraft, cockpits, scenery, sky, camera
 ├── components/   React UI: menus, HUD, instruments, maps
 ├── input/        Keyboard controls and hotkeys
@@ -217,7 +252,7 @@ src/
 ├── session/      Flight session lifecycle
 ├── net/          Multiplayer protocol, client and remote-pose smoothing
 └── state/        Zustand stores
-server/           Multiplayer room server (Node + ws)
+server/           Backend (Node + ws): HTTP API, Neon Auth token check, Postgres store, and the free / race / dogfight skies
 scripts/          Build-time tools that shrink the 3D models for the web
 public/models/    Web-ready 3D models and their licences (aircraft, carrier, traffic)
 public/terrain/   Baked colour map for the mountain scenery
@@ -236,7 +271,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more detail. Found a bug or have an i
 
 ## Tech stack
 
-[React 19](https://react.dev) · [Three.js](https://threejs.org) · [@react-three/fiber](https://r3f.docs.pmnd.rs) · [Zustand](https://zustand.docs.pmnd.rs) · [Vite](https://vite.dev) · [Vitest](https://vitest.dev) · TypeScript
+[React 19](https://react.dev) · [Three.js](https://threejs.org) · [@react-three/fiber](https://r3f.docs.pmnd.rs) · [Zustand](https://zustand.docs.pmnd.rs) · [Vite](https://vite.dev) · [Vitest](https://vitest.dev) · [Neon](https://neon.com) (Postgres and Auth) · TypeScript
 
 ## Licence and credits
 

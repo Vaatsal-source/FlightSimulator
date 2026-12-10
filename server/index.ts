@@ -6,6 +6,9 @@
  *   ALLOWED_ORIGINS  comma-separated page origins allowed to connect; `*` matches any run of
  *                    host characters, e.g. https://flysim-*.vercel.app. Unset = any (set it in production)
  *   TRUST_PROXY      "1" to take the client IP from X-Forwarded-For (only behind a proxy that appends it)
+ *   NEON_AUTH_BASE_URL  the Neon Auth URL (https://ep-....neonauth.../neondb/auth): sign-in tokens are checked against its keys
+ *   DATABASE_URL     Postgres (Neon) connection string: accounts, progress and league scores are kept there and survive redeploys
+ *   DATA_DIR         without a database: where accounts are kept as a JSON file (data/players.json); unset = in memory only
  *
  * GET /healthz answers 200 for host health checks; everything else is the WebSocket.
  */
@@ -14,7 +17,13 @@ import { createServer, type Server } from 'node:http'
 import { isIP } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { MAX_MESSAGE_BYTES, SERVER_TICK_HZ } from '../src/net/protocol'
-import { SkyServer } from './SkyServer'
+import { createApi } from './api'
+import { FileStore, MemoryStore, type PlayerStore } from './store'
+import { PgStore } from './pgStore'
+import { installDnsFallback } from './dnsFallback'
+import { SkyServer, type ClientHandle, type Connection } from './SkyServer'
+import { neonVerifier, type Authenticate } from './neonAuth'
+import { parseClientMessage, type SkyMode } from '../src/net/protocol'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '')
@@ -63,14 +72,95 @@ export function originAllowed(origin: string | undefined, patterns: readonly str
   })
 }
 
-export function startServer(port = PORT): {
+/**
+ * The three skies (free flight, Reno race, dogfight) behind one socket address: the first frame, the hello, says which one the connection
+ * joins. Frames before it are dropped.
+ */
+export class SkyHub {
+  readonly skies: Record<SkyMode, SkyServer>
+  /** Tokens checked a moment ago (by the connection that sent them), so the sky can look the name up without waiting. */
+  private readonly verified = new Map<string, string>()
+
+  constructor(private readonly authenticate: Authenticate, private readonly storeName?: (id: string, name: string) => string) {
+    const verify = (token: string) => this.verified.get(token) ?? null
+    this.skies = {
+      free: new SkyServer({ mode: 'free', verifyToken: verify }),
+      race: new SkyServer({ mode: 'race', verifyToken: verify }),
+      dogfight: new SkyServer({ mode: 'dogfight', verifyToken: verify }),
+    }
+  }
+
+  get playerCount(): number {
+    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount
+  }
+
+  connect(conn: Connection, ip: string): ClientHandle {
+    let target: ClientHandle | null = null
+    let token: string | null = null
+    // Frames are handled one at a time, so a hello waiting for its token check keeps the frames behind it in order.
+    let chain: Promise<void> = Promise.resolve()
+    return {
+      onMessage: (raw) => {
+        chain = chain.then(async () => {
+          if (!target) {
+            const msg = parseClientMessage(raw)
+            const mode: SkyMode = msg?.t === 'hello' ? (msg.mode ?? 'free') : 'free'
+            if (msg?.t === 'hello' && msg.token) {
+              const who = await this.authenticate(msg.token)
+              if (who) {
+                token = msg.token
+                this.verified.set(token, this.storeName ? this.storeName(who.id, who.username) : who.username)
+              }
+            }
+            // A frame that is not a hello still goes to a sky, which answers or counts it as a bad message.
+            target = this.skies[mode].connect(conn, ip)
+          }
+          target.onMessage(raw)
+        })
+      },
+      onClose: () => {
+        chain = chain.then(() => {
+          if (token) this.verified.delete(token)
+          target?.onClose()
+        })
+      },
+    }
+  }
+
+  tick(): void {
+    for (const sky of Object.values(this.skies)) sky.tick()
+  }
+}
+
+export interface ServerOptions {
+  store?: PlayerStore
+  /** Checks sign-in tokens; default: Neon Auth from NEON_AUTH_BASE_URL (nobody can sign in when that is unset). */
+  authenticate?: Authenticate
+}
+
+export function startServer(port = PORT, options: ServerOptions = {}): {
   http: Server
   wss: WebSocketServer
-  sky: SkyServer
+  sky: SkyHub
+  store: PlayerStore
   stop: () => Promise<void>
 } {
-  const sky = new SkyServer()
+  const dataDir = process.env.DATA_DIR
+  const store = options.store ?? (dataDir ? new FileStore(`${dataDir}/players.json`) : new MemoryStore())
+  const authBase = process.env.NEON_AUTH_BASE_URL
+  const authenticate: Authenticate = options.authenticate ?? (authBase ? neonVerifier(authBase) : async () => null)
+  const sky = new SkyHub(authenticate)
+  const api = createApi({
+    store,
+    authenticate,
+    originAllowed: (origin) => originAllowed(origin, ALLOWED_ORIGINS) || origin === undefined,
+    clientKey: (req) => {
+      const forwarded = req.headers['x-forwarded-for']
+      return clientKey(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : forwarded, TRUST_PROXY)
+    },
+  })
   const http = createServer((req, res) => {
+    if (api(req, res)) return
     const ok = req.method === 'GET' && (req.url === '/healthz' || req.url === '/')
     res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain' })
     res.end(ok ? 'ok' : 'not found')
@@ -141,17 +231,39 @@ export function startServer(port = PORT): {
     new Promise<void>((resolve) => {
       clearInterval(tick)
       clearInterval(heartbeat)
+      if (store instanceof FileStore) store.flush()
+      if (store instanceof PgStore) void store.flush()
       for (const ws of wss.clients) ws.terminate()
       wss.close(() => http.close(() => resolve()))
     })
-  return { http, wss, sky, stop }
+  return { http, wss, sky, store, stop }
 }
 
 // Run when executed directly (not when imported by tests).
 if (process.argv[1] && /server[\\/]index\.ts$/.test(process.argv[1])) {
+  void main()
+}
+
+async function main(): Promise<void> {
+  installDnsFallback()
   if (ALLOWED_ORIGINS.length === 0 && process.env.NODE_ENV === 'production') {
     console.warn('ALLOWED_ORIGINS is not set: any website can connect to this server.')
   }
-  const { http } = startServer()
+  if (!process.env.NEON_AUTH_BASE_URL) console.warn('NEON_AUTH_BASE_URL is not set: nobody can sign in (the race and the dogfight stay closed).')
+  let store: PlayerStore | undefined
+  const url = process.env.DATABASE_URL
+  if (url) {
+    const { Pool } = await import('pg')
+    const pool = new Pool({ connectionString: url, ssl: /sslmode=disable/.test(url) ? false : { rejectUnauthorized: true }, max: 4 })
+    store = await PgStore.open(pool)
+    console.log('Accounts and progress are stored in Postgres.')
+    // A redeploy stops the server with SIGTERM: write what is pending first.
+    const stop = () => void (store as PgStore).close().finally(() => process.exit(0))
+    process.once('SIGTERM', stop)
+    process.once('SIGINT', stop)
+  } else if (!process.env.DATA_DIR) {
+    console.warn('Neither DATABASE_URL nor DATA_DIR is set: accounts and progress are kept in memory and lost on a restart.')
+  }
+  const { http } = startServer(PORT, store ? { store } : {})
   http.on('listening', () => console.log(`FlySim sky server listening on ws://localhost:${PORT}`))
 }

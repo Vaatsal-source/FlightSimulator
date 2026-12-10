@@ -11,6 +11,7 @@ import {
   PROTOCOL_VERSION,
   type ClientMessage,
   type ServerMessage,
+  type SkyMode,
 } from './protocol'
 import type { AircraftId } from '../config/aircraftCatalog'
 import type { Quat, Vec3 } from '../simulation/types'
@@ -43,6 +44,9 @@ export interface ClientHandlers {
 export interface Hello {
   name: string
   aircraftId: AircraftId
+  mode?: SkyMode
+  /** Gives a fresh sign-in token for every (re)connect (they expire): the server needs it for the race and the dogfight. */
+  getToken?: () => Promise<string | null>
 }
 
 /** What sendPose needs from the local aircraft state. */
@@ -97,6 +101,10 @@ export class MultiplayerClient {
     })
   }
 
+  sendFire(): void {
+    this.send({ t: 'fire' })
+  }
+
   sendRespawn(): void {
     this.send({ t: 'respawn' })
   }
@@ -129,9 +137,14 @@ export class MultiplayerClient {
     this.socket = s
     s.onopen = () => {
       this.everOpened = true
-      // Every (re)connect joins the one shared sky.
+      // Every (re)connect joins its sky, with a fresh token when the pilot is signed in.
       const h = this.hello!
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId })
+      const hello = (token: string | null) => {
+        if (this.socket !== s) return
+        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(token ? { token } : {}) })
+      }
+      if (h.getToken) void h.getToken().then(hello, () => hello(null))
+      else hello(null)
     }
     s.onmessage = (ev) => {
       if (typeof ev.data !== 'string') return

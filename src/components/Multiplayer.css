@@ -116,3 +116,8 @@
 /* Crash panel after a crash online: respawn instead of the results screen. */
 .mp-crash { text-align: center; }
 .mp-crash h2 { color: var(--danger); }
+
+.mp-mini { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 0.8rem; display: grid; gap: 2px; }
+.mp-mini .me { color: #ffd479; font-weight: 700; }
+.mp-health { height: 8px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; margin-top: 6px; }
+.mp-health span { display: block; height: 100%; background: linear-gradient(90deg, #e0483c, #7dff9f); transition: width .2s; }

@@ -7,6 +7,9 @@ import { getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCa
 import { AIRPORTS, getAirport, type AirportDef } from '../config/airports'
 import { longestRunway, runwayEnds } from './airportGeometry'
 
+import type { MissionPlan } from './missions'
+import type { RacePlan } from './races'
+
 export type JobKind = 'passengers' | 'cargo' | 'medical'
 
 export interface Job {
@@ -23,6 +26,10 @@ export interface Job {
   distance: number
   /** Seconds from the start of the flight. */
   timeLimit: number
+  /** A career mission: the stages to fly, in order. Without it the job is a plain delivery to `toId`. */
+  mission?: MissionPlan
+  /** A race or league event: gates to fly through, timed. */
+  race?: RacePlan
 }
 
 /** Aircraft offered in Commercial mode. */

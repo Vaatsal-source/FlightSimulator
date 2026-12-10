@@ -28,3 +28,11 @@ Thumbs.db
 
 # Original high-resolution model downloads (the web copies in public/models are built from these by scripts/)
 assets-src/
+data/
+
+# Local credentials and tool state: never pushed
+google-secret*
+*.rea.backup*
+.neon
+trace.txt
+.env.local

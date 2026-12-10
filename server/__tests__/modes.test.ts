@@ -1,0 +1,204 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { DOGFIGHT_KILL_TARGET, encode, GUN_DAMAGE, parseServerMessage, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../../src/net/protocol'
+import { renoRace } from '../../src/game/races'
+import { getAirport } from '../../src/config/airports'
+import { SkyHub } from '../index'
+import { SkyServer, type ClientHandle } from '../SkyServer'
+
+let clock = 0
+
+class Fake {
+  inbox: ServerMessage[] = []
+  handle: ClientHandle
+  constructor(connect: (c: { send(d: string): void; close(): void }) => ClientHandle) {
+    this.handle = connect({
+      send: (d) => {
+        const m = parseServerMessage(d)
+        if (!m) throw new Error(`invalid server message ${d}`)
+        this.inbox.push(m)
+      },
+      close: () => {},
+    })
+  }
+  send(m: ClientMessage) {
+    this.handle.onMessage(encode(m))
+  }
+  last<T extends ServerMessage['t']>(t: T) {
+    return [...this.inbox].reverse().find((m) => m.t === t) as Extract<ServerMessage, { t: T }> | undefined
+  }
+  get id() {
+    return this.last('welcome')!.id
+  }
+  pose(x: number, y: number, z: number, q = { x: 0, y: 0, z: 0, w: 1 }) {
+    this.send({ t: 'pose', seq: 1, p: { x, y, z }, q, v: { x: 0, y: 0, z: -200 }, onGround: false, crashed: false })
+  }
+}
+
+const verify = (t: string) => (t.startsWith('tok-') ? t.slice(4) : null)
+
+function server(mode: 'race' | 'dogfight' | 'free') {
+  return new SkyServer({ now: () => clock, mode, verifyToken: verify })
+}
+
+function join(s: SkyServer, name: string, aircraftId: 'f22' | 'trainer' = 'f22', token: string | null = `tok-${name}`) {
+  const f = new Fake((c) => s.connect(c, `10.0.0.${name.length}`))
+  f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId, ...(token ? { token } : {}) })
+  return f
+}
+
+beforeEach(() => {
+  clock = 100_000
+})
+
+describe('auth and aircraft rules', () => {
+  it('race and dogfight need a valid token; free flight does not', () => {
+    for (const mode of ['race', 'dogfight'] as const) {
+      const s = server(mode)
+      const f = join(s, 'Ace', 'f22', null)
+      expect(f.last('error')?.code).toBe('AUTH_REQUIRED')
+      expect(f.last('welcome')).toBeUndefined()
+    }
+    const free = server('free')
+    expect(join(free, 'Ace', 'trainer', null).last('welcome')).toBeDefined()
+  })
+
+  it('dogfights are for fighters only; the account name replaces the typed one', () => {
+    const s = server('dogfight')
+    expect(join(s, 'Ace', 'trainer').last('error')?.code).toBe('WRONG_AIRCRAFT')
+    const ok = join(s, 'Maverick', 'f22')
+    expect(ok.last('roster')?.players[0].name).toBe('Maverick')
+  })
+})
+
+describe('dogfight', () => {
+  function duel() {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit')
+    clock += 4000 // past the spawn grace
+    // Ace at the origin pointing north (-z); Bandit 400 m dead ahead, same height.
+    a.pose(0, 3000, 0)
+    b.pose(0, 3000, -400)
+    s.tick()
+    return { s, a, b }
+  }
+
+  it('a burst along the nose hits and takes health, then kills', () => {
+    const { s, a, b } = duel()
+    a.send({ t: 'fire' })
+    const hit = a.last('hit')!
+    expect(hit).toMatchObject({ by: a.id, target: b.id, health: 100 - GUN_DAMAGE, killed: false })
+    for (let i = 0; i < 20 && !a.inbox.some((m) => m.t === 'hit' && m.killed); i++) {
+      clock += 100
+      a.pose(0, 3000, 0)
+      b.pose(0, 3000, -400)
+      s.tick()
+      a.send({ t: 'fire' })
+    }
+    const kill = a.inbox.find((m) => m.t === 'hit' && m.killed)
+    expect(kill).toBeDefined()
+    s.tick()
+    const combat = a.last('combat')!
+    expect(combat.entries.find((e) => e.id === a.id)?.kills).toBe(1)
+    expect(combat.entries.find((e) => e.id === b.id)?.deaths).toBe(1)
+  })
+
+  it('misses when the target is off the nose or out of range', () => {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit')
+    clock += 4000
+    a.pose(0, 3000, 0)
+    b.pose(900, 3000, -400)
+    s.tick()
+    a.send({ t: 'fire' })
+    expect(a.last('hit')).toBeUndefined()
+    b.pose(0, 3000, -2500)
+    s.tick()
+    clock += 200
+    a.send({ t: 'fire' })
+    expect(a.last('hit')).toBeUndefined()
+  })
+
+  it('first to the kill target wins the match', () => {
+    const { s, a, b } = duel()
+    let winner: string | null = null
+    for (let k = 0; k < DOGFIGHT_KILL_TARGET && !winner; k++) {
+      for (let i = 0; i < 12; i++) {
+        clock += 100
+        a.pose(0, 3000, 0)
+        b.pose(0, 3000, -400)
+        s.tick()
+        a.send({ t: 'fire' })
+      }
+      // The victim respawns for the next round (past the spawn-grace window).
+      b.send({ t: 'respawn' })
+      clock += 4000
+      winner = a.last('combat')?.winner ?? null
+    }
+    expect(winner).toBe(a.id)
+  })
+})
+
+describe('race', () => {
+  it('flying the gates in order finishes first place; a second pilot is second', () => {
+    const s = server('race')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit', 'trainer')
+    clock += 4000
+    const gates = renoRace('trainer', 'central', 3).race!.gates
+    const y = getAirport('central').elevation + 80
+    // Fly to each gate in steps small enough not to look like a teleport.
+    const flyAll = (f: Fake, start = { x: 0, z: 0 }) => {
+      let at = start
+      for (const g of gates) {
+        const d = Math.hypot(g.x - at.x, g.z - at.z)
+        const n = Math.ceil(d / 70)
+        for (let i = 1; i <= n; i++) {
+          f.pose(at.x + ((g.x - at.x) * i) / n, y, at.z + ((g.z - at.z) * i) / n)
+          clock += 100
+          s.tick()
+        }
+        at = { x: g.x, z: g.z }
+      }
+    }
+    // Take off first so each pilot's clock starts.
+    a.pose(0, y, 0)
+    b.pose(300, y, 0)
+    s.tick()
+    flyAll(a)
+    const race = a.last('race')!
+    expect(race.entries.find((e) => e.id === a.id)).toMatchObject({ place: 1 })
+    flyAll(b, { x: 300, z: 0 })
+    expect(b.last('race')!.entries.find((e) => e.id === b.id)).toMatchObject({ place: 2 })
+  })
+
+  it('a gate flown too high does not count', () => {
+    const s = server('race')
+    const a = join(s, 'Ace')
+    clock += 4000
+    const g = renoRace('trainer', 'central', 3).race!.gates[0]
+    a.pose(g.x, getAirport('central').elevation + 2000, g.z)
+    s.tick()
+    expect(a.last('race')?.entries[0].gate ?? 0).toBe(0)
+  })
+})
+
+describe('hub', () => {
+  it('routes a connection by the mode in its hello, checking its token first', async () => {
+    const hub = new SkyHub(async (t) => (t === 'good' ? { id: 'u1', username: 'Maverick' } : null))
+    const f = new Fake((c) => hub.connect(c, '1.1.1.1'))
+    f.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ace', aircraftId: 'f22', mode: 'dogfight' })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(f.last('error')?.code).toBe('AUTH_REQUIRED')
+    const signedIn = new Fake((c) => hub.connect(c, '1.1.1.3'))
+    signedIn.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'x', aircraftId: 'f22', mode: 'dogfight', token: 'good' })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(signedIn.last('roster')?.players[0].name).toBe('Maverick')
+    const g = new Fake((c) => hub.connect(c, '1.1.1.2'))
+    g.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Bob', aircraftId: 'trainer' })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(g.last('welcome')).toBeDefined()
+    expect(hub.skies.free.playerCount).toBe(1)
+  })
+})

@@ -1,3 +1,5 @@
+import { nextWeather, WEATHER_PERIOD } from '../game/dynamicWeather'
+import { MissionBeacon } from './MissionBeacon'
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlightAudio } from '../audio/FlightAudio'
@@ -119,6 +121,21 @@ export function FlightCanvas() {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }, [session, mode, flightId, airportId, runwayEnd])
 
+  // Career flights (missions and races) have weather that changes as you fly; the player's own setting is put back afterwards.
+  useEffect(() => {
+    const job = useGameStore.getState().job
+    if (mode !== 'job' || !(job?.mission || job?.race)) return
+    const original = useGameStore.getState().settings.weather
+    const timer = window.setInterval(() => {
+      const now = useGameStore.getState().settings.weather
+      useGameStore.getState().updateSettings({ weather: nextWeather(now, Math.random()) })
+    }, WEATHER_PERIOD * 1000)
+    return () => {
+      window.clearInterval(timer)
+      useGameStore.getState().updateSettings({ weather: original })
+    }
+  }, [mode, flightId])
+
   useEffect(() => {
     session.keyboard.invertPitch = invertPitch
   }, [session, invertPitch])
@@ -175,6 +192,7 @@ export function FlightCanvas() {
         <SimulationDriver session={session} audio={audio} />
         <PerfProbe />
         <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
+        <MissionBeacon />
         <FlightWorld
           renderState={session.renderState}
           terrain={terrain}

@@ -5,6 +5,9 @@ import { GameUI } from './components/GameUI'
 import { useHotkeys } from './input/hotkeys'
 import { CanvasErrorBoundary } from './session/CanvasErrorBoundary'
 import { useGameStore } from './state/gameStore'
+import { useEffect } from 'react'
+import { useCareerStore } from './career/careerStore'
+import { OutcomeToast } from './components/OutcomeToast'
 
 // three.js, R3F and the world are only needed once a flight starts; the menu loads without them.
 const loadFlightCanvas = () => import('./session/FlightCanvas')
@@ -15,6 +18,9 @@ if (typeof window !== 'undefined') window.setTimeout(() => void loadFlightCanvas
 export default function App() {
   useHotkeys()
   useAudioUnlock()
+  useEffect(() => {
+    void useCareerStore.getState().restore()
+  }, [])
   const screen = useGameStore((s) => s.screen)
   const inFlight = screen === 'flight' || screen === 'results'
 
@@ -28,6 +34,7 @@ export default function App() {
         </CanvasErrorBoundary>
       )}
       <GameUI />
+      <OutcomeToast />
       <Analytics />
     </>
   )

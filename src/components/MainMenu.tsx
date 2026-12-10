@@ -1,5 +1,6 @@
 import { type CSSProperties } from 'react'
 import { useGameStore } from '../state/gameStore'
+import { AuthChip } from './AuthPanel'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import './MainMenu.css'
 
@@ -12,15 +13,17 @@ interface Action {
   run(): void
 }
 
-const BACKDROP = `${import.meta.env.BASE_URL}BackdropImageMenu.jpg`
 
 /** Stroke paths for the 24 x 24 button icons. */
+const BACKDROP = `${import.meta.env.BASE_URL}BackdropImageMenu.jpg`
+
 const ICONS = {
   quick: 'M5 4l14 8-14 8z',
   pick: 'M4 6h16M4 12h10M4 18h16',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8l-2-.5-1 3 2 1v2l-2 1 1 3 2-.5L7.5 18l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
   controls: 'M4 8h16v9H4zM8 12h2M14 12h2M7 5h10',
   help: 'M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-6a2 2 0 00-2 2v14a2 2 0 012-2h6z',
+  multiplayer: 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5s4 2 4 5',
 } as const
 
 function Icon({ path }: { path: string }) {
@@ -75,10 +78,12 @@ function ReadyCard() {
 /** Title screen: a photograph of the sky, the game's name, a stack of angled buttons, and the flight setup. */
 export function MainMenu() {
   const goToFlyHub = useGameStore((s) => s.goToFlyHub)
+  const goToMultiplayerHub = useGameStore((s) => s.goToMultiplayerHub)
   const openOverlay = useGameStore((s) => s.openOverlay)
 
   const actions: Action[] = [
-    { label: 'Fly', hint: 'Commercial flights or the Warzone', icon: ICONS.quick, run: goToFlyHub },
+    { label: 'Fly', hint: 'Commercial flights or your career', icon: ICONS.quick, run: goToFlyHub },
+    { label: 'Multiplayer', hint: 'Free flight, air races or dogfights', icon: ICONS.multiplayer, run: goToMultiplayerHub },
     { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => openOverlay('settings') },
     { label: 'Controls', hint: 'Every key, in one list', icon: ICONS.controls, run: () => openOverlay('controls') },
     { label: 'How It Works', hint: 'Learn the basics', icon: ICONS.help, run: () => openOverlay('howItWorks') },
@@ -100,7 +105,7 @@ export function MainMenu() {
             <span /> Flight simulator <span />
           </p>
         </div>
-        <div className="mm-tag">Fly • Explore • Discover</div>
+        <AuthChip />
       </header>
 
       <nav className="mm-nav" aria-label="Main menu">

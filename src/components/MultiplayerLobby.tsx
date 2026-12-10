@@ -1,5 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { AIRCRAFT_IDS, getAircraft, type AircraftId } from '../config/aircraftCatalog'
+import { AIRCRAFT_IDS, getAircraft, isFighter, type AircraftId } from '../config/aircraftCatalog'
+import { useCareerStore } from '../career/careerStore'
+import { RACE_AIRCRAFT } from '../game/races'
+import { AuthDialog } from './AuthPanel'
 import { getAirport } from '../config/airports'
 import { getRunwayEnd } from '../game/airportGeometry'
 import { multiplayerRunwayAhead } from '../game/spawns'
@@ -24,9 +27,22 @@ export function MultiplayerLobby() {
   const selectAircraft = useGameStore((s) => s.selectAircraft)
   const airportId = useGameStore((s) => s.airportId)
   const runwayEnd = useGameStore((s) => s.runwayEnd)
-  const goToMainMenu = useGameStore((s) => s.goToMainMenu)
+  const goToMainMenu = useGameStore((s) => s.goToMultiplayerHub)
   const units = useGameStore((s) => s.settings.units)
   const uid = useId()
+  const mode = useMultiplayerStore((s) => s.mode)
+  const user = useCareerStore((s) => s.user)
+  const selectAirport = useGameStore((s) => s.selectAirport)
+  const [signIn, setSignIn] = useState(false)
+  const needsAccount = mode !== 'free'
+  const allowed = mode === 'dogfight' ? AIRCRAFT_IDS.filter(isFighter) : mode === 'race' ? RACE_AIRCRAFT.reno : AIRCRAFT_IDS
+
+  // The race is flown at one field; the dogfight and free flight start where the pilot picks. A signed-in pilot flies under their account name.
+  useEffect(() => {
+    if (mode === 'race') selectAirport('central')
+    if (!allowed.includes(aircraftId)) selectAircraft(allowed[0])
+    if (user) setPlayerName(user.username.slice(0, 16))
+  }, [mode, user]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const length = getRunwayEnd(airportId, runwayEnd).runway.def.length
   const ahead = multiplayerRunwayAhead(length, aircraftId)
@@ -48,26 +64,29 @@ export function MultiplayerLobby() {
     }
   }, [busy])
 
+  const join = () => (needsAccount && !user ? setSignIn(true) : joinSky(aircraftId))
   const onJoin = (e: FormEvent) => {
     e.preventDefault()
-    joinSky(aircraftId)
+    join()
   }
 
   return (
     <div className="screen screen-scroll">
       <div className="mode-header">
-        <h2>Multiplayer</h2>
+        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? 'Multiplayer · Dogfight' : 'Multiplayer'}</h2>
         <button type="button" className="btn" onClick={goToMainMenu}>
           Back
         </button>
       </div>
 
       <form className="panel mp-lobby" role="region" aria-label="Multiplayer" onSubmit={onJoin} noValidate>
-        <p className="mp-intro">
+        {mode === 'race' && <p className="mp-intro">The Reno air race: four pylons round Central, three laps, flown low. First through the last pylon wins the round. Your finish counts for your career.</p>}
+        {mode === 'dogfight' && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
+        {mode === 'free' && <p className="mp-intro">
           One sky for everyone online. Your score is flying time times your multiplier: clean take-offs and soft
           landings raise it. Crash or touch another aircraft and it resets to zero. Hold Tab in flight to see
           everyone&apos;s score.
-        </p>
+        </p>}
         <div className="mp-fields">
           <label className="field" htmlFor={`${uid}-name`}>
             <span className="field-label">Pilot name</span>
@@ -78,7 +97,7 @@ export function MultiplayerLobby() {
               maxLength={16}
               autoComplete="nickname"
               placeholder="Your call sign"
-              disabled={busy}
+              disabled={busy || user !== null}
               onChange={(e) => {
                 setPlayerName(e.target.value)
                 clearError()
@@ -94,7 +113,7 @@ export function MultiplayerLobby() {
               disabled={busy}
               onChange={(e) => selectAircraft(e.target.value as AircraftId)}
             >
-              {AIRCRAFT_IDS.map((id) => (
+              {allowed.map((id) => (
                 <option key={id} value={id}>
                   {getAircraft(id).name}
                 </option>
@@ -104,12 +123,12 @@ export function MultiplayerLobby() {
         </div>
       </form>
 
-      <AirportPicker />
+      {mode !== 'race' && <AirportPicker />}
 
       <div className="panel mp-join-bar">
         <span className="mp-join-where">{spawn}</span>
-        <button type="button" className="btn primary" disabled={busy} onClick={() => joinSky(aircraftId)}>
-          Join the sky
+        <button type="button" className="btn primary" disabled={busy} onClick={join}>
+          {needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
         </button>
         <p className="mp-status" role="status">
           {busy ? (slow ? 'Waking up the multiplayer server... this can take up to a minute.' : 'Connecting...') : ''}
@@ -120,6 +139,7 @@ export function MultiplayerLobby() {
           </p>
         )}
       </div>
+      {signIn && <AuthDialog onClose={() => setSignIn(false)} />}
     </div>
   )
 }

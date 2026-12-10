@@ -67,14 +67,43 @@ export interface LeaderboardEntry {
   resets: number
 }
 
+export interface RaceEntry {
+  id: PlayerId
+  /** Gates passed so far this round. */
+  gate: number
+  /** Finishing place (1 = first) once through every gate, else null. */
+  place: number | null
+  /** Race time in ms from this pilot's start, once finished. */
+  timeMs: number | null
+}
+
+export interface CombatEntry {
+  id: PlayerId
+  kills: number
+  deaths: number
+  health: number
+}
+
 export type GradeKind = 'takeoff' | 'landing'
 
+/** Which sky: the shared free flight, the Reno race, or the dogfight. */
+export type SkyMode = 'free' | 'race' | 'dogfight'
+export const SKY_MODES: readonly SkyMode[] = ['free', 'race', 'dogfight']
+/** Longest sign-in token a client may send. */
+export const MAX_TOKEN_CHARS = 2048
+/** Kills that win a dogfight match. */
+export const DOGFIGHT_KILL_TARGET = 10
+/** Gun damage per hit out of 100 health. */
+export const GUN_DAMAGE = 12
+
 export type ClientMessage =
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; token?: string }
+  /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
+  | { t: 'fire' }
   | ({ t: 'pose'; seq: number } & PoseData)
   | { t: 'respawn' }
 
-export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED'
+export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT'
 
 export const ERROR_CODES: readonly ErrorCode[] = [
   'SERVER_FULL',
@@ -82,6 +111,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   'BAD_MESSAGE',
   'VERSION_MISMATCH',
   'NOT_JOINED',
+  'AUTH_REQUIRED',
+  'WRONG_AIRCRAFT',
 ]
 
 export type ServerMessage =
@@ -90,6 +121,12 @@ export type ServerMessage =
   | { t: 'snapshot'; time: number; players: ({ id: PlayerId } & PoseData)[] }
   | { t: 'collision'; a: PlayerId; b: PlayerId }
   | { t: 'leaderboard'; entries: LeaderboardEntry[] }
+  /** Race: how far each pilot has got through the gates, and the finishing order. */
+  | { t: 'race'; round: number; gates: number; entries: RaceEntry[] }
+  /** Dogfight: health, kills and deaths of everyone, the kills that win, and who has won (null while the match runs). */
+  | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[] }
+  /** Dogfight: a burst hit `target`; `killed` when it was their last health. */
+  | { t: 'hit'; by: PlayerId; target: PlayerId; health: number; killed: boolean }
   /** To one pilot: a take-off or landing changed their multiplier by `delta`. */
   | { t: 'grade'; kind: GradeKind; label: string; delta: number; multiplier: number }
   | { t: 'error'; code: ErrorCode; message: string }
@@ -167,8 +204,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'hello': {
       const name = cleanName(x.name)
       if (!int(x.v, 0, 1e6) || !name || !aircraft(x.aircraftId)) return null
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId }
+      const mode = x.mode === undefined ? undefined : (SKY_MODES as readonly unknown[]).includes(x.mode) ? (x.mode as SkyMode) : null
+      if (mode === null) return null
+      if (x.token !== undefined && (typeof x.token !== 'string' || x.token.length > MAX_TOKEN_CHARS)) return null
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
     }
+    case 'fire':
+      return { t: 'fire' }
     case 'pose': {
       const p = pose(x)
       if (!p || !int(x.seq, 0, Number.MAX_SAFE_INTEGER)) return null
@@ -232,6 +274,26 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       )
       return entries ? { t: 'leaderboard', entries } : null
     }
+    case 'race': {
+      const entries = list(x.entries, MAX_PLAYERS, (e) =>
+        isObj(e) && playerId(e.id) && int(e.gate, 0, 1000) && (e.place === null || int(e.place, 1, MAX_PLAYERS)) && (e.timeMs === null || num(e.timeMs, 0, 1e9))
+          ? { id: e.id, gate: e.gate, place: e.place as number | null, timeMs: e.timeMs as number | null }
+          : null,
+      )
+      return entries && int(x.round, 0, 1e9) && int(x.gates, 0, 1000) ? { t: 'race', round: x.round, gates: x.gates, entries } : null
+    }
+    case 'combat': {
+      const entries = list(x.entries, MAX_PLAYERS, (e) =>
+        isObj(e) && playerId(e.id) && int(e.kills, 0, 1e6) && int(e.deaths, 0, 1e6) && num(e.health, 0, 100)
+          ? { id: e.id, kills: e.kills, deaths: e.deaths, health: e.health }
+          : null,
+      )
+      if (!entries || !int(x.target, 1, 1000) || (x.winner !== null && !playerId(x.winner))) return null
+      return { t: 'combat', target: x.target, winner: x.winner, entries }
+    }
+    case 'hit':
+      if (!playerId(x.by) || !playerId(x.target) || !num(x.health, 0, 100) || !bool(x.killed)) return null
+      return { t: 'hit', by: x.by, target: x.target, health: x.health, killed: x.killed }
     case 'grade':
       if (
         (x.kind !== 'takeoff' && x.kind !== 'landing') ||

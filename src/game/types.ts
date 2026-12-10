@@ -90,6 +90,8 @@ export interface ChallengeProgress {
   /** Seconds allowed, or null for unlimited. */
   timeLimit: number | null
   status: ChallengeStatus
+  /** Where the current step is, for the in-world beacon (missions). */
+  target?: { x: number; z: number; radius: number } | null
 }
 
 /** How the UI should format a stat value (raw values are SI). */

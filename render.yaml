@@ -22,3 +22,9 @@ services:
       # Your site's origin(s), e.g. https://your-project.vercel.app (Render asks for it on first deploy).
       - key: ALLOWED_ORIGINS
         sync: false
+      # Neon: accounts, progress and league scores live in Postgres, so a redeploy loses nothing.
+      - key: DATABASE_URL
+        sync: false
+      # Neon Auth: sign-in tokens are checked against this service's keys.
+      - key: NEON_AUTH_BASE_URL
+        sync: false

@@ -12,13 +12,18 @@ import {
   cleanName,
   type ErrorCode,
   type GradeKind,
+  type CombatEntry,
   type LeaderboardEntry,
   type PlayerId,
+  type RaceEntry,
+  type SkyMode,
   type RosterEntry,
   type ServerMessage,
 } from '../net/protocol'
 import { RemotePoses } from '../net/remotePoses'
 import { useGameStore } from './gameStore'
+import { useCareerStore } from '../career/careerStore'
+import { getToken } from '../career/neonAuth'
 
 export type MultiplayerStatus = 'idle' | 'connecting' | 'inSky' | 'reconnecting' | 'error'
 export type MultiplayerError = ErrorCode | 'UNREACHABLE' | 'NO_SERVER' | 'DISCONNECTED' | 'BAD_NAME'
@@ -57,7 +62,16 @@ export interface MultiplayerState {
   /** Scoreboard shown (while Tab is held). */
   boardVisible: boolean
   playerName: string
+  /** Which sky the lobby joins (set by the multiplayer hub). */
+  mode: SkyMode
+  /** Race: this round's standings. */
+  race: { round: number; gates: number; entries: RaceEntry[] } | null
+  /** Dogfight: everyone's health and kills, the kills that win, and the winner once there is one. */
+  combat: { target: number; winner: PlayerId | null; entries: CombatEntry[] } | null
+  /** Dogfight: the last hit that involved this pilot, for the HUD. */
+  lastHit: { text: string; until: number } | null
 
+  setMode(mode: SkyMode): void
   setPlayerName(name: string): void
   /** Connect and fly from the airport and runway chosen in the game store. */
   joinSky(aircraftId: AircraftId): void
@@ -84,6 +98,8 @@ const ERROR_TEXT: Record<MultiplayerError, string> = {
   BAD_MESSAGE: 'The server rejected the request.',
   VERSION_MISMATCH: 'The server runs a different version. Reload the page.',
   NOT_JOINED: 'Not connected to the sky.',
+  AUTH_REQUIRED: 'Sign in to play this mode.',
+  WRONG_AIRCRAFT: 'This aircraft cannot enter this mode.',
   UNREACHABLE: "Can't reach the multiplayer server.",
   NO_SERVER: 'No multiplayer server is configured for this site.',
   DISCONNECTED: 'Lost the connection to the multiplayer server.',
@@ -132,6 +148,9 @@ const IDLE = {
   crashReason: null,
   connectionLost: false,
   boardVisible: false,
+  race: null,
+  combat: null,
+  lastHit: null,
 }
 
 export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
@@ -204,6 +223,34 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         set({ pendingCrash: `Mid-air collision with ${other?.name ?? 'another aircraft'}` })
         return
       }
+      case 'race': {
+        const me = s.myId ? msg.entries.find((e) => e.id === s.myId) : undefined
+        const before = s.race?.entries.find((e) => e.id === s.myId)
+        set({ race: { round: msg.round, gates: msg.gates, entries: msg.entries } })
+        // Finishing the Reno race counts for the career once per round: place is a position in this sky.
+        if (me && me.place !== null && before?.place == null) {
+          const aircraft = useGameStore.getState().aircraftId
+          useCareerStore.getState().race({ kind: 'reno', key: 'online:reno', aircraft, finished: true, place: me.place, score: Math.max(100, 1000 - (me.place - 1) * 150) })
+        }
+        return
+      }
+      case 'combat': {
+        const wasOver = s.combat?.winner != null
+        set({ combat: { target: msg.target, winner: msg.winner, entries: msg.entries } })
+        if (msg.winner && !wasOver && s.myId) {
+          const me = msg.entries.find((e) => e.id === s.myId)
+          if (me) useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: me.kills, deaths: me.deaths, won: msg.winner === s.myId })
+        }
+        return
+      }
+      case 'hit': {
+        if (!s.myId || (msg.by !== s.myId && msg.target !== s.myId)) return
+        const other = s.roster.find((p) => p.id === (msg.by === s.myId ? msg.target : msg.by))?.name ?? 'another pilot'
+        const text = msg.by === s.myId ? (msg.killed ? `You shot down ${other}` : `Hit on ${other}`) : msg.killed ? `Shot down by ${other}` : `${other} hit you`
+        set({ lastHit: { text, until: now() + 2500 } })
+        if (msg.killed && msg.target === s.myId) set({ pendingCrash: `Shot down by ${other}` })
+        return
+      }
       case 'error':
         // Errors before the welcome end the attempt; a refused rejoin after a dropped
         // connection (the sky filled up meanwhile) ends it too. Once in, they are informational.
@@ -218,6 +265,8 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     error: null,
     errorMessage: null,
     playerName: loadName(),
+    mode: 'free' as SkyMode,
+    setMode: (mode) => set({ mode }),
 
     setPlayerName: (playerName) => {
       set({ playerName })
@@ -253,10 +302,12 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         socketFactory,
       )
       client = c
-      c.start({ name, aircraftId })
+      const signedIn = useCareerStore.getState().user !== null
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {
+      setFiring(false)
       client?.close()
       client = null
       welcomed = false
@@ -292,6 +343,20 @@ export function inMultiplayer(): boolean {
 /** Upload the local aircraft pose (throttled); a no-op outside the sky. */
 export function sendLocalPose(pose: LocalPose): void {
   if (client && useMultiplayerStore.getState().status === 'inSky') client.sendPose(pose, now())
+}
+
+let fireTimer: ReturnType<typeof setInterval> | null = null
+
+/** Hold the fire key: guns fire about 11 times a second in the dogfight sky; nothing happens anywhere else. */
+export function setFiring(on: boolean): void {
+  if (!on) {
+    if (fireTimer) clearInterval(fireTimer)
+    fireTimer = null
+    return
+  }
+  if (fireTimer || !client || useMultiplayerStore.getState().mode !== 'dogfight' || useMultiplayerStore.getState().status !== 'inSky') return
+  client.sendFire()
+  fireTimer = setInterval(() => client?.sendFire(), 95)
 }
 
 /** Tell the server this player respawned (restarts its collision grace window). */

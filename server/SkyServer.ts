@@ -6,7 +6,9 @@
 
 import {
   collisionRadius,
+  DOGFIGHT_KILL_TARGET,
   encode,
+  GUN_DAMAGE,
   LEADERBOARD_HZ,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
@@ -17,10 +19,17 @@ import {
   SPAWN_GRACE_S,
   type ErrorCode,
   type GradeKind,
+  type CombatEntry,
   type PoseData,
+  type RaceEntry,
   type RosterEntry,
   type ServerMessage,
+  type SkyMode,
 } from '../src/net/protocol'
+import { isFighter } from '../src/config/aircraftCatalog'
+import { getAirport } from '../src/config/airports'
+import { renoRace, RACE_AIRCRAFT } from '../src/game/races'
+import { rotateVec } from '../src/simulation/math'
 import type { AircraftId } from '../src/config/aircraftCatalog'
 import type { Vec3 } from '../src/simulation/types'
 import {
@@ -52,6 +61,10 @@ export interface SkyServerOptions {
   messageRateLimit?: number
   /** Malformed messages tolerated per minute before the connection is closed. */
   maxBadMessages?: number
+  /** Which sky this is: free flight (default), the Reno race or the dogfight. */
+  mode?: SkyMode
+  /** Name behind a sign-in token, or null when it is not valid. Race and dogfight skies need one. */
+  verifyToken?: (token: string) => string | null
 }
 
 /** A pose older than this neither collides nor earns airborne time. */
@@ -68,6 +81,15 @@ const RESPAWN_COOLDOWN_MS = 15_000
 /** IPs tracked for the join rate limit; beyond this, unseen IPs are refused until entries expire. */
 const MAX_TRACKED_IPS = 10_000
 const BAD_MESSAGE_WINDOW_MS = 60_000
+/** Dogfight: at most one burst of fire per player this often, the gun's reach and the pause after a match before the next one. */
+const FIRE_INTERVAL_MS = 90
+const GUN_RANGE_M = 1100
+const GUN_MIN_RANGE_M = 25
+const MATCH_PAUSE_MS = 10_000
+/** Race: how long after the first finisher the round waits for the others before it starts again. */
+const RACE_TAIL_MS = 120_000
+/** Race: how long the final standings stay up before the next round. */
+const RACE_RESULTS_MS = 10_000
 
 interface Player {
   id: string
@@ -101,6 +123,16 @@ interface Player {
   msgCount: number
   badWindowStart: number
   badMessages: number
+  /** Race: gates passed this round, when this pilot's clock started, their place and time once finished. */
+  gate: number
+  raceStartAt: number | null
+  place: number | null
+  timeMs: number | null
+  /** Dogfight. */
+  health: number
+  kills: number
+  deaths: number
+  lastFireAt: number
 }
 
 export interface ClientHandle {
@@ -142,8 +174,19 @@ export class SkyServer {
   private readonly messageRateLimit: number
   private readonly maxBadMessages: number
   private tickCount = 0
+  private readonly mode: SkyMode
+  private readonly verifyToken: ((token: string) => string | null) | null
+  private readonly gates = renoRace('trainer', 'central', 3).race!.gates
+  private readonly gateGround = getAirport('central').elevation
+  private raceRound = 1
+  private firstFinishAt: number | null = null
+  private roundOverAt: number | null = null
+  private matchWinner: string | null = null
+  private matchOverAt = 0
 
   constructor(opts: SkyServerOptions = {}) {
+    this.mode = opts.mode ?? 'free'
+    this.verifyToken = opts.verifyToken ?? null
     this.now = opts.now ?? Date.now
     this.joinLimit = opts.joinLimit ?? 20
     this.joinWindowMs = opts.joinWindowMs ?? 60_000
@@ -185,6 +228,14 @@ export class SkyServer {
       msgCount: 0,
       badWindowStart: 0,
       badMessages: 0,
+      gate: 0,
+      raceStartAt: null,
+      place: null,
+      timeMs: null,
+      health: 100,
+      kills: 0,
+      deaths: 0,
+      lastFireAt: 0,
     }
     return {
       onMessage: (raw) => this.handle(player, raw),
@@ -201,6 +252,8 @@ export class SkyServer {
     this.tickCount++
     try {
       this.collide(now)
+      if (this.mode === 'race') this.raceTick(now)
+      if (this.mode === 'dogfight') this.dogfightTick(now)
       for (const p of this.players) {
         if (!this.isFlying(p, now)) continue
         p.seconds += dtS
@@ -249,7 +302,23 @@ export class SkyServer {
         if (!this.allowJoin(p.ip, now)) return this.error(p, 'RATE_LIMITED', 'Too many attempts, wait a minute')
         if (msg.v !== PROTOCOL_VERSION) return this.error(p, 'VERSION_MISMATCH', 'Please reload the page')
         if (this.players.length >= this.maxPlayers) return this.error(p, 'SERVER_FULL', 'The sky is full, try later')
-        this.enter(p, msg.name, msg.aircraftId, now)
+        let name = msg.name
+        if (this.mode !== 'free') {
+          const user = msg.token && this.verifyToken ? this.verifyToken(msg.token) : null
+          if (!user) return this.error(p, 'AUTH_REQUIRED', 'Sign in to play this mode')
+          name = user.slice(0, 16)
+          const allowed = this.mode === 'dogfight' ? isFighter(msg.aircraftId) : (RACE_AIRCRAFT.reno as readonly string[]).includes(msg.aircraftId)
+          if (!allowed) return this.error(p, 'WRONG_AIRCRAFT', this.mode === 'dogfight' ? 'Dogfights are flown in fighter jets' : 'The Reno race is flown in the trainer or a fighter')
+        } else if (msg.token && this.verifyToken) {
+          // A signed-in pilot flies under their account name, so nobody can pose as them.
+          const user = this.verifyToken(msg.token)
+          if (user) name = user.slice(0, 16)
+        }
+        this.enter(p, name, msg.aircraftId, now)
+        return
+      }
+      case 'fire': {
+        if (this.mode === 'dogfight') this.fire(p, now)
         return
       }
       case 'pose': {
@@ -289,6 +358,8 @@ export class SkyServer {
         p.legSeconds = 0
         p.liftoff = null
         p.lastRespawnAt = now
+        p.health = 100
+        if (this.mode === 'race') this.restartRacer(p)
         p.graceUntil = now + SPAWN_GRACE_S * 1000
         return
       }
@@ -411,6 +482,123 @@ export class SkyServer {
     }
     // Next tick sweeps from here; a player who wasn't live (stale, penalised, crashed) starts fresh.
     for (const p of ps) p.tickPos = this.isLive(p, now) ? (pos.get(p) ?? null) : null
+  }
+
+  // ---- Reno race ------------------------------------------------------------
+
+  private restartRacer(p: Player): void {
+    p.gate = 0
+    p.raceStartAt = null
+    p.place = null
+    p.timeMs = null
+  }
+
+  private raceEntries(): RaceEntry[] {
+    return this.players.map((p) => ({ id: p.id, gate: p.gate, place: p.place, timeMs: p.timeMs }))
+  }
+
+  private sendRace(): void {
+    this.broadcast({ t: 'race', round: this.raceRound, gates: this.gates.length, entries: this.raceEntries() })
+  }
+
+  /** Each live pilot flies the gates in order; the first through the last is first, and the round restarts when all are done or the tail runs out. */
+  private raceTick(now: number): void {
+    let changed = false
+    for (const p of this.players) {
+      if (p.place !== null || !this.isLive(p, now)) continue
+      if (p.raceStartAt === null && !p.pose.onGround) p.raceStartAt = now
+      const g = this.gates[p.gate]
+      if (!g || p.pose.onGround) continue
+      const at = this.estimate(p, now)
+      if (Math.hypot(at.x - g.x, at.z - g.z) > g.radius || at.y - this.gateGround > g.maxAgl) continue
+      p.gate++
+      changed = true
+      if (p.gate >= this.gates.length) {
+        p.place = this.players.filter((x) => x.place !== null).length + 1
+        p.timeMs = Math.round(now - (p.raceStartAt ?? now))
+        this.firstFinishAt ??= now
+      }
+    }
+    const racing = this.players.length > 0
+    const everyoneDone = racing && this.players.every((p) => p.place !== null)
+    const tailOver = this.firstFinishAt !== null && now - this.firstFinishAt > RACE_TAIL_MS
+    if ((everyoneDone || tailOver) && this.roundOverAt === null) {
+      // Show the final standings for a while before the next round.
+      this.roundOverAt = now
+      changed = true
+    }
+    if (this.roundOverAt !== null && now - this.roundOverAt > RACE_RESULTS_MS) {
+      this.roundOverAt = null
+      this.raceRound++
+      this.firstFinishAt = null
+      for (const p of this.players) this.restartRacer(p)
+      changed = true
+    }
+    if (changed || this.tickCount % SERVER_TICK_HZ === 0) this.sendRace()
+  }
+
+  // ---- Dogfight -------------------------------------------------------------
+
+  private combatEntries(): CombatEntry[] {
+    return this.players.map((p) => ({ id: p.id, kills: p.kills, deaths: p.deaths, health: p.health }))
+  }
+
+  private sendCombat(): void {
+    this.broadcast({ t: 'combat', target: DOGFIGHT_KILL_TARGET, winner: this.matchWinner, entries: this.combatEntries() })
+  }
+
+  /** A burst from `shooter`: the nearest aircraft inside a narrow cone along the nose, within gun range, takes the damage. */
+  private fire(shooter: Player, now: number): void {
+    if (this.matchWinner || !this.isLive(shooter, now) || shooter.pose.onGround) return
+    if (now - shooter.lastFireAt < FIRE_INTERVAL_MS) return
+    shooter.lastFireAt = now
+    const from = this.estimate(shooter, now)
+    const dir = rotateVec(shooter.pose.q, { x: 0, y: 0, z: -1 }, { x: 0, y: 0, z: 0 })
+    let best: { p: Player; along: number } | null = null
+    for (const t of this.players) {
+      if (t === shooter || !this.isLive(t, now) || now < t.graceUntil || t.pose.onGround) continue
+      const at = this.estimate(t, now)
+      const dx = at.x - from.x
+      const dy = at.y - from.y
+      const dz = at.z - from.z
+      const along = dx * dir.x + dy * dir.y + dz * dir.z
+      if (along < GUN_MIN_RANGE_M || along > GUN_RANGE_M) continue
+      const perp = Math.hypot(dx - dir.x * along, dy - dir.y * along, dz - dir.z * along)
+      // The target's size plus the burst's spread, which widens with range.
+      if (perp > collisionRadius(t.aircraftId) * 0.7 + 4 + along * 0.012) continue
+      if (!best || along < best.along) best = { p: t, along }
+    }
+    if (!best) return
+    const t = best.p
+    t.health = Math.max(0, t.health - GUN_DAMAGE)
+    const killed = t.health === 0
+    this.broadcast({ t: 'hit', by: shooter.id, target: t.id, health: t.health, killed })
+    if (killed) {
+      t.deaths++
+      shooter.kills++
+      t.awaitingRespawn = true
+      t.crashCounted = true
+      t.pose.crashed = true
+      if (shooter.kills >= DOGFIGHT_KILL_TARGET) {
+        this.matchWinner = shooter.id
+        this.matchOverAt = now
+      }
+      this.sendCombat()
+    }
+  }
+
+  /** After a match the scores clear for the next one; the combat table is refreshed once a second. */
+  private dogfightTick(now: number): void {
+    if (this.matchWinner && now - this.matchOverAt > MATCH_PAUSE_MS) {
+      this.matchWinner = null
+      for (const p of this.players) {
+        p.kills = 0
+        p.deaths = 0
+        p.health = 100
+      }
+      this.sendCombat()
+    }
+    if (this.tickCount % SERVER_TICK_HZ === 0) this.sendCombat()
   }
 
   private sendSnapshots(now: number): void {

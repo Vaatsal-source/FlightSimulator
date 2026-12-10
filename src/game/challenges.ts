@@ -7,6 +7,9 @@ import { getAircraftConfig } from '../config/aircraft'
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import { getAirport, type AirportDef } from '../config/airports'
 import type { Job } from './jobs'
+import type { MissionStage } from './missions'
+import { raceScore, type RaceGate } from './races'
+import { maritimeRoutes, shipPositionAt } from './maritime'
 import type { AircraftState } from '../simulation/types'
 import {
   endsOf,
@@ -50,6 +53,8 @@ interface Description {
   objective: string
   detail: string | null
   fraction: number | null
+  /** Where to go next (drawn as a beacon in the world). */
+  target?: { x: number; z: number; radius: number }
 }
 
 abstract class BaseChallenge implements Challenge {
@@ -90,6 +95,7 @@ abstract class BaseChallenge implements Challenge {
       objective: d.objective,
       detail: d.detail,
       fraction: d.fraction === null ? null : clamp(d.fraction, 0, 1),
+      target: d.target ?? null,
       elapsed: this.elapsed,
       timeLimit: this.timeLimit,
       status: this.result ? (this.result.outcome === 'success' ? 'success' : 'failure') : 'active',
@@ -543,6 +549,203 @@ class JobChallenge extends BaseChallenge {
 }
 
 /**
+ * A career mission: stages flown in order (land somewhere, or fly low over a point), scored like a job: a smooth ride, on time. Medevac,
+ * search and rescue, firefighting, cargo, VIP and airline flights all run through this one class with different plans.
+ */
+class MissionChallenge extends BaseChallenge {
+  private idx = 0
+  private airborne = false
+  private dwell = 0
+  private loading = 0
+  private maxBank = 0
+  private worstSink = 0
+  private prevVerticalSpeed = 0
+  private stoppedFor = 0
+  private touchedDown = false
+  private leftAnchor = false
+  private pos = { x: 0, z: 0 }
+  private simT = 0
+  private anchor: AirportDef
+  private readonly stages: MissionStage[]
+  private readonly hardSink: number
+
+  constructor(
+    private readonly job: Job,
+    aircraftId: AircraftId,
+  ) {
+    super('job', job.timeLimit)
+    this.stages = job.mission!.stages
+    this.anchor = getAirport(job.fromId)
+    this.hardSink = getAircraftConfig(aircraftId).crash.hardLandingSinkRate
+    this.pos = { x: this.anchor.center.x, z: this.anchor.center.z }
+  }
+
+  private get stage(): MissionStage {
+    return this.stages[Math.min(this.idx, this.stages.length - 1)]
+  }
+
+  /** The point a search stage wants: fixed, or where its ship is now. */
+  private reachPoint(stage: Extract<MissionStage, { type: 'reach' }>): { x: number; z: number } {
+    const ship = stage.ship === undefined ? undefined : maritimeRoutes()[stage.ship]
+    return ship ? shipPositionAt(ship, this.simT) : stage
+  }
+
+  private advance(): void {
+    this.idx++
+    this.airborne = false
+    this.leftAnchor = false
+    this.dwell = 0
+    this.touchedDown = false
+    this.stoppedFor = 0
+  }
+
+  protected evaluate(state: AircraftState, dt: number): void {
+    const { x, z } = state.position
+    this.pos = { x, z }
+    this.simT = state.simTime
+    if (state.heightAboveGround > 5) this.airborne = true
+    if (!state.onGround) this.maxBank = Math.max(this.maxBank, Math.abs(state.bankDeg))
+    if (Math.hypot(x - this.anchor.center.x, z - this.anchor.center.z) > 2500) this.leftAnchor = true
+    const stage = this.stage
+
+    if (this.loading > 0) {
+      this.stoppedFor = state.onGround && state.groundSpeed < STOPPED_SPEED ? this.stoppedFor + dt : 0
+      this.loading = Math.max(0, this.loading - dt)
+      if (this.loading === 0) this.advance()
+      this.prevVerticalSpeed = state.verticalSpeed
+      return
+    }
+
+    if (stage.type === 'reach') {
+      const at = this.reachPoint(stage)
+      const inside = !state.onGround && Math.hypot(x - at.x, z - at.z) <= stage.radius && state.heightAboveGround <= stage.maxAgl
+      this.dwell = inside ? this.dwell + dt : 0
+      if (this.dwell >= stage.dwell) {
+        this.advance()
+        return
+      }
+      if (state.onGround && this.airborne) {
+        const rw = runwayAt(x, z)
+        if (rw?.airport.id === this.anchor.id) this.airborne = false
+        else {
+          this.fail('Landed away from the mission', `You came down ${rw ? `at ${rw.airport.name}` : 'in the open'} before the task was done`)
+          return
+        }
+      }
+      this.prevVerticalSpeed = state.verticalSpeed
+      return
+    }
+
+    // A landing stage.
+    if (!this.touchedDown) {
+      if (state.onGround && this.airborne) {
+        const airport = runwayAt(x, z)?.airport ?? null
+        if (airport?.id === this.anchor.id && !this.leftAnchor) {
+          this.airborne = false
+        } else if (airport?.id === stage.airportId) {
+          this.touchedDown = true
+          this.worstSink = Math.max(this.worstSink, -this.prevVerticalSpeed)
+        } else {
+          this.fail('Wrong destination', `You landed ${airport ? `at ${airport.name}` : 'in the open'} instead of ${getAirport(stage.airportId).name}`)
+          return
+        }
+      }
+      this.prevVerticalSpeed = state.verticalSpeed
+      return
+    }
+    this.stoppedFor = state.onGround && state.groundSpeed < STOPPED_SPEED ? this.stoppedFor + dt : 0
+    if (this.stoppedFor < 0.5) return
+    if (this.idx >= this.stages.length - 1) {
+      this.finish()
+      return
+    }
+    // Loading or unloading, then on to the next stage from here.
+    this.anchor = getAirport(stage.airportId)
+    this.loading = 4
+  }
+
+  private finish(): void {
+    const plan = this.job.mission!
+    const c = plan.comfort
+    let ride = 1000
+    ride -= Math.max(0, this.worstSink - 0.8) * 180 * c
+    ride -= Math.max(0, this.maxG - 1.6) * 150 * c
+    ride -= Math.max(0, this.maxBank - 35) * 6 * c
+    const left = clamp(1 - this.elapsed / this.job.timeLimit, 0, 1)
+    const score = ride * (1 - plan.urgency + plan.urgency * left)
+    const s = finalScore(score)
+    const headline = s >= 850 ? 'Mission complete, flown beautifully' : s >= 600 ? 'Mission complete' : 'Mission complete, but rough'
+    this.succeed(headline, this.worstSink > this.hardSink ? 'A hard landing' : plan.title, score, [
+      { label: 'Stages flown', value: this.stages.length, kind: 'count' },
+      { label: 'Worst touchdown sink rate', value: -this.worstSink, kind: 'verticalSpeed' },
+      { label: 'Time left', value: Math.max(0, this.job.timeLimit - this.elapsed), kind: 'time' },
+      { label: 'Max bank', value: this.maxBank, kind: 'degrees' },
+    ])
+  }
+
+  protected describe(): Description {
+    const stage = this.stage
+    const t = stage.type === 'land' ? getAirport(stage.airportId).center : this.reachPoint(stage)
+    const km = Math.round(Math.hypot(this.pos.x - t.x, this.pos.z - t.z) / 100) / 10
+    const left = Math.max(0, Math.round(this.job.timeLimit - this.elapsed))
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`
+    const step = `Step ${Math.min(this.idx + 1, this.stages.length)} of ${this.stages.length}`
+    if (this.loading > 0) return { objective: 'Loading, stay on the ground', detail: `${step}, ${clock}`, fraction: this.idx / this.stages.length }
+    if (this.touchedDown && stage.type === 'land') return { objective: 'Brake to a full stop (hold B)', detail: `${stage.label}, ${clock}`, fraction: (this.idx + 0.8) / this.stages.length }
+    const extra = stage.type === 'reach' && this.dwell > 0 ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
+    return {
+      objective: stage.label,
+      detail: `${this.job.mission!.title}. ${step}, ${km} km to go${extra}, ${clock}`,
+      fraction: this.idx / this.stages.length,
+      target: { x: t.x, z: t.z, radius: stage.type === 'reach' ? stage.radius : 300 },
+    }
+  }
+}
+
+/** A timed race: fly through every gate in order. No landing needed. */
+class RaceChallenge extends BaseChallenge {
+  private idx = 0
+  private pos = { x: 0, z: 0 }
+  private readonly gates: RaceGate[]
+
+  constructor(private readonly job: Job) {
+    super('job', job.timeLimit)
+    this.gates = job.race!.gates
+    this.pos = { x: getAirport(job.fromId).center.x, z: getAirport(job.fromId).center.z }
+  }
+
+  protected evaluate(state: AircraftState): void {
+    const { x, z } = state.position
+    this.pos = { x, z }
+    const g = this.gates[this.idx]
+    if (state.onGround || Math.hypot(x - g.x, z - g.z) > g.radius || state.heightAboveGround > g.maxAgl) return
+    this.idx++
+    if (this.idx < this.gates.length) return
+    const plan = this.job.race!
+    const score = raceScore(this.elapsed, plan.parTime)
+    this.succeed(score >= 850 ? 'Race won' : 'Race finished', plan.title, score, [
+      { label: 'Race time', value: this.elapsed, kind: 'time' },
+      { label: 'Par time', value: plan.parTime, kind: 'time' },
+      { label: 'Gates', value: this.gates.length, kind: 'count' },
+    ])
+  }
+
+  protected describe(): Description {
+    const plan = this.job.race!
+    const g = this.gates[Math.min(this.idx, this.gates.length - 1)]
+    const km = Math.round(Math.hypot(this.pos.x - g.x, this.pos.z - g.z) / 100) / 10
+    const perLap = this.gates.length / plan.laps
+    const lap = Math.min(plan.laps, Math.floor(this.idx / perLap) + 1)
+    return {
+      objective: plan.kind === 'reno' ? `Pylon ${(this.idx % perLap) + 1} of ${perLap}, lap ${lap} of ${plan.laps}` : `Checkpoint ${this.idx + 1} of ${this.gates.length}`,
+      detail: `${km} km to go, fly under ${g.maxAgl} m. Par time ${Math.floor(plan.parTime / 60)}:${String(plan.parTime % 60).padStart(2, '0')}`,
+      fraction: this.idx / this.gates.length,
+      target: { x: g.x, z: g.z, radius: g.radius },
+    }
+  }
+}
+
+/**
  * ringView is required for 'rings' and ignored otherwise. `place` is the
  * airport and runway end for take-off and landing (defaults to the home field).
  */
@@ -556,7 +759,8 @@ export function createChallenge(
   switch (mode) {
     case 'job':
       if (!job) throw new Error('A commercial job needs a job')
-      return new JobChallenge(job, aircraftId)
+      if (job.race) return new RaceChallenge(job)
+      return job.mission ? new MissionChallenge(job, aircraftId) : new JobChallenge(job, aircraftId)
     case 'freeFlight':
     case 'gate':
     case 'arrival':

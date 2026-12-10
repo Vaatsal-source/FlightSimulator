@@ -221,6 +221,8 @@ export interface FbwConfig {
   yawBandwidth: number
   /** Pitch rate at full stick at low speed (rad/s). */
   maxPitchRate: number
+  /** Pitch-rate limit with the gear up (rad/s), when a fighter may pitch faster in the air than on the runway or approach. */
+  maxPitchRateClean?: number
   /** Roll rate at full stick (rad/s). */
   maxRollRate: number
   /** Yaw rate at full pedal on top of coordination (rad/s). */
