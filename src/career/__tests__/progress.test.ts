@@ -170,3 +170,28 @@ describe('levels', () => {
     expect(levelProgress(10 ** 9).span).toBeNull()
   })
 })
+
+describe('landing on the runway air traffic control assigned', () => {
+  it('pays a bonus on top of the landing, counts it, and earns the achievement after five', () => {
+    const landing = (atc: boolean) => ({ sink: 1.5, water: false, carrier: false, airportId: 'central', night: false, badWeather: false, autoland: false, atc })
+    const flight = (atc: boolean) => ({ aircraft: 'a320' as const, airSeconds: 120, distanceM: 20000, maxAltitudeM: 3000, maxSpeedMs: 200, maxMach: 0.5, landings: [landing(atc)], crashed: false, jobDone: false, title: 'x', score: null })
+    const plain = recordFlight(emptyProgress(), flight(false))
+    const withAtc = recordFlight(emptyProgress(), flight(true))
+    expect(withAtc.progress.stats.atcLandings).toBe(1)
+    expect(withAtc.progress.xp - plain.progress.xp).toBe(XP.atcRunway)
+    let p = emptyProgress()
+    for (let i = 0; i < 5; i++) p = recordFlight(p, flight(true)).progress
+    expect(p.achievements.byTheBook).toBeDefined()
+  })
+})
+
+describe('breaking an ATC instruction', () => {
+  it('cuts the XP of the piece to the penalty share, and counts the violation', () => {
+    const f = { aircraft: 'a320' as const, airSeconds: 120, distanceM: 20000, maxAltitudeM: 3000, maxSpeedMs: 200, maxMach: 0.5, landings: [{ sink: 1.5, water: false, carrier: false, airportId: 'central', night: false, badWeather: false, autoland: false }], crashed: false, jobDone: false, title: 'x', score: null }
+    const full = recordFlight(emptyProgress(), f)
+    const cut = recordFlight(emptyProgress(), { ...f, xpScale: XP.atcPenaltyScale, atcViolations: 1 })
+    expect(cut.progress.stats.atcViolations).toBe(1)
+    expect(cut.xpGained).toBeLessThan(full.xpGained)
+    expect(cut.progress.xp).toBeGreaterThan(0)
+  })
+})

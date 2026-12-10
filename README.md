@@ -30,6 +30,7 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land: a ligh
 - **Free Flight jobs:** land and stop at an airport and a task list drops down: passengers, cargo or an urgent medical flight to another airport within a time limit. Accept one at a time, fly it and land at the destination
 - **Seaports and the floatplane:** six seaports (a pier, a pontoon, a quay with a tower, tanks, crates and boats, and buoy-marked water lanes) for the **Cessna 172 Floatplane**, which takes off from and lands on water, throws up spray, and rides the same swell you see (the physics and the shader share one wave definition). It is tuned fast: about 300 kt flat out and 200 to 250 kt in cruise. It holds its pitch when you let go of the stick; wheeled aircraft never use a seaport and the floatplane never uses a runway
 - **Gliders and lift stations:** the **Ballerina** (about 85 kt cruise) and the **Perlan 2** have no engine and start high over the field. Thermals rise from warm land (strong at noon, weak in the morning and evening, none at night, weaker under cloud) and ridge lift rises on slopes facing the wind. A lift gauge shows the air's vertical speed with a beep in lift, and the in-game map (`M`) marks the **lift stations** (thermals) around you, about one every 3 km over land
+- **Air traffic control:** a real-time controller in every mode except the dogfight, the rally races and the ring course. It talks to you by text and by voice (the browser's own speech; mute it on the panel) and you answer with the requests on its panel: **taxi** and **ready for take-off** on the ground (a runway into the wind, a clearance to go), **request landing** in the air (it picks the runway, vectors you to the final approach, tells you when you are established and **cleared to land**, calls a **go-around** if you are not lined up, and reminds you of the gear), a **different runway**, **going around**, **weather report**, **MAYDAY** (the nearest runway and a landing clearance at once) and **cancel approach**. It also speaks unasked: a radar-contact call as you come within 25 km of an airfield, a low-altitude alert, a take-off without a clearance, and the touchdown. **Land on the runway ATC gave you for 30 extra XP** (a landing on another runway pays the usual XP, nothing more, and costs nothing), with a "By the Book" achievement after five. **Breaking an ATC instruction halves the XP of that flight**: taking off from the runway you were told to wait at (a take-off from another runway is not penalised), or landing without a landing clearance (which includes carrying on after a go-around call). The panel shows the violation, and nothing is penalised when ATC never gave you an instruction or after a MAYDAY. The panel sits in the HUD's right-hand column, which stacks its panels, so it never covers another one in the chase, free or cockpit view; `` ` `` opens the full radio log. You can switch ATC off in **Settings** ("Air traffic control"), which removes the panel, the voice, the bonus and the penalty
 - **Airport search:** type a name or code in the map's search box to jump to an airport (and choose it, when the map is for choosing)
 - **Operating Manual:** a page of its own in the main menu with the controls, the screen and every aircraft
 - **Manoeuvre catalogue:** a separate, searchable reference page in the main menu with about 190 fighter manoeuvres, figures and tactics (aerobatics, dogfighting, defensive and offensive manoeuvres, post-stall flying, intercepts, formations, carrier operations, stall and spin recovery), each section marked with what FlySim does and does not model today
@@ -124,6 +125,7 @@ Open **Settings** to tune it, and press `F3` in flight to see what is happening.
 | Performance stats              | `F3`                                     |
 | Look around (cockpit view)     | drag the mouse                           |
 | World map                      | `M`                                      |
+| ATC: all requests and radio log | `` ` ``                                 |
 | Multiplayer leaderboard        | `L` (in a room)                          |
 | Pause                          | `Esc` or `P`                             |
 
@@ -252,7 +254,7 @@ src/
 ├── config/       Aircraft, airports and world settings
 ├── autopilot/    Autopilot holds and the landing assist
 ├── career/       XP, ranks and levels, certifications, achievements, progress, the Neon Auth client and the career store
-├── game/         Modes, lessons, challenges, missions, races, maritime traffic, scoring and the landing coach
+├── game/         Modes, lessons, challenges, missions, races, maritime traffic, scoring, the landing coach and air traffic control (atc.ts)
 ├── world/        Three.js scene: terrain, airports, aircraft, cockpits, scenery, sky, camera
 ├── components/   React UI: menus, HUD, instruments, maps
 ├── input/        Keyboard controls and hotkeys

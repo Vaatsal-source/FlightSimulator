@@ -8,6 +8,7 @@ import { AutopilotController } from '../autopilot/Autopilot'
 import { AutoTakeoff } from '../autopilot/autoTakeoff'
 import { useCareerStore } from '../career/careerStore'
 import { FlightRecorder } from '../career/recorder'
+import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { LandingAssist } from '../autopilot/landingAssist'
 import { Navigator } from '../autopilot/navigator'
@@ -402,6 +403,8 @@ export class FlightSession {
       night: () => useGameStore.getState().settings.timeOfDay === 'night',
       badWeather: () => useGameStore.getState().settings.weather !== 'clear',
       onWater: (x, z) => this.terrain.surfaceAt(x, z) === 'water',
+      atcLanding: (x, z, headingDeg) => useAtcStore.getState().judgeLanding(x, z, headingDeg),
+      atcViolations: () => useAtcStore.getState().violations(),
     })
   }
 

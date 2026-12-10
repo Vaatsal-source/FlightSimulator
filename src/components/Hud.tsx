@@ -5,6 +5,7 @@ import { useGameStore } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
 import { ApproachIndicator } from './Approach'
+import { AtcPanel } from './AtcPanel'
 import { CoachPanel } from './Coach'
 import { formatAltitude, formatDistance, formatSpeed, formatTime, formatVerticalSpeed } from './format'
 import { Minimap } from './Minimap'
@@ -230,6 +231,8 @@ export function Hud() {
             </div>
           )}
         </div>
+        {/* After the minimap and the nav readout: where the column wraps, the ATC panel then sits below them, clear of the heading tape. */}
+        <AtcPanel />
       </div>
 
       <div className="hud-alerts" aria-live="polite">

@@ -48,6 +48,8 @@ export interface Settings {
   assists: boolean
   /** Spoken cockpit callouts ("Rotate", "50, 40, 30...", "Retard"). */
   voiceCallouts: boolean
+  /** Air traffic control: the controller, its panel and its voice, and the XP bonus and penalty that come with it. */
+  atc: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoQuality: 'off',
   assists: true,
   voiceCallouts: true,
+  atc: true,
 }
 
 export interface GameState {
@@ -198,6 +201,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     autoQuality: oneOf(r.autoQuality, ['off', 'on'] as const, d.autoQuality),
     assists: bool(r.assists, d.assists),
     voiceCallouts: bool(r.voiceCallouts, d.voiceCallouts),
+    atc: bool(r.atc, d.atc),
   }
 }
 

@@ -16,6 +16,10 @@ export interface RecorderContext {
   badWeather(): boolean
   /** Whether the surface under the aircraft is water. */
   onWater(x: number, z: number): boolean
+  /** Whether a touchdown here, on this heading, is on the runway air traffic control assigned (it is then used up). Absent: never. */
+  atcLanding?(x: number, z: number, headingDeg: number): 'bonus' | 'violation' | 'none'
+  /** How many ATC instructions the pilot has broken this flight. */
+  atcViolations?(): number
 }
 
 const AIRBORNE_AGL = 3
@@ -35,7 +39,7 @@ export class FlightRecorder {
   private crashed = false
   private jobDone = false
   /** What the career has been paid for so far (live saving): see checkpoint(). */
-  private taken = { airSeconds: 0, distanceM: 0, landings: 0, minutes: 0, crashed: false, jobDone: false, counted: false }
+  private taken = { violations: 0, airSeconds: 0, distanceM: 0, landings: 0, minutes: 0, crashed: false, jobDone: false, counted: false }
 
   constructor(private readonly aircraft: AircraftId, private readonly ctx: RecorderContext) {}
 
@@ -79,6 +83,7 @@ export class FlightRecorder {
             night: this.ctx.night(),
             badWeather: this.ctx.badWeather(),
             autoland: this.autoland,
+            atc: this.ctx.atcLanding?.(s.position.x, s.position.z, s.headingDeg) === 'bonus',
           },
           timer: 0,
         }
@@ -124,6 +129,7 @@ export class FlightRecorder {
 
   private take(title: string, score: number | null, log: boolean): FlightSummary {
     const t = this.taken
+    const violations = this.ctx.atcViolations?.() ?? 0
     const out: FlightSummary = {
       aircraft: this.aircraft,
       airSeconds: this.airSeconds - t.airSeconds,
@@ -140,8 +146,10 @@ export class FlightRecorder {
       airSecondsTotal: this.airSeconds,
       newFlight: !t.counted,
       log,
+      atcViolations: Math.max(0, violations - t.violations),
+      xpScale: violations > 0 ? XP.atcPenaltyScale : 1,
     }
-    this.taken = { airSeconds: this.airSeconds, distanceM: this.distanceM, landings: this.landings.length, minutes: t.minutes + out.minutesDue!, crashed: this.crashed, jobDone: this.jobDone, counted: true }
+    this.taken = { violations, airSeconds: this.airSeconds, distanceM: this.distanceM, landings: this.landings.length, minutes: t.minutes + out.minutesDue!, crashed: this.crashed, jobDone: this.jobDone, counted: true }
     return out
   }
 }

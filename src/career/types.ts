@@ -35,6 +35,10 @@ export interface CareerStats {
   /** Landings in a fighter jet and on a carrier deck. */
   fighterLandings: number
   carrierLandings: number
+  /** Landings on the runway air traffic control assigned. */
+  atcLandings: number
+  /** Times the pilot broke an ATC instruction (took off when told to hold, landed on the wrong runway or without a clearance). */
+  atcViolations: number
   maxAltitudeM: number
   maxSpeedMs: number
   maxMach: number
@@ -93,6 +97,8 @@ export function emptyStats(): CareerStats {
     gliderLandings: 0,
     fighterLandings: 0,
     carrierLandings: 0,
+    atcLandings: 0,
+    atcViolations: 0,
     maxAltitudeM: 0,
     maxSpeedMs: 0,
     maxMach: 0,

@@ -5,6 +5,7 @@
 
 import { useEffect } from 'react'
 import { useAutopilotStore } from '../state/autopilotStore'
+import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { dropFlares, fireMissile, holdEject, inMultiplayer, setFiring, useMultiplayerStore } from '../state/multiplayerStore'
 import type { CameraMode } from '../game/types'
@@ -55,6 +56,7 @@ export function handleHotkey(code: string): boolean {
   else if (code === 'KeyH') s.toggleHud()
   else if (code === 'KeyI') s.toggleInstruments()
   else if (code === 'KeyM') s.openOverlay('map')
+  else if (code === 'Backquote') useAtcStore.getState().toggleOpen()
   else if (code === 'KeyU') fireMissile()
   else if (code === 'KeyO') dropFlares()
   else if (/^(Digit|Numpad)[0789]$/.test(code) && inDogfight()) return true

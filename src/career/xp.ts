@@ -16,6 +16,10 @@ export const XP = {
   waterLanding: 18,
   carrierLanding: 60,
   autoland: 15,
+  /** Landing on the runway air traffic control assigned (on top of the landing's own XP). */
+  atcRunway: 30,
+  /** A flight in which the pilot broke an ATC instruction earns this share of its XP. */
+  atcPenaltyScale: 0.5,
   job: 80,
   /** Races: finishing, and the bonus for the places. */
   raceFinish: 150,

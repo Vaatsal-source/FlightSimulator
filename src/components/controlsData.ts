@@ -35,6 +35,7 @@ export const VIEW_BINDINGS: readonly Binding[] = [
   { action: 'Pause', keys: 'Esc or P' },
   { action: 'Toggle HUD / instruments', keys: 'H / I' },
   { action: 'World map', keys: 'M' },
+  { action: 'Air traffic control: all requests and the radio log', keys: '`' },
   { action: 'Multiplayer scoreboard (hold)', keys: 'Tab' },
 ]
 

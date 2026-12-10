@@ -27,6 +27,7 @@ import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
 import { DogfightRadar } from './DogfightRadar'
 import { LockReticle, LockWarning } from './LockWarning'
+import { AtcController } from './AtcPanel'
 import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
 import { MultiplayerHub } from './MultiplayerHub'
@@ -437,6 +438,10 @@ function SettingsPanel() {
           Voice callouts
         </label>
         <label className="check">
+          <input type="checkbox" checked={settings.atc} onChange={(e) => updateSettings({ atc: e.target.checked })} />
+          Air traffic control (controller, panel and voice; XP bonus and penalty)
+        </label>
+        <label className="check">
           <input
             type="checkbox"
             checked={settings.invertPitch}
@@ -618,6 +623,7 @@ export function GameUI() {
           )}
           {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && <FreeJobs />}
           {online && <MultiplayerHud />}
+          <AtcController />
           {inDogfight && <DogfightRadar />}
           {inDogfight && <LockWarning />}
           {inDogfight && <LockReticle />}
