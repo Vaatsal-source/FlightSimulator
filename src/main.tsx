@@ -7,6 +7,10 @@ import '@fontsource/rajdhani/600.css'
 import '@fontsource/rajdhani/700.css'
 import './styles/global.css'
 import App from './App'
+import { applyPendingDestination } from './state/pendingDestination'
+
+// Before the first paint: a page opened by a world switch starts on the screen it was switching to, not on the main menu.
+applyPendingDestination()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

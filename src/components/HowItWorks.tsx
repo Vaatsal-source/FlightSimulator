@@ -188,7 +188,7 @@ export function ManualBody() {
               bank.
             </li>
             <li>
-              <strong>Engine box:</strong> throttle, rpm (N1 % on jets), Mach, gear, flaps, brakes, trim, and SPD BRK, REV and AB flags.
+              <strong>Engine box:</strong> throttle, rpm (N1 % on jets), Mach, gear, flaps, brakes, trim, the SPOILERS row on airliners (how far out, in notches with V and Shift+V), and SPD BRK, REV and AB flags.
             </li>
             <li>
               <strong>Top:</strong> heading tape and your current objective with its progress.

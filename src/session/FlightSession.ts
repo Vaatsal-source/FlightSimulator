@@ -33,7 +33,8 @@ import { GroundTraffic, type TrafficPose } from '../game/groundTraffic'
 import { PUSH_DISTANCE, Pushback, pushbackTarget } from '../game/pushback'
 import { windFor, type WindSetting, type WindState } from '../game/wind'
 import { GateServices as ServicesClass } from '../game/gateServices'
-import { GroundOps, planTaxiRoute, type GroundInputs, type GroundView } from '../game/groundOps'
+import { gateStandSpawn, GroundOps, planTaxiRoute, type GroundInputs, type GroundView } from '../game/groundOps'
+import { runwayLandedOn } from '../game/atc'
 import { computeLoadSheet, defaultLoading, fuelBurnKg, type Loading } from '../game/loading'
 import { atMultiplayerStart, HOME_PLACE, spawnFor, type FlightPlace } from '../game/spawns'
 import { safePitchAtHeight, techniqueFor, type Technique } from '../game/technique'
@@ -189,6 +190,11 @@ export class FlightSession {
     this.job = options.job ?? null
     this.aircraftId = options.aircraft ?? 'trainer'
     this.isGlider = getAircraft(this.aircraftId).glider === true
+    {
+      const cfg = getAircraftConfig(this.aircraftId)
+      this.keyboard.flapsWithGear = cfg.flapsWithGear && cfg.flapDetents.length > 1
+      this.keyboard.speedbrakeGraded = cfg.speedbrake?.graded === true
+    }
     this.multiplayerStart = options.multiplayerStart ?? false
     this.stallAlerts = this.aircraftId !== 'f22'
     this.technique = techniqueFor(this.aircraftId)
@@ -251,6 +257,8 @@ export class FlightSession {
 
   /** The spawn for `mode` at `place`, moved to the multiplayer start when online. */
   private spawnAt(mode: GameMode, place: FlightPlace): SpawnState {
+    // A gate-to-gate mission starts where a gate departure does: cold and dark on the stand.
+    if (mode === 'job' && this.job?.mission?.gate) return gateStandSpawn(place, this.aircraftId)
     const spawn = spawnFor(mode, place, this.aircraftId)
     return this.multiplayerStart ? atMultiplayerStart(spawn, place, this.aircraftId) : spawn
   }
@@ -317,7 +325,9 @@ export class FlightSession {
     this.pushback = null
     this.gateRoute = null
     this.traffic = null
-    if (mode === 'gate') {
+    this.gateArrival = false
+    this.gateAirborne = false
+    if (mode === 'gate' || (mode === 'job' && this.job?.mission?.gate)) {
       const route = planTaxiRoute(place, this.aircraftId)
       this.gateRoute = route
       this.traffic = new GroundTraffic(route)
@@ -404,8 +414,46 @@ export class FlightSession {
       badWeather: () => useGameStore.getState().settings.weather !== 'clear',
       onWater: (x, z) => this.terrain.surfaceAt(x, z) === 'water',
       atcLanding: (x, z, headingDeg) => useAtcStore.getState().judgeLanding(x, z, headingDeg),
-      atcViolations: () => useAtcStore.getState().violations(),
     })
+  }
+
+  /** A gate-to-gate mission: the aircraft has been up (so its next touchdown is the arrival), and the arrival ground operation is running. */
+  private gateAirborne = false
+  private gateArrival = false
+
+  /**
+   * In a gate-to-gate mission, the touchdown at the destination hands the ground panel over from the departure to the arrival: vacate the
+   * runway, taxi to the stand, park, then the bridge and the deplaning. The mission is over when the passengers are off.
+   */
+  private watchGateArrival(): void {
+    if (!this.job?.mission?.gate || this.gateArrival) return
+    const s = this.physics.state
+    if (!s.onGround && s.heightAboveGround > 30) this.gateAirborne = true
+    if (!(this.gateAirborne && s.onGround && s.groundSpeed > 5)) return
+    const end = runwayLandedOn(s.position.x, s.position.z, s.headingDeg)
+    if (!end || end.airport.id !== this.job.toId) return
+    const route = planArrivalRoute({ airportId: end.airport.id, runwayEnd: end.designator }, this.aircraftId)
+    const full = defaultLoading(this.aircraftId)
+    this.services = full ? new ServicesClass(this.aircraftId, full) : null
+    this.loading = this.services ? null : this.loading
+    this.groundOps = new ArrivalOps(route, this.services !== null)
+    this.gateRoute = null
+    this.traffic = null
+    this.pushback = null
+    this.parkingBrake = false
+    this.gateArrival = true
+    useGroundStore.getState().setRoute(route)
+  }
+
+  /** Whether the fighter's flaps were on AUTO at the last step (to say when the pilot takes them over or hands them back). */
+  private flapsWereAuto = true
+
+  private announceFlapMode(): void {
+    if (!this.keyboard.flapsWithGear) return
+    const auto = this.keyboard.flapsAuto
+    if (auto === this.flapsWereAuto) return
+    this.flapsWereAuto = auto
+    useAutopilotStore.setState({ message: auto ? 'Flaps: auto with the gear' : 'Flaps: manual (the gear lever puts them back on auto)' })
   }
 
   /** XP the flight has paid so far (its logbook line shows the total). */
@@ -906,6 +954,8 @@ export class FlightSession {
       else controls.pitch = Math.max(controls.pitch, LAUNCH_PITCH)
     }
     this.recorder.update(this.physics.state, dt)
+    this.watchGateArrival()
+    this.announceFlapMode()
     this.payLiveXp()
     this.handleGroundKeys()
     this.runServices(dt)
@@ -1208,6 +1258,32 @@ export class FlightSession {
     if (this.loadDirty) this.applyLoad()
     this.syncAutopilotTargets()
     if (this.landingAssist.active) useAutopilotStore.setState({ assist: this.landingAssist.view })
+    const ground = this.groundOps
+      ? this.withServices(this.groundOps.update({
+            x: s.position.x,
+            z: s.position.z,
+            headingDeg: s.headingDeg,
+            groundSpeed: s.groundSpeed,
+            onGround: s.onGround,
+            heightAboveGround: s.heightAboveGround,
+            engineRunning: s.engine.running,
+            engineStart: this.physics.engineStartProgress,
+            parkingBrake: this.parkingBrake,
+            flaps: s.controls.flaps,
+            time: s.simTime,
+            servicesReady: this.services?.view.ready,
+            servicesBlocker: this.services?.view.blocker,
+            pushing: this.pushback !== null,
+            traffic: this.traffic ? this.traffic.nearestAhead(s.simTime, s.position, s.headingDeg, this.trafficScratch) : null,
+            runwayBusy: this.traffic ? this.traffic.runwayBusy(s.simTime, this.trafficScratch) : false,
+            loaded: this.services ? this.services.view.loading.pax > 0 && this.services.view.loading.fuelKg >= 1500 : undefined,
+            servicesDone: this.services ? this.services.view.ready && this.services.view.loading.pax === 0 : undefined,
+          }))
+      : null
+    if (this.gateArrival && this.groundOps) {
+      // The mission watches the arrival at the stand.
+      this.challenge.setGate?.({ phase: this.groundOps.view.phase, deplaned: this.services ? this.services.view.ready && this.services.view.loading.pax === 0 : true })
+    }
     publishTelemetry({
       airspeed: s.airspeed,
       groundSpeed: s.groundSpeed,
@@ -1252,28 +1328,7 @@ export class FlightSession {
       loading: this.loadingView(),
       wind: { fromDeg: this.windNow.fromDeg, speed: this.windNow.speed },
       updraft: this.updraftNow,
-      ground: this.groundOps
-        ? this.withServices(this.groundOps.update({
-            x: s.position.x,
-            z: s.position.z,
-            headingDeg: s.headingDeg,
-            groundSpeed: s.groundSpeed,
-            onGround: s.onGround,
-            heightAboveGround: s.heightAboveGround,
-            engineRunning: s.engine.running,
-            engineStart: this.physics.engineStartProgress,
-            parkingBrake: this.parkingBrake,
-            flaps: s.controls.flaps,
-            time: s.simTime,
-            servicesReady: this.services?.view.ready,
-            servicesBlocker: this.services?.view.blocker,
-            pushing: this.pushback !== null,
-            traffic: this.traffic ? this.traffic.nearestAhead(s.simTime, s.position, s.headingDeg, this.trafficScratch) : null,
-            runwayBusy: this.traffic ? this.traffic.runwayBusy(s.simTime, this.trafficScratch) : false,
-            loaded: this.services ? this.services.view.loading.pax > 0 && this.services.view.loading.fuelKg >= 1500 : undefined,
-            servicesDone: this.services ? this.services.view.ready && this.services.view.loading.pax === 0 : undefined,
-          }))
-        : null,
+      ground,
     })
   }
 

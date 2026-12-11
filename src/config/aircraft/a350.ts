@@ -115,6 +115,7 @@ export const A350_CONFIG: AircraftConfig & { engine: TurbofanEngineConfig } = {
   flapsWithGear: false,
 
   speedbrake: {
+    graded: true,
     cd: 0.06,
     clLossFlight: 0.15,
     clLossGround: 0.7,

@@ -171,7 +171,34 @@ describe('air traffic control: unprompted calls', () => {
   })
 })
 
-describe('air traffic control: not abiding by it', () => {
+describe('air traffic control: after a landing it does not permit', () => {
+  it('says nothing against the landing roll, or against leaving the runway onto the grass', () => {
+    const { s, e, mid } = (() => {
+      const st = rq(initialAtc(), 'inbound', air({ ...onFinal(20000, 3000) }))
+      const en = runwayEnds(apt).find((x) => x.designator === st.assigned!.runway)!
+      const dd = headingVector(en.headingDeg)
+      return { s: st, e: en, mid: { x: en.threshold.x + dd.x * 400, z: en.threshold.z + dd.z * 400 } }
+    })()
+    // Down on the other end of the strip than the one given, a runway ATC did not permit.
+    const other = (e.headingDeg + 180) % 360
+    let st = tk({ ...s, clearance: 'land', wasOnGround: false }, { ...base, ...mid, headingDeg: other, groundSpeedMs: 70, simTime: 300 })
+    const quiet = st.log.length
+    // The roll-out at speed on the runway: not a take-off.
+    st = tk(st, { ...base, ...mid, headingDeg: other, groundSpeedMs: 55, simTime: 301 })
+    st = tk(st, { ...base, ...mid, headingDeg: other, groundSpeedMs: 40, simTime: 302 })
+    // Off the runway and across the grass, still fast.
+    st = tk(st, { ...base, x: mid.x + 400, z: mid.z + 400, headingDeg: other, groundSpeedMs: 30, simTime: 303 })
+    st = tk(st, { ...base, x: mid.x + 450, z: mid.z + 450, headingDeg: other, groundSpeedMs: 22, simTime: 304 })
+    expect(st.log.length).toBe(quiet)
+    // Once it has slowed to a crawl, a later fast roll on a runway is a take-off again (a reminder, nothing more without a taxi clearance).
+    st = tk(st, { ...base, ...mid, headingDeg: other, groundSpeedMs: 5, simTime: 400 })
+    expect(st.landedRoll).toBe(false)
+    st = tk(st, { ...base, ...mid, headingDeg: other, groundSpeedMs: 30, simTime: 420 })
+    expect(atcText(st).at(-1)).toMatch(/without a clearance/)
+  })
+})
+
+describe('air traffic control: the bonus is all there is', () => {
   const assignedLanding = () => {
     const s = rq(initialAtc(), 'inbound', air({ ...onFinal(20000, 3000) }))
     const e = runwayEnds(apt).find((x) => x.designator === s.assigned!.runway)!
@@ -183,51 +210,28 @@ describe('air traffic control: not abiding by it', () => {
     const { s, e, mid } = assignedLanding()
     expect(landingVerdict({ ...s, clearance: 'land' }, mid.x, mid.z, e.headingDeg)).toBe('bonus')
   })
-  it('landing on a different runway earns no bonus but is no violation either', () => {
+  it('anything else earns no bonus and costs nothing: another runway, no clearance, off the runways, nothing assigned', () => {
     const { s, e, mid } = assignedLanding()
     expect(landingVerdict({ ...s, clearance: 'land' }, mid.x, mid.z, (e.headingDeg + 180) % 360)).toBe('none')
-    const out = tk({ ...s, clearance: 'land', wasOnGround: false }, { ...base, ...mid, headingDeg: (e.headingDeg + 180) % 360, groundSpeedMs: 70, simTime: 300 })
-    expect(atcText(out).at(-1)).toMatch(/not runway/)
-    expect(out.log.some((m) => /violation|bonus/i.test(m.text) && m.from === 'system')).toBe(false)
-    expect(out.violations).toBe(0)
-  })
-  it('landing without having been cleared (or after a go-around call, which takes the clearance back) is a violation', () => {
-    const { s, e, mid } = assignedLanding()
-    expect(landingVerdict({ ...s, clearance: 'approach' }, mid.x, mid.z, e.headingDeg)).toBe('violation')
-  })
-  it('is not judged when ATC never gave the landing an instruction, off the runways, or in an emergency', () => {
-    const { s, e, mid } = assignedLanding()
-    expect(landingVerdict(initialAtc(), mid.x, mid.z, e.headingDeg)).toBe('none')
+    expect(landingVerdict({ ...s, clearance: 'approach' }, mid.x, mid.z, e.headingDeg)).toBe('none')
     expect(landingVerdict({ ...s, clearance: 'land' }, mid.x + 5000, mid.z, e.headingDeg)).toBe('none')
-    expect(landingVerdict({ ...s, emergency: true, clearance: 'approach' }, mid.x, mid.z, (e.headingDeg + 180) % 360)).toBe('none')
+    expect(landingVerdict(initialAtc(), mid.x, mid.z, e.headingDeg)).toBe('none')
     const mayday = rq(initialAtc(), 'mayday', air({ ...onFinal(15000) }))
     const me = runwayEnds(apt).find((x) => x.designator === mayday.assigned!.runway)!
     const md = headingVector(me.headingDeg)
     expect(landingVerdict(mayday, me.threshold.x + md.x * 400, me.threshold.z + md.z * 400, me.headingDeg)).toBe('bonus')
   })
-  it('taking off after being told to taxi or hold counts, taking off having never called ATC does not', () => {
-    const rolling = { ...base, groundSpeedMs: 30, simTime: 200 }
-    const away = rq(initialAtc(), 'takeoff', { ...base, x: end.threshold.x + 3000, z: end.threshold.z + 3000 })
-    expect(away.clearance).toBe('taxi')
-    const told = tk({ ...away, assigned: { airportId: apt.id, runway: end.designator, kind: 'depart' }, wasOnGround: true }, rolling)
-    expect(told.violations).toBe(1)
-    expect(told.log.some((m) => m.from === 'system' && /reduced XP/.test(m.text))).toBe(true)
-    // The same roll on a different runway than the one given is only a reminder.
-    const other = runwayEnds(apt).find((e) => e.runway !== end.runway && e.designator !== end.designator)
-    if (other) {
-      const od = headingVector(other.headingDeg)
-      const elsewhere = tk({ ...away, assigned: { airportId: apt.id, runway: end.designator, kind: 'depart' }, wasOnGround: true }, { ...rolling, x: other.threshold.x + od.x * 300, z: other.threshold.z + od.z * 300, headingDeg: other.headingDeg })
-      expect(elsewhere.violations).toBe(0)
-      expect(atcText(elsewhere).join(' ')).toMatch(/without a clearance/)
-    }
-    const never = tk(initialAtc(), rolling)
-    expect(never.violations).toBe(0)
-    expect(atcText(never).join(' ')).toMatch(/without a clearance/)
-  })
-  it('the landing is called out as a violation with the reason', () => {
+  it('a landing without a clearance is just called as a touchdown, with no warning and no penalty line', () => {
     const { s, e, mid } = assignedLanding()
     const out = tk({ ...s, clearance: 'approach', wasOnGround: false }, { ...base, ...mid, headingDeg: e.headingDeg, groundSpeedMs: 70, simTime: 300 })
-    expect(atcText(out).at(-1)).toMatch(/without a landing clearance/)
-    expect(out.log.some((m) => m.from === 'system' && /reduced XP/.test(m.text))).toBe(true)
+    expect(atcText(out).at(-1)).toMatch(/touchdown runway/)
+    expect(out.log.some((m) => m.from === 'system')).toBe(false)
+  })
+  it('a take-off roll without a clearance is only a reminder', () => {
+    const rolling = { ...base, groundSpeedMs: 30, simTime: 200 }
+    const away = rq(initialAtc(), 'takeoff', { ...base, x: end.threshold.x + 3000, z: end.threshold.z + 3000 })
+    const told = tk({ ...away, assigned: { airportId: apt.id, runway: end.designator, kind: 'depart' }, wasOnGround: true }, rolling)
+    expect(atcText(told).join(' ')).toMatch(/without a clearance/)
+    expect(told.log.some((m) => m.from === 'system')).toBe(false)
   })
 })

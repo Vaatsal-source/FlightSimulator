@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useCareerStore } from '../career/careerStore'
-import { AIRCRAFT_NEEDS, MISSION_NEEDS, missingLicences } from '../career/certifications'
+import { AIRCRAFT_NEEDS, licenceGap, MISSION_NEEDS, missingLicences } from '../career/certifications'
 import { AIRCRAFT, getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
 import { AIRPORTS, getAirport, HOME_AIRPORT_ID } from '../config/airports'
 import { generateMissionBoard, MISSION_LABEL, missionKindsFor } from '../game/missions'
@@ -70,6 +70,12 @@ export function MissionBoard() {
                 {job.payload} · {Math.round(job.distance / 1000)} km · {Math.round(job.timeLimit / 60)} min · {m.stages.length} step{m.stages.length === 1 ? '' : 's'}
               </p>
               {locked && <p className="auth-error">Needs: {[...new Set(missing.map((c) => c.name))].join(', ')}</p>}
+              {locked &&
+                [...new Map(missing.map((c) => [c.id, c])).values()].map((c) => (
+                  <p key={c.id} className="note">
+                    {c.name}: {licenceGap(progress, c) || 'requirements met, it is awarded after your next flight'}. (Your rank is a title for XP; licences are earned by flying.)
+                  </p>
+                ))}
               <button
                 type="button"
                 className="btn primary"

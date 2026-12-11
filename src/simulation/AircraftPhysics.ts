@@ -451,7 +451,9 @@ export class AircraftPhysics implements FlightModel {
     const flaps = cfg.flapDetents.length > 1 ? sanitize(spawn.flaps, 0, 1) : 0
     const running = spawn.engineRunning ?? true
     const gearDown = !cfg.gear.retractable || spawn.onGround || spawn.gearUp !== true
-    const flapSurface = cfg.flapsWithGear ? (gearDown ? 1 : 0) : flaps
+    // The flight computer of a gear-scheduled aircraft (the fighters) starts with the flaps where the gear puts them.
+    const leverFlaps = cfg.flapsWithGear && cfg.flapDetents.length > 1 ? (gearDown ? 1 : 0) : flaps
+    const flapSurface = leverFlaps
 
     let trim = 0
     let trimElevator = 0
@@ -495,7 +497,7 @@ export class AircraftPhysics implements FlightModel {
     c.roll = 0
     c.yaw = 0
     c.throttle = throttle
-    c.flaps = flaps
+    c.flaps = leverFlaps
     c.brakes = 0
     c.trim = trim
     c.gear = gearDown ? 1 : 0
@@ -506,7 +508,7 @@ export class AircraftPhysics implements FlightModel {
     p.roll = 0
     p.yaw = 0
     p.throttle = throttle
-    p.flaps = flaps
+    p.flaps = leverFlaps
     p.brakes = 0
     p.trim = trim
     p.gear = c.gear
@@ -625,7 +627,7 @@ export class AircraftPhysics implements FlightModel {
     } else {
       s.speedbrakePosition = 0
     }
-    const flapTarget = cfg.flapsWithGear ? s.gearPosition : c.flaps
+    const flapTarget = c.flaps
     s.surfaces.flaps = moveTowards(s.surfaces.flaps, flapTarget * sf.flapMax, sf.flapRate * dt)
 
     // --- Engine.

@@ -236,8 +236,10 @@ describe('landing assist (key 0)', () => {
 
   it('leaves the speed brake switch in when it lets go', () => {
     const { session } = approachSession('a220')
-    session.keyboard.keyDown('KeyV')
-    session.keyboard.keyUp('KeyV')
+    for (let i = 0; i < 4; i++) {
+      session.keyboard.keyDown('KeyV')
+      session.keyboard.keyUp('KeyV')
+    }
     fly(session, 0.1)
     expect(session.physics.state.controls.speedbrake).toBe(1)
     store().requestAssist()

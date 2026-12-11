@@ -121,8 +121,9 @@ export const F22_CONFIG: AircraftConfig & { engine: TurbofanEngineConfig } = {
     trimRange: 10 * DEG,
   },
 
-  // Flaperons droop with the gear down (scheduled by the flight computer): no lever.
-  flapDetents: [0],
+  // Flaperons and leading-edge flaps: the flight computer sets them with the gear (down with it down, up with it up), and the pilot can
+  // take over with the flap keys (see KeyboardControls: AUTO or manual).
+  flapDetents: [0, 1 / 3, 2 / 3, 1],
   flapsWithGear: true,
 
   speedbrake: {

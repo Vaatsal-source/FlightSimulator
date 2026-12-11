@@ -36,6 +36,11 @@ body,
   font-family: var(--font-ui);
 }
 
+/* A world switch (a page reload) is under way: show only the plain background until the new page is up. */
+html.world-switching #root {
+  visibility: hidden;
+}
+
 button,
 input,
 select {

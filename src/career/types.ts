@@ -6,9 +6,9 @@
 
 import type { AircraftId } from '../config/aircraftCatalog'
 
-export type MissionKind = 'medevac' | 'searchRescue' | 'firefighting' | 'remoteCargo' | 'vipCharter' | 'airlinePassenger'
+export type MissionKind = 'medevac' | 'searchRescue' | 'firefighting' | 'remoteCargo' | 'vipCharter' | 'airlinePassenger' | 'gatePassenger'
 
-export const MISSION_KINDS: readonly MissionKind[] = ['medevac', 'searchRescue', 'firefighting', 'remoteCargo', 'vipCharter', 'airlinePassenger']
+export const MISSION_KINDS: readonly MissionKind[] = ['medevac', 'searchRescue', 'firefighting', 'remoteCargo', 'vipCharter', 'airlinePassenger', 'gatePassenger']
 
 export type RaceKind = 'reno' | 'rally'
 
@@ -37,8 +37,6 @@ export interface CareerStats {
   carrierLandings: number
   /** Landings on the runway air traffic control assigned. */
   atcLandings: number
-  /** Times the pilot broke an ATC instruction (took off when told to hold, landed on the wrong runway or without a clearance). */
-  atcViolations: number
   maxAltitudeM: number
   maxSpeedMs: number
   maxMach: number
@@ -98,12 +96,11 @@ export function emptyStats(): CareerStats {
     fighterLandings: 0,
     carrierLandings: 0,
     atcLandings: 0,
-    atcViolations: 0,
     maxAltitudeM: 0,
     maxSpeedMs: 0,
     maxMach: 0,
     jobsDone: 0,
-    missionsDone: { medevac: 0, searchRescue: 0, firefighting: 0, remoteCargo: 0, vipCharter: 0, airlinePassenger: 0 },
+    missionsDone: { medevac: 0, searchRescue: 0, firefighting: 0, remoteCargo: 0, vipCharter: 0, airlinePassenger: 0, gatePassenger: 0 },
     missionsFailed: 0,
     racesFinished: 0,
     racesWon: 0,

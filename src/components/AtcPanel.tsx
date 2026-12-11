@@ -98,11 +98,6 @@ export const AtcPanel = memo(function AtcPanel() {
           {open ? '▴' : '▾'}
         </button>
       </header>
-      {atc.violations > 0 && (
-        <div className="atc-violation" role="alert" data-testid="atc-violation">
-          ATC violation{atc.violations > 1 ? `s: ${atc.violations}` : ''}: this flight earns reduced XP
-        </div>
-      )}
       {(label || assigned) && (
         <div className="atc-status" data-testid="atc-status">
           {label}

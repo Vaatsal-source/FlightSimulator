@@ -70,10 +70,8 @@ interface AtcStore {
   update(input: AtcInput): void
   /** The pilot calls ATC. */
   ask(req: AtcRequest): void
-  /** How a touchdown here stands with ATC (a bonus, a violation that cuts the flight's XP, or nothing); judged once per landing. For the career's recorder. */
-  judgeLanding(x: number, z: number, headingDeg: number): 'bonus' | 'violation' | 'none'
-  /** Instructions broken this flight. */
-  violations(): number
+  /** Whether a touchdown here earns the ATC bonus (on the runway ATC assigned, cleared to land); judged once per landing. For the career's recorder. */
+  judgeLanding(x: number, z: number, headingDeg: number): 'bonus' | 'none'
   reset(): void
 }
 
@@ -117,10 +115,9 @@ export const useAtcStore = create<AtcStore>()((set, get) => ({
     const { atc } = get()
     if (atc.landingPaid) return 'none'
     const verdict = landingVerdict(atc, x, z, headingDeg)
-    if (verdict !== 'none') set({ atc: { ...atc, landingPaid: true, violations: atc.violations + (verdict === 'violation' ? 1 : 0) } })
+    if (verdict === 'bonus') set({ atc: { ...atc, landingPaid: true } })
     return verdict
   },
-  violations: () => get().atc.violations,
   reset: () => {
     globalThis.speechSynthesis?.cancel()
     set({ atc: initialAtc(), input: null })

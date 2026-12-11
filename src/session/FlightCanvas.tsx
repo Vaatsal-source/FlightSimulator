@@ -154,7 +154,7 @@ export function FlightCanvas() {
         if (e.repeat || session.keyboard.isHeld(e.code)) e.preventDefault()
         return
       }
-      session.keyboard.keyDown(e.code, e.repeat)
+      session.keyboard.keyDown(e.code, e.repeat, e.shiftKey)
       e.preventDefault()
     }
     const onKeyUp = (e: KeyboardEvent) => {

@@ -87,6 +87,17 @@ describe('HUD phase 3', () => {
     act(() => publishTelemetry(tel(extra)))
   }
 
+  it('shows how far the spoilers are out on an airliner (a row of its own), and no SPOILERS row elsewhere', () => {
+    showHud({ aircraftId: 'a320', speedbrake: 0.5, onGround: false, heightAboveGround: 3000 })
+    expect(screen.getByTestId('hud-spoilers').textContent).toBe('SPOILERS50%')
+    // The row replaces the SPD BRK flag.
+    expect(screen.queryByTestId('hud-flags')?.textContent ?? '').not.toContain('SPD BRK')
+    act(() => publishTelemetry(tel({ aircraftId: 'a320', speedbrake: 0 })))
+    expect(screen.getByTestId('hud-spoilers').textContent).toBe('SPOILERSRET')
+    act(() => publishTelemetry(tel({ aircraftId: 'f22', speedbrake: 0 })))
+    expect(screen.queryByTestId('hud-spoilers')).toBeNull()
+  })
+
   it('shows gear, AB, speed brake, Mach and N1 for a jet', () => {
     showHud({
       aircraftId: 'f22',

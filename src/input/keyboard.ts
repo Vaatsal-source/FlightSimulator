@@ -13,6 +13,8 @@ const CENTRE_RATE = 5
 const THROTTLE_RATE = 0.6
 const TRIM_RATE = 0.4
 export const FLAP_DETENTS = [0, 1 / 3, 2 / 3, 1] as const
+/** Airliner spoiler lever notches (V extends one, Shift+V retracts one). */
+export const SPOILER_NOTCHES = 4
 
 const KEYS = {
   pitchDown: ['KeyW', 'ArrowUp'],
@@ -63,6 +65,11 @@ export class KeyboardControls {
   /** Gear lever: 1 = down. */
   private gear = 1
   private speedbrake = 0
+  /** The aircraft's flight computer sets the flaps with the gear (the fighters): they follow the gear lever until the pilot uses the flap keys. */
+  flapsWithGear = false
+  private flapManual = false
+  /** The speed brake lever has notches (airliner spoilers) rather than being a switch. */
+  speedbrakeGraded = false
   /** Edge counters: each press of N / K adds one; the session acts on a change. */
   engineToggles = 0
   parkingBrakeToggles = 0
@@ -75,20 +82,38 @@ export class KeyboardControls {
     return FLIGHT_CODES.has(code)
   }
 
-  keyDown(code: string, repeat = false): void {
+  /** True while the flaps follow the gear (an aircraft that schedules them), false once the pilot has taken them over. */
+  get flapsAuto(): boolean {
+    return this.flapsWithGear && !this.flapManual
+  }
+
+  /** The flaps the gear lever calls for, for an aircraft that schedules them with the gear. */
+  private followGear(): void {
+    this.flapManual = false
+    this.flapIndex = this.gear > 0.5 ? FLAP_DETENTS.length - 1 : 0
+  }
+
+  keyDown(code: string, repeat = false, shift = false): void {
     if (!FLIGHT_CODES.has(code)) return
     this.pressed.add(code)
     if (repeat) return
     // Flap lever moves one detent per key press.
     if ((KEYS.flapsDown as readonly string[]).includes(code)) {
+      this.flapManual = true
       this.flapIndex = Math.min(FLAP_DETENTS.length - 1, this.flapIndex + 1)
     } else if ((KEYS.flapsUp as readonly string[]).includes(code)) {
+      this.flapManual = true
       this.flapIndex = Math.max(0, this.flapIndex - 1)
     } else if ((KEYS.gear as readonly string[]).includes(code)) {
       // The physics refuses to retract on the ground; the lever still moves.
       this.gear = this.gear > 0.5 ? 0 : 1
+      if (this.flapsWithGear) this.followGear()
     } else if ((KEYS.speedbrake as readonly string[]).includes(code)) {
-      this.speedbrake = this.speedbrake > 0.5 ? 0 : 1
+      if (this.speedbrakeGraded) {
+        // One notch out, or with Shift one notch in.
+        const n = Math.round(this.speedbrake * SPOILER_NOTCHES) + (shift ? -1 : 1)
+        this.speedbrake = clamp(n, 0, SPOILER_NOTCHES) / SPOILER_NOTCHES
+      } else this.speedbrake = this.speedbrake > 0.5 ? 0 : 1
     } else if ((KEYS.engines as readonly string[]).includes(code)) {
       this.engineToggles++
     } else if ((KEYS.parkingBrake as readonly string[]).includes(code)) {
@@ -111,6 +136,7 @@ export class KeyboardControls {
    */
   syncGear(accepted: number): void {
     this.gear = accepted > 0.5 ? 1 : 0
+    if (this.flapsAuto) this.followGear()
   }
 
   /** Move the throttle lever (autothrust drives it in the landing lesson). */
@@ -123,8 +149,9 @@ export class KeyboardControls {
     this.trim = clamp(value, -1, 1)
   }
 
-  /** Put the flap lever in the detent nearest `lever` (0..1). */
+  /** Put the flap lever in the detent nearest `lever` (0..1). An aircraft whose flaps follow the gear ignores this until the pilot has taken them over. */
   setFlaps(lever: number): void {
+    if (this.flapsAuto) return
     let best = 0
     FLAP_DETENTS.forEach((d, i) => {
       if (Math.abs(d - lever) < Math.abs(FLAP_DETENTS[best] - lever)) best = i
@@ -134,12 +161,17 @@ export class KeyboardControls {
 
   /** Speed brake switch: 1 = out (the landing assist leaves it in when it hands over). */
   setSpeedbrake(value: number): void {
-    this.speedbrake = value > 0.5 ? 1 : 0
+    this.speedbrake = this.speedbrakeGraded ? clamp(value, 0, 1) : value > 0.5 ? 1 : 0
   }
 
   /** Gear lever: 1 = down. */
   setGear(lever: number): void {
-    this.gear = lever > 0.5 ? 1 : 0
+    const next = lever > 0.5 ? 1 : 0
+    if (next !== this.gear && this.flapsWithGear) {
+      this.gear = next
+      this.followGear()
+    }
+    this.gear = next
   }
 
   isHeld(code: string): boolean {
@@ -160,7 +192,8 @@ export class KeyboardControls {
     this.throttle = clamp(initial.throttle, 0, 1)
     this.trim = clamp(initial.trim, -1, 1)
     this.gear = initial.gear === undefined ? 1 : initial.gear > 0.5 ? 1 : 0
-    this.speedbrake = initial.speedbrake === undefined ? 0 : initial.speedbrake > 0.5 ? 1 : 0
+    this.speedbrake = initial.speedbrake === undefined ? 0 : this.speedbrakeGraded ? clamp(initial.speedbrake, 0, 1) : initial.speedbrake > 0.5 ? 1 : 0
+    this.flapManual = false
     let best = 0
     FLAP_DETENTS.forEach((d, i) => {
       if (Math.abs(d - initial.flaps) < Math.abs(FLAP_DETENTS[best] - initial.flaps)) best = i

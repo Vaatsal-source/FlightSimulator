@@ -12,6 +12,7 @@ import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
 import { switchWorld } from '../state/worldSwitch'
+import { watchArenaExit } from '../state/arenaExit'
 import { isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
@@ -567,21 +568,8 @@ function ControlsPanel() {
 
 /** All DOM UI. Renders from store state; HUD and instruments subscribe to telemetry themselves. */
 export function GameUI() {
-  useEffect(() => {
-    try {
-      const goto = sessionStorage.getItem('flysim-goto')
-      if (!goto) return
-      sessionStorage.removeItem('flysim-goto')
-      if (goto === 'modeSelect') useGameStore.getState().goToModeSelect()
-      else if (goto === 'flyHub') useGameStore.getState().goToFlyHub()
-      else if (goto === 'dogfight') {
-        useMultiplayerStore.getState().setMode('dogfight', true)
-        useGameStore.getState().goToMultiplayer()
-      }
-    } catch {
-      // storage blocked
-    }
-  }, [])
+  // In a dogfight arena, leaving it (the multiplayer hub, the main menu...) returns the page to the main world and its plain address.
+  useEffect(() => watchArenaExit(), [])
   const screen = useGameStore((s) => s.screen)
   const overlay = useGameStore((s) => s.overlay)
   const paused = useGameStore((s) => s.paused)

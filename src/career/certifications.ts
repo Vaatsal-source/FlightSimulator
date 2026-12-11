@@ -143,6 +143,7 @@ export const MISSION_NEEDS: Record<MissionKind, string[]> = {
   remoteCargo: ['ppl'],
   vipCharter: ['cpl'],
   airlinePassenger: ['cpl'],
+  gatePassenger: ['cpl'],
 }
 
 /** Licences an aircraft needs in Career mode (none for the starter aircraft). */
@@ -160,6 +161,16 @@ export const AIRCRAFT_NEEDS: Partial<Record<AircraftId, string[]>> = {
   f35: ['military'],
   rafale: ['military'],
   mig23: ['military'],
+}
+
+/**
+ * What is still missing for a licence, in plain words: "Landings 1/3, Minutes in the air 12/20" (and any licence it builds on). A
+ * rank (Private Pilot...) is only a title for XP; a licence is earned by meeting these.
+ */
+export function licenceGap(p: PlayerProgress, c: Certification): string {
+  const needs = c.needs.filter((n) => !holds(p, n)).map((n) => getCertification(n)?.name ?? n)
+  const open = c.requirements.filter((r) => r.value(p) < r.target).map((r) => `${r.label} ${Math.min(r.target, Math.floor(r.value(p)))}/${r.target}`)
+  return [...needs.map((n) => `first the ${n}`), ...open].join(', ')
 }
 
 export function missingLicences(p: PlayerProgress, needs: readonly string[]): Certification[] {

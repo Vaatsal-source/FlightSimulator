@@ -100,3 +100,47 @@ describe('mission challenge', () => {
     expect(c.result?.outcome).toBe('failure')
   })
 })
+
+describe('the gate-to-gate passenger flight', () => {
+  const board = generateMissionBoard('a320', 'harbor', 1)
+  const job = board.find((j) => j.mission!.kind === 'gatePassenger')!
+
+  it('is offered to the airliners from an airport with gates, and not to the others', () => {
+    expect(job).toBeDefined()
+    expect(missionKindsFor('a220')).toContain('gatePassenger')
+    expect(missionKindsFor('trainer')).not.toContain('gatePassenger')
+    expect(job.mission!.gate).toBe(true)
+    const stage = job.mission!.stages[0]
+    expect(stage).toMatchObject({ type: 'land', gate: true })
+    // It carries the gate work in its time limit.
+    expect(job.timeLimit).toBeGreaterThan(1500)
+    expect(job.fromId).toBe('harbor')
+    expect(getAirport(job.toId).class).toMatch(/international|regional/)
+    // From a short strip (no gates) the flight starts at the nearest airport that has them.
+    const fromStrip = generateMissionBoard('a320', 'central', 1).find((j) => j.mission!.kind === 'gatePassenger')
+    if (fromStrip) expect(getAirport(fromStrip.fromId).class).toMatch(/international|regional/)
+  })
+
+  it('is not over when the aircraft stops on the runway: only parked at the gate with the passengers off', () => {
+    const c = createChallenge('job', undefined, undefined, 'a320', job)
+    const dest = getAirport(job.toId)
+    const at = { x: dest.center.x, y: dest.elevation, z: dest.center.z }
+    c.update(makeState({ onGround: false, heightAboveGround: 20, position: at }), DT)
+    c.update(makeState({ onGround: false, heightAboveGround: 20, position: at, verticalSpeed: -1 }), DT)
+    c.update(makeState({ onGround: true, heightAboveGround: 0, position: at, groundSpeed: 40 }), DT)
+    // Stopped for a long time: a plain landing mission would be done by now.
+    for (let i = 0; i < 600; i++) c.update(makeState({ onGround: true, heightAboveGround: 0, position: at, groundSpeed: 0 }), DT)
+    expect(c.result).toBeNull()
+    expect(c.progress.objective).toMatch(/taxi to the gate/i)
+    c.setGate?.({ phase: 'taxiIn', deplaned: false })
+    c.update(makeState({ onGround: true, position: at }), DT)
+    expect(c.result).toBeNull()
+    c.setGate?.({ phase: 'parked', deplaned: false })
+    c.update(makeState({ onGround: true, position: at }), DT)
+    expect(c.result).toBeNull()
+    expect(c.progress.objective).toMatch(/deplane/i)
+    c.setGate?.({ phase: 'parked', deplaned: true })
+    c.update(makeState({ onGround: true, position: at }), DT)
+    expect(c.result?.outcome).toBe('success')
+  })
+})

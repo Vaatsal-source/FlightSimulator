@@ -11,7 +11,8 @@ import { longestRunway, runwayEnds } from './airportGeometry'
 import { jobCruiseSpeed, type Job, type JobKind } from './jobs'
 
 export type MissionStage =
-  | { type: 'land'; airportId: string; label: string }
+  /** Land and stop at the airport. With `gate`, the mission goes on to the stand: taxi in, park, and deplane at the gate. */
+  | { type: 'land'; airportId: string; label: string; gate?: boolean }
   /** Fly within `radius` of the point, at most `maxAgl` above the ground, for `dwell` seconds. */
   | { type: 'reach'; x: number; z: number; radius: number; maxAgl: number; dwell: number; label: string; ship?: number }
 
@@ -26,6 +27,8 @@ export interface MissionPlan {
   comfort: number
   /** How much finishing early adds to the score. */
   urgency: number
+  /** A gate-to-gate flight: it starts cold and dark at the stand (gate departure) and ends parked at the destination gate (gate arrival). */
+  gate?: boolean
 }
 
 export const MISSION_LABEL: Record<MissionKind, string> = {
@@ -35,6 +38,7 @@ export const MISSION_LABEL: Record<MissionKind, string> = {
   remoteCargo: 'Remote cargo',
   vipCharter: 'VIP charter',
   airlinePassenger: 'Airline passenger service',
+  gatePassenger: 'Gate-to-gate passenger flight',
 }
 
 const AIRLINERS: AircraftId[] = ['a220', 'a320', 'a350']
@@ -51,10 +55,10 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'global8000':
       return ['medevac', 'vipCharter']
     case 'a220':
-      return ['medevac', 'remoteCargo', 'vipCharter', 'airlinePassenger']
+      return ['medevac', 'remoteCargo', 'vipCharter', 'airlinePassenger', 'gatePassenger']
     case 'a320':
     case 'a350':
-      return ['vipCharter', 'airlinePassenger', ...(AIRLINERS.includes(id) ? (['remoteCargo'] as MissionKind[]) : [])]
+      return ['vipCharter', 'airlinePassenger', 'gatePassenger', ...(AIRLINERS.includes(id) ? (['remoteCargo'] as MissionKind[]) : [])]
     default:
       return []
   }
@@ -178,6 +182,23 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     jobKind = 'passengers'
     payload = pick(['A government minister', 'A film crew and their director', 'A company board', 'A touring musician'], rng)
     slack = 1.4
+  } else if (kind === 'gatePassenger') {
+    // From a stand to a stand: both airports need a terminal with gates, and the flight starts at the origin's gate. From a base
+    // without gates (a short strip) the flight starts at the nearest airport that has them.
+    const hasGates = (a: AirportDef) => a.class === 'international' || a.class === 'regional'
+    if (!hasGates(from)) {
+      const near = usable(aircraftId).filter((a) => hasGates(a) && dist(a.center, from.center) <= 60_000).sort((p, q) => dist(p.center, from.center) - dist(q.center, from.center))[0]
+      if (!near) return null
+      from = near
+    }
+    const dest = pick(usable(aircraftId).filter((a) => hasGates(a) && a.id !== from.id && dist(a.center, from.center) >= 10_000), rng)
+    if (!dest) return null
+    stages = [{ type: 'land', airportId: dest.id, label: `Land at ${dest.name}, then taxi to the gate`, gate: true }]
+    plan = { title: `Gate to gate: ${from.name} to ${dest.name}`, briefing: 'A full passenger service. Start cold and dark at the stand: refuel and board, push back, start up, taxi and take off. Fly to the destination, land, taxi to the gate, park, open the doors and deplane.', comfort: 1.2, urgency: 0.25, gate: true }
+    jobKind = 'passengers'
+    const seats = aircraftId === 'a350' ? [180, 300] : aircraftId === 'a320' ? [90, 150] : [60, 120]
+    payload = `${seats[0] + Math.floor(rng() * (seats[1] - seats[0]))} passengers`
+    slack = 1.7
   } else {
     const dest = pick(fields.filter((a) => a.class === 'international' || a.class === 'regional'), rng)
     if (!dest) return null
@@ -201,7 +222,8 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     toId: dest.id,
     payload,
     distance: Math.round(pathLength(from.center, stages)),
-    timeLimit: timeLimitFor(aircraftId, from, stages, slack),
+    // The gate work at both ends (boarding, pushback, engine start, the taxi, the taxi in and deplaning) takes a good twenty minutes.
+    timeLimit: timeLimitFor(aircraftId, from, stages, slack) + (kind === 'gatePassenger' ? 1500 : 0),
     mission: { kind, id, stages, ...plan },
   }
 }

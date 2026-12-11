@@ -1,4 +1,5 @@
 import { getAircraft } from '../config/aircraftCatalog'
+import { getAircraftConfig } from '../config/aircraft'
 import { CAMERA_MODES, type CameraMode } from '../game/types'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
@@ -75,6 +76,8 @@ export function Hud() {
   const lowAgl = t.heightAboveGround < 300 && !t.onGround
   const isJet = getAircraft(t.aircraftId).engineKind !== 'piston'
   const gear = gearState(t.gearPosition, t.heightAboveGround < 300 && !t.onGround && t.verticalSpeed < 0)
+  // Airliners have a spoiler lever with notches (V out, Shift+V in): a row of its own, with how far out they are.
+  const hasSpoilers = getAircraftConfig(t.aircraftId).speedbrake?.graded === true
   const flapsLabel = `${flapDetent(t.flaps)} (${Math.round(t.flapsDeg)}°)`
 
   return (
@@ -208,9 +211,15 @@ export function Hud() {
             <span>BRAKES</span>
             <span className={t.brakes > 0.05 ? 'on' : ''}>{t.brakes > 0.05 ? `${Math.round(t.brakes * 100)}%` : 'OFF'}</span>
           </div>
+          {hasSpoilers && (
+            <div className="hud-row" data-testid="hud-spoilers">
+              <span>SPOILERS</span>
+              <span className={t.speedbrake > 0.02 ? 'on' : ''}>{t.speedbrake > 0.02 ? `${Math.round(t.speedbrake * 100)}%` : 'RET'}</span>
+            </div>
+          )}
           {(t.speedbrake > 0.05 || t.reverse > 0 || t.afterburner) && (
             <div className="hud-flags" data-testid="hud-flags">
-              {t.speedbrake > 0.05 && <span className="flag">SPD BRK</span>}
+              {t.speedbrake > 0.05 && !hasSpoilers && <span className="flag">SPD BRK</span>}
               {t.reverse > 0 && <span className="flag warn">REV</span>}
               {t.afterburner && <span className="flag ab">AB</span>}
             </div>

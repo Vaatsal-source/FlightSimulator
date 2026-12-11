@@ -120,3 +120,55 @@ describe('KeyboardControls', () => {
     expect(KeyboardControls.isFlightKey('Escape')).toBe(false)
   })
 })
+
+describe('fighter flaps and airliner spoilers', () => {
+  it('a fighter\'s flaps follow the gear until the pilot uses the flap keys, and the gear lever hands them back', () => {
+    const k = new KeyboardControls()
+    k.flapsWithGear = true
+    k.reset({ throttle: 0, flaps: 1, trim: 0, gear: 1 })
+    expect(k.flapsAuto).toBe(true)
+    expect(k.update(0.016).flaps).toBe(1)
+    // The autopilots ask for flaps: ignored while the flight computer has them.
+    k.setFlaps(0)
+    expect(k.update(0.016).flaps).toBe(1)
+    // The pilot takes over: Z one detent up.
+    k.keyDown('KeyZ')
+    k.keyUp('KeyZ')
+    expect(k.flapsAuto).toBe(false)
+    expect(k.update(0.016).flaps).toBeCloseTo(2 / 3)
+    k.keyDown('KeyX')
+    k.keyUp('KeyX')
+    expect(k.update(0.016).flaps).toBe(1)
+    // Gear up: the flaps go up with it and are automatic again; gear down brings them back.
+    k.keyDown('KeyG')
+    k.keyUp('KeyG')
+    expect(k.flapsAuto).toBe(true)
+    expect(k.update(0.016).flaps).toBe(0)
+    k.keyDown('KeyG')
+    k.keyUp('KeyG')
+    expect(k.update(0.016).flaps).toBe(1)
+  })
+
+  it('an airliner\'s spoiler lever has four notches: V out, Shift+V in; other aircraft keep the switch', () => {
+    const k = new KeyboardControls()
+    k.speedbrakeGraded = true
+    k.reset({ throttle: 0, flaps: 0, trim: 0 })
+    const press = (shift = false) => {
+      k.keyDown('KeyV', false, shift)
+      k.keyUp('KeyV')
+    }
+    const seen: number[] = []
+    for (let i = 0; i < 5; i++) {
+      press()
+      seen.push(k.update(0.016).speedbrake)
+    }
+    expect(seen).toEqual([0.25, 0.5, 0.75, 1, 1])
+    press(true)
+    press(true)
+    expect(k.update(0.016).speedbrake).toBe(0.5)
+    const sw = new KeyboardControls()
+    sw.reset({ throttle: 0, flaps: 0, trim: 0 })
+    sw.keyDown('KeyV')
+    expect(sw.update(0.016).speedbrake).toBe(1)
+  })
+})

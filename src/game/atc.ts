@@ -52,8 +52,8 @@ export interface AtcState {
   wasOnGround: boolean | null
   /** Last time any unprompted call was made (calls are spaced a few seconds apart). */
   lastAuto: number
-  /** Instructions the pilot has broken this flight (each one cuts the flight's XP, see career/xp.ts). */
-  violations: number
+  /** Rolling out after a landing (until the aircraft has slowed to a crawl): a fast roll on the ground is then no take-off. */
+  landedRoll: boolean
   /** The touchdown has been judged (by the career's recorder), so the landing is not paid or penalised twice. */
   landingPaid: boolean
 }
@@ -81,7 +81,7 @@ export interface AtcInput {
 }
 
 export function initialAtc(): AtcState {
-  return { assigned: null, clearance: 'none', inbound: false, emergency: false, airportId: null, log: [], nextId: 1, cool: {}, greeted: [], wasOnGround: null, lastAuto: -100, violations: 0, landingPaid: false }
+  return { assigned: null, clearance: 'none', inbound: false, emergency: false, airportId: null, log: [], nextId: 1, cool: {}, greeted: [], wasOnGround: null, lastAuto: -100, landedRoll: false, landingPaid: false }
 }
 
 /* ---------------------------------------------------------------------------------------------- the flight, in ATC's terms */
@@ -215,19 +215,14 @@ export function landedOnAssigned(state: AtcState, x: number, z: number, headingD
 }
 
 /**
- * How a touchdown stands with ATC. 'bonus': on the assigned runway and cleared to land. 'violation': on the assigned runway without a
- * landing clearance (which includes carrying on after a go-around call). 'none': anything else: ATC had not given this landing any
- * instruction, it was on another runway (no bonus, no penalty), or the pilot had declared an emergency (bonus only for the runway given).
+ * Whether a touchdown earns the ATC bonus: on the runway ATC assigned for the landing and cleared to land (after a MAYDAY, the runway
+ * given is enough). Anything else (another runway, no clearance, off the runways) simply earns no bonus; ATC never takes XP away.
  */
-export function landingVerdict(state: AtcState, x: number, z: number, headingDeg: number): 'bonus' | 'violation' | 'none' {
+export function landingVerdict(state: AtcState, x: number, z: number, headingDeg: number): 'bonus' | 'none' {
   const as = state.assigned
   if (!as || as.kind !== 'arrive') return 'none'
-  const on = landedOnAssigned(state, x, z, headingDeg)
-  if (state.emergency) return on ? 'bonus' : 'none'
-  // Not on any runway at all (a field, a road): ATC cannot judge it.
-  if (!runwayLandedOn(x, z, headingDeg)) return 'none'
-  if (!on) return 'none'
-  return state.clearance === 'land' ? 'bonus' : 'violation'
+  if (!landedOnAssigned(state, x, z, headingDeg)) return 'none'
+  return state.emergency || state.clearance === 'land' ? 'bonus' : 'none'
 }
 
 /* ----------------------------------------------------------------------------------------------------------------- the log */
@@ -411,6 +406,9 @@ export function tick(state: AtcState, input: AtcInput, airports: readonly Airpor
   const justLeft = was && !input.onGround && input.aglM > 3
   if (input.onGround !== s.wasOnGround) s = { ...s, wasOnGround: input.onGround }
 
+  // The landing roll is over once the aircraft is down to a crawl; until then, being fast on a runway is a landing, not a take-off.
+  if (s.landedRoll && input.onGround && input.groundSpeedMs < 10) s = { ...s, landedRoll: false }
+
   /* touchdown */
   if (justLanded) {
     const e = runwayLandedOn(input.x, input.z, input.headingDeg, airports)
@@ -420,29 +418,19 @@ export function tick(state: AtcState, input: AtcInput, airports: readonly Airpor
       if (verdict === 'bonus') {
         say(`${cs}, touchdown runway ${e.designator}, welcome to ${e.airport.name}. Vacate when able and taxi to the apron.`, true)
         s = push(s, 'system', 'You landed on the runway ATC gave you: bonus XP.', t)
-      } else if (verdict === 'violation') {
-        say(`${cs}, you landed without a landing clearance. Vacate when able and call the tower on the ground.`, true)
-        s = push(s, 'system', 'ATC violation: this flight earns reduced XP.', t)
-      } else if (e.airport.id === as.airportId && e.designator === as.runway) say(`${cs}, touchdown runway ${e.designator}, vacate when able.`, true)
-      else say(`${cs}, you landed on runway ${e.designator}, not runway ${as.runway}. Vacate when able.`, true)
+      } else say(`${cs}, touchdown runway ${e.designator}, vacate when able.`, true)
     } else if (e) say(`${cs}, runway ${e.designator}, vacate when able.`, true)
-    s = { ...s, inbound: false, emergency: false, clearance: 'none', assigned: s.assigned?.kind === 'arrive' ? null : s.assigned, landingPaid: false }
+    s = { ...s, inbound: false, emergency: false, clearance: 'none', assigned: s.assigned?.kind === 'arrive' ? null : s.assigned, landingPaid: false, landedRoll: true }
     return s
   }
 
   /* take-off: the roll without a clearance, and the call after lift-off */
-  if (input.onGround && input.groundSpeedMs > 20 && near && near.distance < 4000 && !input.groundOps) {
+  if (input.onGround && input.groundSpeedMs > 20 && near && near.distance < 4000 && !input.groundOps && !s.landedRoll) {
     const on = airportRunways(near.airport).some((rw) => inRect(rw.rect, input.x, input.z, 20))
     if (on && s.clearance !== 'takeoff' && ready('unauth')) {
       arm('unauth', 120)
-      // Going on the runway ATC gave you after being told to taxi or hold is a violation. Another runway is not (ATC gave you no
-      // instruction for it), and a pilot who never called ATC only gets the reminder.
-      const under = runwayLandedOn(input.x, input.z, input.headingDeg, airports)
-      const as = s.assigned
-      const sameRunway = as?.kind === 'depart' && !!under && under.airport.id === as.airportId && under.designator === as.runway
-      const told = s.clearance === 'taxi' && sameRunway
+      // A reminder, nothing more: ATC only ever adds a bonus, it never takes XP away.
       say(`${cs}, you are taking off without a clearance. Contact ${near.airport.name} Tower before the next one.`, true)
-      if (told) s = push({ ...s, violations: s.violations + 1 }, 'system', 'ATC violation: this flight earns reduced XP.', t)
       s = { ...s, clearance: 'takeoff' }
     }
   }

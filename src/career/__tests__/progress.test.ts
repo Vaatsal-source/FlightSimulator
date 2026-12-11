@@ -78,6 +78,13 @@ describe('recording a flight', () => {
     }
     expect(certs).toContain('ppl')
     expect(p.certifications.ppl).toBeDefined()
+    // Ranks come slowly: three short flights are not enough, a good number of them are.
+    expect(rankUps).toBe(0)
+    for (let i = 3; i < 40 && rankUps === 0; i++) {
+      const out = recordFlight(p, flight({ airSeconds: 480 }), 1000 + i)
+      p = out.progress
+      if (out.rankUp) rankUps++
+    }
     expect(rankFor(p.xp).xp).toBeGreaterThan(0)
     expect(rankUps).toBeGreaterThan(0)
   })
@@ -182,16 +189,5 @@ describe('landing on the runway air traffic control assigned', () => {
     let p = emptyProgress()
     for (let i = 0; i < 5; i++) p = recordFlight(p, flight(true)).progress
     expect(p.achievements.byTheBook).toBeDefined()
-  })
-})
-
-describe('breaking an ATC instruction', () => {
-  it('cuts the XP of the piece to the penalty share, and counts the violation', () => {
-    const f = { aircraft: 'a320' as const, airSeconds: 120, distanceM: 20000, maxAltitudeM: 3000, maxSpeedMs: 200, maxMach: 0.5, landings: [{ sink: 1.5, water: false, carrier: false, airportId: 'central', night: false, badWeather: false, autoland: false }], crashed: false, jobDone: false, title: 'x', score: null }
-    const full = recordFlight(emptyProgress(), f)
-    const cut = recordFlight(emptyProgress(), { ...f, xpScale: XP.atcPenaltyScale, atcViolations: 1 })
-    expect(cut.progress.stats.atcViolations).toBe(1)
-    expect(cut.xpGained).toBeLessThan(full.xpGained)
-    expect(cut.progress.xp).toBeGreaterThan(0)
   })
 })

@@ -37,6 +37,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'firstLanding', name: 'Wheels Down', description: 'Land an aircraft.', group: 'Landing', xp: 20, progress: stat((s) => s.landings, 1) },
   { id: 'tenLandings', name: 'Ten Landings', description: 'Make 10 landings.', group: 'Landing', xp: 60, progress: stat((s) => s.landings, 10) },
   { id: 'hundredLandings', name: 'Century of Landings', description: 'Make 100 landings.', group: 'Landing', xp: 400, progress: stat((s) => s.landings, 100) },
+  { id: 'gateToGate', name: 'Gate to Gate', description: 'Fly 3 gate-to-gate passenger flights: board, push back, fly, land, park and deplane.', group: 'Missions', xp: 180, progress: stat((s) => s.missionsDone.gatePassenger, 3) },
   { id: 'byTheBook', name: 'By the Book', description: 'Land on the runway air traffic control gave you, 5 times.', group: 'Landing', xp: 120, progress: stat((s) => s.atcLandings, 5) },
   { id: 'butter', name: 'Butter', description: 'Touch down under 1 m/s.', group: 'Landing', xp: 40, progress: stat((s) => s.butterLandings, 1) },
   { id: 'tenButter', name: 'Smooth Operator', description: 'Make 10 butter landings.', group: 'Landing', xp: 200, progress: stat((s) => s.butterLandings, 10) },

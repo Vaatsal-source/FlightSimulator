@@ -198,6 +198,8 @@ export interface SpeedbrakeConfig {
   clLossGround: number
   /** Extension rate (fraction per second). */
   rate: number
+  /** The lever has notches (V extends one, Shift+V retracts one) instead of being a switch: airliner spoilers. */
+  graded?: boolean
   /** Ground spoilers deploy automatically on touchdown with the throttle at idle. */
   autoGround: boolean
   /** ... at or below this throttle ... */

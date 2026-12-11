@@ -9,7 +9,10 @@ export interface Rank {
   stripes: number
 }
 
-export const RANKS: readonly Rank[] = [
+/** How much harder ranks and levels are than the first balance: every threshold is this many times higher (progress should take a long time). */
+const PACE = 3
+
+const BASE_RANKS: readonly Rank[] = [
   { id: 'student', name: 'Student Pilot', xp: 0, stripes: 0 },
   { id: 'private', name: 'Private Pilot', xp: 250, stripes: 1 },
   { id: 'commercial', name: 'Commercial Pilot', xp: 800, stripes: 2 },
@@ -24,9 +27,11 @@ export const RANKS: readonly Rank[] = [
   { id: 'legend', name: 'Aviation Legend', xp: 40000, stripes: 6 },
 ]
 
-/** Levels run from 1 to MAX_LEVEL; the last one is reached at the top rank's XP. */
+export const RANKS: readonly Rank[] = BASE_RANKS.map((r) => ({ ...r, xp: r.xp * PACE }))
+
+/** Levels run from 1 to MAX_LEVEL; the last one is reached at the top rank's XP (120,000). */
 export const MAX_LEVEL = 400
-const LEVEL_CURVE = 1.6
+const LEVEL_CURVE = 1.7
 const TOP_XP = RANKS[RANKS.length - 1].xp
 
 /** XP needed to reach a level (level 1 = 0). Early levels come quickly, later ones take longer. */

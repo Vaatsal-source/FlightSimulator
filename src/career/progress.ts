@@ -48,9 +48,6 @@ export interface FlightSummary {
   newFlight?: boolean
   log?: boolean
   xpAlready?: number
-  /** Share of this piece's XP that is paid (below 1 after the pilot broke an ATC instruction), and the violations new in this piece. */
-  xpScale?: number
-  atcViolations?: number
 }
 
 export interface Outcome {
@@ -132,8 +129,6 @@ export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.
     s.jobsDone += 1
     xp += XP.job
   }
-  s.atcViolations += f.atcViolations ?? 0
-  xp *= f.xpScale ?? 1
   const logged = f.log !== false && ((f.airSecondsTotal ?? f.airSeconds) >= 30 || f.landings.length > 0)
   const out = finish(p, xp, logged ? { aircraft: f.aircraft, title: f.title, score: f.score } : null, now)
   // The logbook line shows the whole flight's XP, the pieces paid earlier included.

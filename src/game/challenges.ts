@@ -38,6 +38,8 @@ export interface Challenge {
   readonly lessonView?: LessonView
   /** A lesson's approach phase: the session's approach autothrust and flare assist work while true. */
   readonly approachAssists?: boolean
+  /** The session tells a gate-to-gate mission how the arrival at the stand is going (the arrival ground phase, and whether the passengers are off). */
+  setGate?(gate: { phase: string; deplaned: boolean }): void
 }
 
 export const TAKEOFF_TARGET_AGL = 150
@@ -568,6 +570,7 @@ class MissionChallenge extends BaseChallenge {
   private anchor: AirportDef
   private readonly stages: MissionStage[]
   private readonly hardSink: number
+  private gate: { phase: string; deplaned: boolean } | null = null
 
   constructor(
     private readonly job: Job,
@@ -582,6 +585,10 @@ class MissionChallenge extends BaseChallenge {
 
   private get stage(): MissionStage {
     return this.stages[Math.min(this.idx, this.stages.length - 1)]
+  }
+
+  setGate(gate: { phase: string; deplaned: boolean }): void {
+    this.gate = gate
   }
 
   /** The point a search stage wants: fixed, or where its ship is now. */
@@ -653,8 +660,13 @@ class MissionChallenge extends BaseChallenge {
       this.prevVerticalSpeed = state.verticalSpeed
       return
     }
-    this.stoppedFor = state.onGround && state.groundSpeed < STOPPED_SPEED ? this.stoppedFor + dt : 0
-    if (this.stoppedFor < 0.5) return
+    if (stage.gate) {
+      // A gate stage is over when the aircraft is parked at the stand and the passengers are off, not when it first stops.
+      if (!(this.gate?.phase === 'parked' && this.gate.deplaned)) return
+    } else {
+      this.stoppedFor = state.onGround && state.groundSpeed < STOPPED_SPEED ? this.stoppedFor + dt : 0
+      if (this.stoppedFor < 0.5) return
+    }
     if (this.idx >= this.stages.length - 1) {
       this.finish()
       return
@@ -691,6 +703,10 @@ class MissionChallenge extends BaseChallenge {
     const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`
     const step = `Step ${Math.min(this.idx + 1, this.stages.length)} of ${this.stages.length}`
     if (this.loading > 0) return { objective: 'Loading, stay on the ground', detail: `${step}, ${clock}`, fraction: this.idx / this.stages.length }
+    if (this.touchedDown && stage.type === 'land' && stage.gate) {
+      const parked = this.gate?.phase === 'parked'
+      return { objective: parked ? 'Open the doors and deplane the passengers' : 'Vacate the runway, taxi to the gate and park', detail: `Follow the ground panel, ${clock}`, fraction: (this.idx + (parked ? 0.9 : 0.6)) / this.stages.length }
+    }
     if (this.touchedDown && stage.type === 'land') return { objective: 'Brake to a full stop (hold B)', detail: `${stage.label}, ${clock}`, fraction: (this.idx + 0.8) / this.stages.length }
     const extra = stage.type === 'reach' && this.dwell > 0 ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
     return {

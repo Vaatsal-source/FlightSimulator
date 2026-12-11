@@ -68,23 +68,6 @@ describe('the ATC panel', () => {
   })
 })
 
-describe('the ATC panel: violations', () => {
-  it('says so when an instruction has been broken', () => {
-    act(() => useAtcStore.setState({ atc: { ...initialAtc(), violations: 2 } }))
-    render(<AtcPanel />)
-    expect(screen.getByTestId('atc-violation').textContent).toMatch(/violations: 2.*reduced XP/)
-  })
-  it('judges a touchdown once: a violation is counted for the career and a second look finds nothing new', () => {
-    const s = initialAtc()
-    act(() => useAtcStore.setState({ atc: { ...s, assigned: { airportId: apt.id, runway: end.designator, kind: 'arrive' }, clearance: 'approach' } }))
-    const mid = { x: end.threshold.x + d.x * 400, z: end.threshold.z + d.z * 400 }
-    expect(useAtcStore.getState().judgeLanding(mid.x, mid.z, end.headingDeg)).toBe('violation')
-    expect(useAtcStore.getState().violations()).toBe(1)
-    expect(useAtcStore.getState().judgeLanding(mid.x, mid.z, end.headingDeg)).toBe('none')
-    expect(useAtcStore.getState().violations()).toBe(1)
-  })
-})
-
 describe('the ATC setting', () => {
   it('is on by default and switches the whole thing off, panel and judging included', () => {
     expect(useGameStore.getState().settings.atc).toBe(true)

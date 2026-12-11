@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { leagueTop, type LeagueRow } from '../career/api'
 import { useCareerStore } from '../career/careerStore'
-import { AIRCRAFT_NEEDS, missingLicences } from '../career/certifications'
+import { AIRCRAFT_NEEDS, licenceGap, missingLicences } from '../career/certifications'
 import { getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
 import { AIRPORTS, getAirport, HOME_AIRPORT_ID } from '../config/airports'
 import { leagueEvents, RACE_AIRCRAFT, renoRace, rallyRace } from '../game/races'
@@ -101,6 +101,11 @@ export function RacesPanel() {
           {best ? ` · your best score ${best}` : ''}
         </p>
         {missing.length > 0 && <p className="auth-error">Needs: {missing.map((c) => c.name).join(', ')}</p>}
+        {missing.map((c) => (
+          <p key={c.id} className="note">
+            {c.name}: {licenceGap(progress, c) || 'requirements met, it is awarded after your next flight'}.
+          </p>
+        ))}
         <button type="button" className="btn primary" disabled={missing.length > 0} onClick={() => fly(job, aircraft)}>
           {missing.length ? 'Locked' : `Race from ${getAirport(base).name}`}
         </button>

@@ -18,8 +18,6 @@ export const XP = {
   autoland: 15,
   /** Landing on the runway air traffic control assigned (on top of the landing's own XP). */
   atcRunway: 30,
-  /** A flight in which the pilot broke an ATC instruction earns this share of its XP. */
-  atcPenaltyScale: 0.5,
   job: 80,
   /** Races: finishing, and the bonus for the places. */
   raceFinish: 150,
@@ -39,6 +37,8 @@ export const MISSION_XP: Record<MissionKind, number> = {
   remoteCargo: 220,
   vipCharter: 300,
   airlinePassenger: 280,
+  /** A gate-to-gate flight is the whole job: boarding, pushback and taxi, the flight, the taxi in and the deplaning. */
+  gatePassenger: 420,
 }
 
 /** A mission's XP: the base scaled by how well it was flown (a score of 0..1000 gives 50% to 150%). */
