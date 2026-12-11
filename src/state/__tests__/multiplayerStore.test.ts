@@ -4,6 +4,9 @@ import { PROTOCOL_VERSION } from '../../net/protocol'
 import { useGameStore } from '../gameStore'
 import {
   enterMultiplayerFlight,
+  dropFlares,
+  fireMissile,
+  soloSnapshot,
   inMultiplayer,
   remotePoses,
   sendLocalPose,
@@ -240,5 +243,29 @@ describe('multiplayer store', () => {
     useGameStore.getState().quitToMenu()
     expect(mp().status).toBe('idle')
     expect(s.closed).toBe(true)
+  })
+})
+
+describe('online dogfight weapons', () => {
+  it('shows the server\'s lock and warnings, sends missiles and flares, and draws what is in the air', () => {
+    mp().setMode('dogfight')
+    const s = joinSky()
+    s.receive({ t: 'arms', lock: 1, target: 'p2', tracked: 0.5, inbound: false, missiles: 4, flares: 15, missileWait: 0, flareWait: 0 })
+    expect(mp().soloView?.lock).toBe(1)
+    expect(mp().soloView?.tracked).toBe(0.5)
+    fireMissile()
+    dropFlares()
+    expect(s.sent.some((m) => m.t === 'missile')).toBe(true)
+    expect(s.sent.some((m) => m.t === 'flare')).toBe(true)
+    s.receive({ t: 'weapons', missiles: [{ id: 1, owner: 'p1', p: { x: 0, y: 3000, z: 0 }, d: { x: 0, y: 0, z: -1 }, s: 500, guided: true }], flares: [] })
+    const view = soloSnapshot()
+    expect(view?.missiles).toHaveLength(1)
+    expect(view?.missiles[0].owner).toBe('player')
+    // Out of missiles: nothing is sent, the pilot is told.
+    s.receive({ t: 'arms', lock: 0, target: null, tracked: 0, inbound: true, missiles: 0, flares: 15, missileWait: 0, flareWait: 0 })
+    const before = s.sent.filter((m) => m.t === 'missile').length
+    fireMissile()
+    expect(s.sent.filter((m) => m.t === 'missile').length).toBe(before)
+    expect(mp().notice?.text).toMatch(/No missiles/)
   })
 })

@@ -3,7 +3,8 @@
  * a Job with a plan attached (stages to fly through in order), so it starts and scores through the same path as a commercial job. Pure.
  */
 
-import { getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
+import { FIGHTER_IDS, getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
+import { fleetRecord } from '../config/fleetInfo'
 import { AIRPORTS, getAirport, type AirportDef } from '../config/airports'
 import type { MissionKind } from '../career/types'
 import { maritimeRoutes, shipPositionAt } from './maritime'
@@ -53,7 +54,7 @@ export const MISSION_LABEL: Record<MissionKind, string> = {
 }
 
 const AIRLINERS: AircraftId[] = ['a220', 'a320', 'a350']
-const FIGHTERS: AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23']
+const FIGHTERS = FIGHTER_IDS
 
 /** Military Aviator missions: flown only out of a military air base or from an aircraft carrier. */
 export const MILITARY_KINDS: readonly MissionKind[] = ['airPatrol', 'strikeRun', 'recon']
@@ -67,6 +68,15 @@ export function militaryBases(id: AircraftId): AirportDef[] {
 
 /** Recon: the height to stay under (m above the ground), the photo points' distance out and the radars' reach (m). */
 const RECON_CEILING = 150
+
+/** Seats filled on a passenger flight, by type. */
+function seatRange(id: AircraftId): [number, number] {
+  const table: Partial<Record<AircraftId, [number, number]>> = {
+    a350: [180, 300], a320: [90, 150], a220: [60, 120], a321: [120, 200], a321neo: [130, 210], b737: [100, 180], crj900: [50, 85], atr72: [40, 68],
+    a330: [200, 320], a380: [350, 520], b747: [300, 410],
+  }
+  return table[id] ?? (fleetRecord(id) ? [60, 120] : [60, 120])
+}
 
 /** Which missions each aircraft can fly. */
 export function missionKindsFor(id: AircraftId): MissionKind[] {
@@ -87,6 +97,21 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'a320':
     case 'a350':
       return ['vipCharter', 'airlinePassenger', 'gatePassenger', ...(AIRLINERS.includes(id) ? (['remoteCargo'] as MissionKind[]) : [])]
+    case 'c130':
+    case 'c5':
+    case 'il76':
+      return ['searchRescue', 'firefighting', 'remoteCargo']
+    // The extra airliners: no gate-to-gate (they have no door and stand data yet), but every other airline service.
+    case 'crj900':
+    case 'atr72':
+      return ['medevac', 'remoteCargo', 'vipCharter', 'airlinePassenger']
+    case 'a321':
+    case 'a321neo':
+    case 'b737':
+    case 'a330':
+    case 'a380':
+    case 'b747':
+      return ['vipCharter', 'airlinePassenger', 'remoteCargo']
     default:
       return FIGHTERS.includes(id) ? ['airPatrol', 'strikeRun', 'recon'] : []
   }
@@ -230,7 +255,7 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     stages = [{ type: 'land', airportId: dest.id, label: `Land at ${dest.name}, then taxi to the gate`, gate: true }]
     plan = { title: `Gate to gate: ${from.name} to ${dest.name}`, briefing: 'A full passenger service. Start cold and dark at the stand: refuel and board, push back, start up, taxi and take off. Fly to the destination, land, taxi to the gate, park, open the doors and deplane.', comfort: 1.2, urgency: 0.25, gate: true }
     jobKind = 'passengers'
-    const seats = aircraftId === 'a350' ? [180, 300] : aircraftId === 'a320' ? [90, 150] : [60, 120]
+    const seats = seatRange(aircraftId)
     payload = `${seats[0] + Math.floor(rng() * (seats[1] - seats[0]))} passengers`
     slack = 1.7
   } else if (kind === 'soaring') {
@@ -312,7 +337,7 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     stages = [{ type: 'land', airportId: dest.id, label: `Land at ${dest.name}` }]
     plan = { title: `Flight to ${dest.name}`, briefing: 'A scheduled passenger service. Fly it on time and keep the cabin comfortable.', comfort: 1.2, urgency: 0.4 }
     jobKind = 'passengers'
-    const seats = aircraftId === 'a350' ? [180, 300] : aircraftId === 'a320' ? [90, 150] : [60, 120]
+    const seats = seatRange(aircraftId)
     payload = `${seats[0] + Math.floor(rng() * (seats[1] - seats[0]))} passengers`
     slack = 1.7
   }

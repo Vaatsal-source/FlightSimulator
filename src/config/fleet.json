@@ -1,0 +1,1221 @@
+[
+ {
+  "id": "su27",
+  "file": "sukhoi_su-27_flanker.glb",
+  "cls": "fighter",
+  "template": "f22",
+  "aero": "f18",
+  "name": "Sukhoi Su-27 Flanker",
+  "manufacturer": "Sukhoi",
+  "role": "Heavy air-superiority fighter",
+  "engines": 2,
+  "engineKind": "afterburningTurbofan",
+  "blurb": "A big, powerful Russian twin-engine fighter with enormous range and great agility. It carries a lot of fuel and keeps flying at very high angles of attack.",
+  "length": 21.94,
+  "span": 14.7,
+  "height": 5.93,
+  "wingArea": 62,
+  "mass": 24500,
+  "dry": 76000,
+  "wet": 122600,
+  "maxMach": 2.35,
+  "vmax": 410,
+  "nz": [
+   9,
+   -3
+  ],
+  "roll": 220,
+  "minRunway": 1300,
+  "wheelRadius": 0.45,
+  "tris": 60000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "21.94 m / 14.70 m"
+   ],
+   [
+    "Wing area",
+    "62 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "16,380 kg / 33,000 kg"
+   ],
+   [
+    "Engines",
+    "2 x AL-31F: 76 kN dry, 123 kN with afterburner"
+   ],
+   [
+    "Max speed",
+    "Mach 2.35 at altitude"
+   ],
+   [
+    "Service ceiling",
+    "62,000 ft"
+   ],
+   [
+    "g limits",
+    "+9"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Sukhoi_Su-27 (Su-27 specifications)",
+  "credit": {
+   "title": "Sukhoi Su-27 \"Flanker\"",
+   "author": "andertan",
+   "url": "https://sketchfab.com/3d-models/sukhoi-su-27-flanker-2541c1dbc6c1499cb7b38b5bf1314750",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.67,
+  "flip": false,
+  "noGear": true,
+  "lift": 0.8
+ },
+ {
+  "id": "typhoon",
+  "file": "eurofighter_typhoon_ef-2000.glb",
+  "cls": "fighter",
+  "template": "f18",
+  "aero": "rafale",
+  "name": "Eurofighter Typhoon",
+  "manufacturer": "Eurofighter GmbH",
+  "role": "Delta-canard multirole fighter",
+  "engines": 2,
+  "engineKind": "afterburningTurbofan",
+  "blurb": "A European twin-engine canard-delta fighter: fast to accelerate, very agile and a natural at supercruise. It likes a clean approach with full flaps.",
+  "length": 15.96,
+  "span": 10.95,
+  "height": 5.28,
+  "wingArea": 51.2,
+  "mass": 16000,
+  "dry": 60000,
+  "wet": 90000,
+  "maxMach": 2.0,
+  "vmax": 390,
+  "nz": [
+   9,
+   -3
+  ],
+  "roll": 220,
+  "minRunway": 1000,
+  "wheelRadius": 0.4,
+  "tris": 60000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "15.96 m / 10.95 m"
+   ],
+   [
+    "Wing area",
+    "51.2 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "11,000 kg / 23,500 kg"
+   ],
+   [
+    "Engines",
+    "2 x EJ200: 60 kN dry, 90 kN with afterburner"
+   ],
+   [
+    "Max speed",
+    "Mach 2.0 at altitude"
+   ],
+   [
+    "Service ceiling",
+    "55,000 ft"
+   ],
+   [
+    "g limits",
+    "+9 / -3"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Eurofighter_Typhoon (Typhoon specifications)",
+  "credit": {
+   "title": "Eurofighter Typhoon EF-2000",
+   "author": "andertan",
+   "url": "https://sketchfab.com/3d-models/eurofighter-typhoon-ef-2000-84c33660f1824d14babc9267967af865",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.38,
+  "flip": false,
+  "noGear": true,
+  "lift": 0.8
+ },
+ {
+  "id": "mig29",
+  "file": "mig-29_fulcrum_fighter_jet.glb",
+  "cls": "fighter",
+  "template": "f18",
+  "aero": "mig23",
+  "name": "MiG-29 Fulcrum",
+  "manufacturer": "Mikoyan",
+  "role": "Agile air-superiority fighter",
+  "engines": 2,
+  "engineKind": "afterburningTurbofan",
+  "blurb": "The Soviet answer to the F-16: two engines, big leading-edge extensions and a famously tight turn. Short-legged but very nimble.",
+  "length": 17.37,
+  "span": 11.36,
+  "height": 4.73,
+  "wingArea": 38,
+  "mass": 14800,
+  "dry": 50000,
+  "wet": 81300,
+  "maxMach": 2.25,
+  "vmax": 400,
+  "nz": [
+   9,
+   -3
+  ],
+  "roll": 240,
+  "minRunway": 1000,
+  "wheelRadius": 0.4,
+  "tris": 60000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "17.37 m / 11.36 m"
+   ],
+   [
+    "Wing area",
+    "38 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "11,000 kg / 18,000 kg"
+   ],
+   [
+    "Engines",
+    "2 x RD-33: 50 kN dry, 81.3 kN with afterburner"
+   ],
+   [
+    "Max speed",
+    "Mach 2.25 at altitude"
+   ],
+   [
+    "Service ceiling",
+    "59,000 ft"
+   ],
+   [
+    "g limits",
+    "+9"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Mikoyan_MiG-29 (MiG-29 specifications)",
+  "credit": {
+   "title": "MiG-29 Fulcrum Fighter Jet",
+   "author": "Carlos.Maciel",
+   "url": "https://sketchfab.com/3d-models/mig-29-fulcrum-fighter-jet-ec6c1fcfe35f4cc8a638bd85463a34f2",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.13,
+  "flip": false
+ },
+ {
+  "id": "f16",
+  "file": "f-16_fighting_falcon__gameready.glb",
+  "cls": "fighter",
+  "template": "f18",
+  "aero": "f18",
+  "name": "F-16 Fighting Falcon",
+  "manufacturer": "General Dynamics / Lockheed Martin",
+  "role": "Lightweight multirole fighter",
+  "engines": 1,
+  "engineKind": "afterburningTurbofan",
+  "blurb": "The classic lightweight fighter: one engine, a bubble canopy and a very high thrust-to-weight ratio. Quick in the roll and happy to pull nine g.",
+  "length": 15.06,
+  "span": 9.96,
+  "height": 4.88,
+  "wingArea": 27.87,
+  "mass": 11500,
+  "dry": 79000,
+  "wet": 129000,
+  "maxMach": 2.0,
+  "vmax": 390,
+  "nz": [
+   9,
+   -3
+  ],
+  "roll": 260,
+  "minRunway": 1100,
+  "wheelRadius": 0.35,
+  "tris": 60000,
+  "texture": 1536,
+  "specs": [
+   [
+    "Length / span",
+    "15.06 m / 9.96 m"
+   ],
+   [
+    "Wing area",
+    "27.87 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "8,570 kg / 19,200 kg"
+   ],
+   [
+    "Engine",
+    "1 x F100-PW-229: 79 kN dry, 129 kN with afterburner"
+   ],
+   [
+    "Max speed",
+    "Mach 2.0 at altitude"
+   ],
+   [
+    "Service ceiling",
+    "50,000 ft"
+   ],
+   [
+    "g limits",
+    "+9 / -3"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/General_Dynamics_F-16_Fighting_Falcon (F-16C specifications)",
+  "credit": {
+   "title": "F-16 Fighting Falcon | GameReady",
+   "author": "Pan_Ar4ik",
+   "url": "https://sketchfab.com/3d-models/f-16-fighting-falcon-gameready-0793379abcf742aa881c319155c61220",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.2,
+  "flip": false,
+  "drop": [
+   "^gbu",
+   "^aim-",
+   "^(?!Seat).*_cockpit_0$"
+  ]
+ },
+ {
+  "id": "f117",
+  "file": "f-117_with_gbu-27_lgb.glb",
+  "cls": "fighter",
+  "template": "f22",
+  "aero": "f117",
+  "name": "F-117 Nighthawk",
+  "manufacturer": "Lockheed",
+  "role": "Subsonic stealth attack aircraft",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "The faceted stealth attack aircraft: subsonic, with no afterburner and a heavy, draggy wing. Fly it smoothly and plan your energy.",
+  "length": 20.09,
+  "span": 13.2,
+  "height": 3.78,
+  "wingArea": 105.9,
+  "mass": 20000,
+  "dry": 48000,
+  "wet": 48000,
+  "maxMach": 0.92,
+  "vmax": 290,
+  "nz": [
+   6,
+   -2
+  ],
+  "roll": 90,
+  "speeds": {
+   "stall": 58,
+   "rotate": 78,
+   "approach": 78
+  },
+  "minRunway": 1500,
+  "wheelRadius": 0.4,
+  "tris": 60000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "20.09 m / 13.20 m"
+   ],
+   [
+    "Wing area",
+    "105.9 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "13,380 kg / 23,814 kg"
+   ],
+   [
+    "Engines",
+    "2 x F404-GE-F1D2: 48 kN each (no afterburner)"
+   ],
+   [
+    "Max speed",
+    "Mach 0.92"
+   ],
+   [
+    "Service ceiling",
+    "45,000 ft"
+   ],
+   [
+    "g limits",
+    "+6"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Lockheed_F-117_Nighthawk (F-117A specifications)",
+  "credit": {
+   "title": "F-117 with GBU-27 LGB",
+   "author": "Jeyhun1985",
+   "url": "https://sketchfab.com/3d-models/f-117-with-gbu-27-lgb-ff59ef2bc008411aad0c0a1b83d1d70f",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 1.7,
+  "flip": false,
+  "noGear": true,
+  "lift": 0.8
+ },
+ {
+  "id": "mirage2000",
+  "file": "mirage_2000-5f_with_samp_type_25.glb",
+  "cls": "fighter",
+  "template": "f18",
+  "aero": "rafale",
+  "name": "Dassault Mirage 2000-5",
+  "manufacturer": "Dassault Aviation",
+  "role": "Delta-wing multirole fighter",
+  "engines": 1,
+  "engineKind": "afterburningTurbofan",
+  "blurb": "The tailless delta from France: a single engine, a big wing and a lovely turn. It lands fast and long, so fly the approach carefully.",
+  "length": 14.36,
+  "span": 9.13,
+  "height": 5.2,
+  "wingArea": 41,
+  "mass": 12000,
+  "dry": 64000,
+  "wet": 95100,
+  "maxMach": 2.2,
+  "vmax": 400,
+  "nz": [
+   9,
+   -3
+  ],
+  "roll": 230,
+  "minRunway": 1100,
+  "wheelRadius": 0.4,
+  "tris": 60000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "14.36 m / 9.13 m"
+   ],
+   [
+    "Wing area",
+    "41 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "7,500 kg / 17,000 kg"
+   ],
+   [
+    "Engine",
+    "1 x M53-P2: 64 kN dry, 95.1 kN with afterburner"
+   ],
+   [
+    "Max speed",
+    "Mach 2.2 at altitude"
+   ],
+   [
+    "Service ceiling",
+    "56,000 ft"
+   ],
+   [
+    "g limits",
+    "+9 / -3.2"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Dassault_Mirage_2000 (Mirage 2000C specifications)",
+  "credit": {
+   "title": "Mirage 2000-5F with SAMP type 25",
+   "author": "Jeyhun1985",
+   "url": "https://sketchfab.com/3d-models/mirage-2000-5f-with-samp-type-25-02586a14267a4ddb9bf3e16cb5a7239c",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.34,
+  "flip": false,
+  "noGear": true,
+  "lift": 0.8
+ },
+ {
+  "id": "c130",
+  "file": "lockheed_c-130_hercules.glb",
+  "cls": "transport",
+  "template": "c17",
+  "aero": "c17",
+  "name": "C-130J-30 Super Hercules",
+  "manufacturer": "Lockheed",
+  "role": "Tactical turboprop airlifter",
+  "engines": 4,
+  "engineKind": "turbofan",
+  "blurb": "The modern four-turboprop tactical transport (stretched J-30): rugged, slow and happy on short, rough strips. Flown here with a turbofan-style engine model (the propellers do not turn).",
+  "length": 34.37,
+  "span": 40.41,
+  "height": 11.84,
+  "wingArea": 162.1,
+  "mass": 64000,
+  "dry": 39000,
+  "wet": 0,
+  "maxMach": 0.59,
+  "vmax": 175,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 1200,
+  "wheelRadius": 0.5,
+  "tris": 90000,
+  "texture": 2048,
+  "wingY": 2.0,
+  "gearTransit": 9,
+  "specs": [
+   [
+    "Length / span",
+    "34.37 m / 40.41 m"
+   ],
+   [
+    "Wing area",
+    "162.1 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "43,000 kg / 74,389 kg"
+   ],
+   [
+    "Engines",
+    "4 x Rolls-Royce AE 2100D3 turboprops, 3,425 kW each"
+   ],
+   [
+    "Cruise",
+    "348 kt"
+   ],
+   [
+    "Service ceiling",
+    "28,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "1,000 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Lockheed_Martin_C-130J_Super_Hercules (C-130J-30 specifications)",
+  "credit": {
+   "title": "Lockheed C-130 Hercules",
+   "author": "mgg8",
+   "url": "https://sketchfab.com/3d-models/lockheed-c-130-hercules-d2f92fa0bc004cbba8d4733b29014588",
+   "licence": "CC0 1.0"
+  },
+  "groundY": 3.79,
+  "flip": false
+ },
+ {
+  "id": "c5",
+  "file": "galaxy.glb",
+  "cls": "transport",
+  "template": "c17",
+  "aero": "c17",
+  "name": "C-5 Galaxy",
+  "manufacturer": "Lockheed",
+  "role": "Strategic outsize airlifter",
+  "engines": 4,
+  "engineKind": "turbofan",
+  "blurb": "One of the biggest aircraft ever flown: a four-engine strategic airlifter with a huge hold and a very long take-off run.",
+  "length": 75.31,
+  "span": 67.89,
+  "height": 19.84,
+  "wingArea": 576,
+  "mass": 270000,
+  "dry": 191000,
+  "wet": 0,
+  "maxMach": 0.79,
+  "vmax": 180,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 2600,
+  "wheelRadius": 0.7,
+  "tris": 90000,
+  "texture": 2048,
+  "wingY": 2.6,
+  "gearTransit": 14,
+  "specs": [
+   [
+    "Length / span",
+    "75.31 m / 67.89 m"
+   ],
+   [
+    "Wing area",
+    "576 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "172,370 kg / 381,000 kg"
+   ],
+   [
+    "Engines",
+    "4 x TF39-GE-1C, 191 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.77"
+   ],
+   [
+    "Service ceiling",
+    "34,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "2,600 m at max weight"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Lockheed_C-5_Galaxy (C-5A specifications)",
+  "credit": {
+   "title": "Galaxy",
+   "author": "AC1MX",
+   "url": "https://sketchfab.com/3d-models/galaxy-530ffc703607405e813e5bd20f59d9b2",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 6.35,
+  "flip": false
+ },
+ {
+  "id": "il76",
+  "file": "ilyushin_il-76.glb",
+  "cls": "transport",
+  "template": "c17",
+  "aero": "c17",
+  "name": "Ilyushin Il-76",
+  "manufacturer": "Ilyushin",
+  "role": "Heavy jet freighter",
+  "engines": 4,
+  "engineKind": "turbofan",
+  "blurb": "The Soviet strategic freighter: four turbofans on a high wing and a big multi-wheel undercarriage that can use rough runways.",
+  "length": 46.59,
+  "span": 50.5,
+  "height": 14.76,
+  "wingArea": 300,
+  "mass": 150000,
+  "dry": 117700,
+  "wet": 0,
+  "maxMach": 0.8,
+  "vmax": 180,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 1700,
+  "wheelRadius": 0.6,
+  "tris": 90000,
+  "texture": 2048,
+  "wingY": 2.2,
+  "gearTransit": 10,
+  "specs": [
+   [
+    "Length / span",
+    "46.59 m / 50.50 m"
+   ],
+   [
+    "Wing area",
+    "300 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "92,500 kg / 190,000 kg"
+   ],
+   [
+    "Engines",
+    "4 x D-30KP, 117.7 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.77"
+   ],
+   [
+    "Service ceiling",
+    "42,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "1,700 m at max weight"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Ilyushin_Il-76 (Il-76MD specifications)",
+  "credit": {
+   "title": "Ilyushin Il-76",
+   "author": "helijah",
+   "url": "https://sketchfab.com/3d-models/ilyushin-il-76-ab71a5f790f940798cc755246a7a8a7f",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 4.72,
+  "flip": false
+ },
+ {
+  "id": "a321",
+  "file": "airbus_a321.glb",
+  "cls": "airliner",
+  "template": "a320",
+  "aero": "a320",
+  "name": "Airbus A321-200",
+  "manufacturer": "Airbus",
+  "role": "Stretched narrow-body airliner",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "The stretched A320: more seats and a longer fuselage, so rotate gently and mind the tail on landing.",
+  "length": 44.51,
+  "span": 35.8,
+  "height": 11.76,
+  "wingArea": 122.6,
+  "mass": 64000,
+  "dry": 142000,
+  "wet": 0,
+  "maxMach": 0.82,
+  "vmax": 180,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 2200,
+  "wheelRadius": 0.58,
+  "tris": 80000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "44.51 m / 35.80 m"
+   ],
+   [
+    "Wing area",
+    "122.6 m²"
+   ],
+   [
+    "Max take-off weight",
+    "93,500 kg"
+   ],
+   [
+    "Engines",
+    "2 x CFM56-5B3, 142 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.78"
+   ],
+   [
+    "Service ceiling",
+    "39,100 ft"
+   ],
+   [
+    "Take-off distance",
+    "2,180 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Airbus_A321 (A321-200 specifications)",
+  "credit": {
+   "title": "airbus a321",
+   "author": "1883",
+   "url": "https://sketchfab.com/3d-models/airbus-a321-542713418c7f47ce9c71d3d0b23921e3",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 3.76,
+  "flip": false
+ },
+ {
+  "id": "a321neo",
+  "file": "airbus_a321-271nx.glb",
+  "cls": "airliner",
+  "template": "a320",
+  "aero": "a320",
+  "name": "Airbus A321neo",
+  "manufacturer": "Airbus",
+  "role": "Stretched narrow-body airliner (new engine option)",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "The A321 with new-generation engines: a little more thrust and a little more weight, with the same long, slender fuselage.",
+  "length": 44.51,
+  "span": 35.8,
+  "height": 11.76,
+  "wingArea": 122.4,
+  "mass": 65000,
+  "dry": 143000,
+  "wet": 0,
+  "maxMach": 0.82,
+  "vmax": 180,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 2200,
+  "wheelRadius": 0.58,
+  "tris": 60000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "44.51 m / 35.80 m"
+   ],
+   [
+    "Wing area",
+    "122.4 m²"
+   ],
+   [
+    "Max take-off weight",
+    "97,000 kg"
+   ],
+   [
+    "Engines",
+    "2 x LEAP-1A, 143 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.78"
+   ],
+   [
+    "Service ceiling",
+    "39,800 ft"
+   ],
+   [
+    "Take-off distance",
+    "2,200 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Airbus_A321neo (A321neo specifications)",
+  "credit": {
+   "title": "Airbus a321-271nx",
+   "author": "piggyrockstarYT",
+   "url": "https://sketchfab.com/3d-models/airbus-a321-271nx-ad5ce46a9082436d9049718f838f6ace",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 3.76,
+  "flip": false
+ },
+ {
+  "id": "b737",
+  "file": "boeing_737-800.glb",
+  "cls": "airliner",
+  "template": "a320",
+  "aero": "a320",
+  "name": "Boeing 737-800",
+  "manufacturer": "Boeing",
+  "role": "Narrow-body airliner",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "The best-selling jet airliner: simple, stable and strong, with a hands-on feel compared with the fly-by-wire Airbus.",
+  "length": 39.5,
+  "span": 35.79,
+  "height": 12.5,
+  "wingArea": 124.6,
+  "mass": 63200,
+  "dry": 121000,
+  "wet": 0,
+  "maxMach": 0.82,
+  "vmax": 180,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 2000,
+  "wheelRadius": 0.55,
+  "tris": 80000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "39.50 m / 35.79 m"
+   ],
+   [
+    "Wing area",
+    "124.6 m²"
+   ],
+   [
+    "Max take-off weight",
+    "79,016 kg"
+   ],
+   [
+    "Engines",
+    "2 x CFM56-7B27, 121 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.785"
+   ],
+   [
+    "Service ceiling",
+    "41,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "2,300 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Boeing_737_Next_Generation (737-800 specifications)",
+  "credit": {
+   "title": "Boeing 737-800",
+   "author": "andriiharbut",
+   "url": "https://sketchfab.com/3d-models/boeing-737-800-7a548b5ba64340f78f7c58d23781ffe9",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 4.0,
+  "flip": false
+ },
+ {
+  "id": "crj900",
+  "file": "airplane_crj-900_cityjet.glb",
+  "cls": "airliner",
+  "template": "a320",
+  "aero": "a320",
+  "name": "Bombardier CRJ-900",
+  "manufacturer": "Bombardier",
+  "role": "Regional jet",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "A small, quick regional jet with two engines on the tail. Light and lively: it climbs well and needs a smooth hand on the flare.",
+  "length": 36.2,
+  "span": 24.85,
+  "height": 7.51,
+  "wingArea": 70.6,
+  "mass": 30700,
+  "dry": 63200,
+  "wet": 0,
+  "maxMach": 0.83,
+  "vmax": 170,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 1900,
+  "wheelRadius": 0.45,
+  "tris": 30000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "36.20 m / 24.85 m"
+   ],
+   [
+    "Wing area",
+    "70.6 m²"
+   ],
+   [
+    "Max take-off weight",
+    "38,330 kg"
+   ],
+   [
+    "Engines",
+    "2 x CF34-8C5, 63.2 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.78"
+   ],
+   [
+    "Service ceiling",
+    "41,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "1,939 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Bombardier_CRJ900 (CRJ900 specifications)",
+  "credit": {
+   "title": "Airplane CRJ-900 Cityjet",
+   "author": "CityJet Training (artoud)",
+   "url": "https://sketchfab.com/3d-models/airplane-crj-900-cityjet-02c4fa44604243c2bb48db64506a39af",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.4,
+  "flip": false
+ },
+ {
+  "id": "atr72",
+  "file": "voepass_atr_72-500_free_3d_model.glb",
+  "cls": "turboprop",
+  "template": "a320",
+  "aero": "a320",
+  "name": "ATR 72-500",
+  "manufacturer": "ATR",
+  "role": "Twin-turboprop regional airliner",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "The regional workhorse: two turboprops on a high wing, slow and gentle with short-field manners. Flown here with a turbofan-style engine model (the propellers do not turn).",
+  "length": 27.17,
+  "span": 27.05,
+  "height": 7.65,
+  "wingArea": 61,
+  "mass": 18400,
+  "dry": 36000,
+  "wet": 0,
+  "maxMach": 0.5,
+  "vmax": 140,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 1300,
+  "wheelRadius": 0.4,
+  "tris": 60000,
+  "texture": 2048,
+  "wingY": 1.4,
+  "gearTransit": 6,
+  "specs": [
+   [
+    "Length / span",
+    "27.17 m / 27.05 m"
+   ],
+   [
+    "Wing area",
+    "61 m²"
+   ],
+   [
+    "Max take-off weight",
+    "22,800 kg"
+   ],
+   [
+    "Engines",
+    "2 x PW127M turboprops, 2,051 shp each"
+   ],
+   [
+    "Cruise",
+    "510 km/h"
+   ],
+   [
+    "Service ceiling",
+    "25,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "1,367 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/ATR_72 (ATR 72-500 specifications)",
+  "credit": {
+   "title": "Voepass ATR 72-500 Free 3D Model",
+   "author": "SAIMON584Models",
+   "url": "https://sketchfab.com/3d-models/voepass-atr-72-500-free-3d-model-d82499e2fd1342b0a6b131633900b15e",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.45,
+  "flip": false,
+  "flatNormals": true
+ },
+ {
+  "id": "a330",
+  "file": "airbus_a330.glb",
+  "cls": "heavy",
+  "template": "a350",
+  "aero": "a350",
+  "name": "Airbus A330-300",
+  "manufacturer": "Airbus",
+  "role": "Wide-body twin-engine airliner",
+  "engines": 2,
+  "engineKind": "turbofan",
+  "blurb": "A long-haul wide-body twin: efficient and docile, with the fly-by-wire manners of the A350 on a slightly smaller frame.",
+  "length": 63.69,
+  "span": 60.3,
+  "height": 16.83,
+  "wingArea": 361.6,
+  "mass": 193600,
+  "dry": 300000,
+  "wet": 0,
+  "maxMach": 0.86,
+  "vmax": 175,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 2500,
+  "wheelRadius": 0.7,
+  "tris": 80000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "63.69 m / 60.30 m"
+   ],
+   [
+    "Wing area",
+    "361.6 m²"
+   ],
+   [
+    "Max take-off weight",
+    "242,000 kg"
+   ],
+   [
+    "Engines",
+    "2 x Trent 700 / PW4000, 300 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.82"
+   ],
+   [
+    "Service ceiling",
+    "41,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "2,770 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Airbus_A330 (A330-300 specifications)",
+  "credit": {
+   "title": "airbus a330",
+   "author": "1883",
+   "url": "https://sketchfab.com/3d-models/airbus-a330-9f40c75533df4faf9de1854fb36add80",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 5.39,
+  "flip": false
+ },
+ {
+  "id": "a380",
+  "file": "airbus_a380.glb",
+  "cls": "heavy",
+  "template": "a350",
+  "aero": "a350",
+  "name": "Airbus A380-800",
+  "manufacturer": "Airbus",
+  "role": "Double-deck super-jumbo airliner",
+  "engines": 4,
+  "engineKind": "turbofan",
+  "blurb": "The largest passenger aircraft ever built: four engines, a double deck and an 80 m wing. It needs the longest runways and long, patient inputs.",
+  "length": 72.72,
+  "span": 79.75,
+  "height": 24.09,
+  "wingArea": 845,
+  "mass": 460000,
+  "dry": 311000,
+  "wet": 0,
+  "maxMach": 0.89,
+  "vmax": 175,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 3000,
+  "wheelRadius": 0.7,
+  "tris": 80000,
+  "texture": 2048,
+  "gearTransit": 12,
+  "specs": [
+   [
+    "Length / span",
+    "72.72 m / 79.75 m"
+   ],
+   [
+    "Wing area",
+    "845 m²"
+   ],
+   [
+    "Max take-off weight",
+    "575,000 kg"
+   ],
+   [
+    "Engines",
+    "4 x Trent 970, 311 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.85"
+   ],
+   [
+    "Service ceiling",
+    "43,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "2,900 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Airbus_A380 (A380-800 specifications)",
+  "credit": {
+   "title": "Airbus A380",
+   "author": "Brout",
+   "url": "https://sketchfab.com/3d-models/airbus-a380-98d21f9c8104445f814cef47ef992889",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 7.71,
+  "flip": false
+ },
+ {
+  "id": "b747",
+  "file": "boeing_747_400_malaysia.glb",
+  "cls": "heavy",
+  "template": "a350",
+  "aero": "a350",
+  "name": "Boeing 747-400",
+  "manufacturer": "Boeing",
+  "role": "Four-engine jumbo airliner",
+  "engines": 4,
+  "engineKind": "turbofan",
+  "blurb": "The queen of the skies: four engines, a distinctive hump and a long, heavy take-off. Plan the descent early.",
+  "length": 70.67,
+  "span": 64.44,
+  "height": 19.41,
+  "wingArea": 541.2,
+  "mass": 317500,
+  "dry": 252000,
+  "wet": 0,
+  "maxMach": 0.9,
+  "vmax": 175,
+  "nz": [
+   2.5,
+   -1
+  ],
+  "roll": 0,
+  "minRunway": 3000,
+  "wheelRadius": 0.7,
+  "tris": 80000,
+  "texture": 2048,
+  "gearTransit": 12,
+  "specs": [
+   [
+    "Length / span",
+    "70.67 m / 64.44 m"
+   ],
+   [
+    "Wing area",
+    "541.2 m²"
+   ],
+   [
+    "Max take-off weight",
+    "396,890 kg"
+   ],
+   [
+    "Engines",
+    "4 x PW4056, 252 kN"
+   ],
+   [
+    "Cruise",
+    "Mach 0.855"
+   ],
+   [
+    "Service ceiling",
+    "45,000 ft"
+   ],
+   [
+    "Take-off distance",
+    "3,100 m"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Boeing_747-400 (747-400 specifications)",
+  "credit": {
+   "title": "boeing 747 400 malaysia",
+   "author": "zairiq zairiq",
+   "url": "https://sketchfab.com/3d-models/boeing-747-400-malaysia-ab09532805ef4c4080a7e6f13f411777",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 6.21,
+  "flip": false
+ }
+]

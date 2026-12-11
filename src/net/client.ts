@@ -105,6 +105,14 @@ export class MultiplayerClient {
     this.send({ t: 'fire' })
   }
 
+  sendMissile(): void {
+    this.send({ t: 'missile' })
+  }
+
+  sendFlare(): void {
+    this.send({ t: 'flare' })
+  }
+
   sendRespawn(): void {
     this.send({ t: 'respawn' })
   }

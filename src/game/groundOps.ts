@@ -52,6 +52,13 @@ const DOORS: Partial<Record<AircraftId, { x: number; y: number; z: number }>> = 
   a350: { x: -2.98, y: 0.4, z: -25.5 },
   global8000: { x: -1.25, y: 0.1, z: -13.2 },
 }
+/** The extra fleet has no measured door: the A320's, stretched to the length (and height) of the aircraft. */
+function doorFor(id: AircraftId): { x: number; y: number; z: number } {
+  const g = getAircraft(id).geometry
+  const t = getAircraft('a320').geometry
+  const d = DOORS.a320!
+  return { x: d.x * (g.wingspan > 50 ? 1.5 : g.length / t.length), y: d.y * (g.height / t.height), z: d.z * (g.length / t.length) }
+}
 /** Docked reach of the bridge, from the terminal pod to the door (m). */
 export const BRIDGE_LENGTH = 24
 /** The door sits this far inside the apron edge (m). */
@@ -94,7 +101,7 @@ export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320
   const taxiAcross = toLocal(primary.rect, layout.taxiway.cx, layout.taxiway.cz).across
   const apronAcross = toLocal(primary.rect, layout.apron.cx, layout.apron.cz).across
   // Parked parallel to the taxiway, nose towards -along, left door to the terminal: the door sits just inside the apron edge.
-  const door = DOORS[aircraftId] ?? DOORS.a320!
+  const door = DOORS[aircraftId] ?? doorFor(aircraftId)
   const apronFar = apronAcross + layout.apron.width / 2
   const standAcross = apronFar - DOOR_INSET - Math.abs(door.x)
   const standAlong = -0.22 * layout.apron.length

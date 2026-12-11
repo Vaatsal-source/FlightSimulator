@@ -17,9 +17,9 @@ import { gearSprings, inertiaFromGyration, type AircraftConfig, type TurbofanEng
 
 const DEG = Math.PI / 180
 
-type Cfg = AircraftConfig & { engine: TurbofanEngineConfig }
+export type Cfg = AircraftConfig & { engine: TurbofanEngineConfig }
 
-interface FighterSpec {
+export interface FighterSpec {
   id: AircraftId
   mass: number
   wingY: number
@@ -37,7 +37,7 @@ interface FighterSpec {
   gearTransit: number
 }
 
-function fighter(s: FighterSpec): Cfg {
+export function fighter(s: FighterSpec): Cfg {
   const info = getAircraft(s.id)
   const G = info.geometry
   const base = F22_CONFIG

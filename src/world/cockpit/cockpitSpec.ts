@@ -3,7 +3,7 @@
  * eye point (config/aircraftCatalog), so everything here is eye-relative.
  */
 
-import type { AircraftId } from '../../config/aircraftCatalog'
+import { isFighter, type AircraftId } from '../../config/aircraftCatalog'
 
 export type CockpitStyle = 'light' | 'airliner' | 'fighter'
 export type ControlKind = 'yoke' | 'sidestick' | 'centrestick'
@@ -13,7 +13,7 @@ export interface CockpitSpec {
   control: ControlKind
 }
 
-const SPECS: Record<AircraftId, CockpitSpec> = {
+const SPECS: Partial<Record<AircraftId, CockpitSpec>> = {
   trainer: { style: 'light', control: 'yoke' },
   f22: { style: 'fighter', control: 'centrestick' },
   a220: { style: 'airliner', control: 'sidestick' },
@@ -30,8 +30,14 @@ const SPECS: Record<AircraftId, CockpitSpec> = {
   perlan: { style: 'light', control: 'centrestick' },
 }
 
+/** The extra fleet: fighters get the fighter deck with a centre stick; the Airbus types a sidestick, the rest a yoke. */
+const SIDESTICK: readonly AircraftId[] = ['a321', 'a321neo', 'a330', 'a380']
+
 export function cockpitSpecFor(id: AircraftId): CockpitSpec {
-  return SPECS[id]
+  const own = SPECS[id]
+  if (own) return own
+  if (isFighter(id)) return { style: 'fighter', control: 'centrestick' }
+  return { style: 'airliner', control: SIDESTICK.includes(id) ? 'sidestick' : 'yoke' }
 }
 
 /** Screen size (px) of each live texture. */

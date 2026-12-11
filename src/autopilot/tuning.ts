@@ -4,7 +4,8 @@
  * ~2,500 ft/min climb); the trainer is gentler and the F-22 much quicker.
  */
 
-import type { AircraftId } from '../config/aircraftCatalog'
+import { isFighter, type AircraftId } from '../config/aircraftCatalog'
+import { fleetRecord } from '../config/fleetInfo'
 
 export interface AutopilotTuning {
   maxBankDeg: number
@@ -48,7 +49,7 @@ const FIGHTER: AutopilotTuning = {
   maxRollRateDeg: 20,
 }
 
-const TUNING: Record<AircraftId, AutopilotTuning> = {
+const TUNING: Partial<Record<AircraftId, AutopilotTuning>> = {
   trainer: {
     maxBankDeg: 20,
     maxClimb: 3.5,
@@ -84,5 +85,10 @@ const TUNING: Record<AircraftId, AutopilotTuning> = {
 }
 
 export function autopilotTuning(id: AircraftId): AutopilotTuning {
-  return TUNING[id]
+  const t = TUNING[id]
+  if (t) return t
+  // The extra fleet: fighters fly like the other fighters; the rest like the airliners (the slow turboprops climb a little less).
+  if (isFighter(id)) return FIGHTER
+  const slow = fleetRecord(id)?.cls === 'turboprop' || id === 'c130'
+  return slow ? { ...AIRLINER, maxClimb: 8 } : AIRLINER
 }

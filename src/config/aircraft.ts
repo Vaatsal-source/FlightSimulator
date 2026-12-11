@@ -20,6 +20,7 @@ import { GLOBAL8000_CONFIG } from './aircraft/global8000'
 import { TRAINER_CONFIG } from './aircraft/trainer'
 import { C17_CONFIG, F18_CONFIG, F35_CONFIG, RAFALE_CONFIG, MIG23_CONFIG } from './aircraft/warplanes'
 import { GLIDER_CONFIG, PERLAN_CONFIG, SEAPLANE_CONFIG } from './aircraft/light'
+import { FLEET_CONFIGS } from './aircraft/fleet'
 import type { AircraftConfig } from './aircraft/types'
 
 export type {
@@ -58,6 +59,8 @@ export const AIRCRAFT_CONFIGS: Readonly<Record<AircraftId, AircraftConfig>> = {
   seaplane: SEAPLANE_CONFIG,
   glider: GLIDER_CONFIG,
   perlan: PERLAN_CONFIG,
+  // The extra fleet (config/fleet.json).
+  ...(FLEET_CONFIGS as Record<'su27' | 'typhoon' | 'mig29' | 'f16' | 'f117' | 'mirage2000' | 'c130' | 'c5' | 'il76' | 'a321' | 'a321neo' | 'b737' | 'crj900' | 'atr72' | 'a330' | 'a380' | 'b747', AircraftConfig>),
 }
 
 export function getAircraftConfig(id: AircraftId): AircraftConfig {

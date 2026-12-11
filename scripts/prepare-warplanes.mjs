@@ -20,7 +20,7 @@ const MODELS = {
   // boxes in the finished model's frame (x lateral, y up, z aft; the CG is the origin), tested on each triangle's centre.
   f18: { dir: 'mcdonnell_douglas_fa-18c_hornet', length: 17.07, groundY: 2.2, tris: 60000, texture: 1024, gear: { names: { nose: /^nose_gear/, ml: /^gear_l/, mr: /^gear_r/ } } },
   mig23: {
-    dir: 'mig-23_mld', length: 16.71, groundY: 2.3, tris: 60000, texture: 1024,
+    dir: 'mig-23_mld', length: 16.71, groundY: 2.3, tris: 60000, texture: 2048,
     gear: { regions: { nose: [-0.6, 0.6, -2.4, -0.8, -4.9, -2.8], ml: [-1.6, -0.15, -2.4, -1.1, 0.8, 2.3], mr: [0.15, 1.6, -2.4, -1.1, 0.8, 2.3] } },
   },
   f35: {

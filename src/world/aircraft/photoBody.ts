@@ -54,6 +54,8 @@ function load(file: string): Promise<Object3D | null> {
             s.metalness = Math.min(s.metalness, 0.3)
             s.roughness = Math.max(s.roughness, 0.45)
             if (s.map) {
+              // Sharp at a slant: from the chase camera the paint is seen at a low angle (without this it blurs).
+              s.map.anisotropy = 16
               s.emissiveMap = s.map
               s.emissive.setScalar(0.2)
             }

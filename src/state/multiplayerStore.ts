@@ -6,7 +6,7 @@
  */
 
 import { create } from 'zustand'
-import type { AircraftId } from '../config/aircraftCatalog'
+import { FIGHTER_IDS, type AircraftId } from '../config/aircraftCatalog'
 import { MultiplayerClient, type LocalPose, type SocketFactory } from '../net/client'
 import {
   cleanName,
@@ -19,8 +19,10 @@ import {
   type SkyMode,
   type RosterEntry,
   type ServerMessage,
+  type InFlightFlare,
+  type InFlightMissile,
 } from '../net/protocol'
-import { RemotePoses } from '../net/remotePoses'
+import { RemotePoses, createRemotePose } from '../net/remotePoses'
 import { DIFFICULTIES, SOLO_MODES, SoloDogfight, type Difficulty, type SoloEvent, type SoloMode, type SoloView } from '../net/soloDogfight'
 import { emitCombat } from './combatFx'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -289,12 +291,54 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       }
       case 'hit': {
         if (!s.myId || (msg.by !== s.myId && msg.target !== s.myId)) return
+        // The same flashes, shakes and sounds as against the computer: your hits, the hits you take, and the enemy blowing up.
+        const missile = msg.weapon === 'missile'
+        if (msg.by === s.myId) {
+          emitCombat({ kind: missile ? 'missileHitEnemy' : 'hitEnemy' })
+          if (msg.killed) {
+            const pose = createRemotePose()
+            if (remotePoses.sample(msg.target, now(), pose)) emitCombat({ kind: 'explosionEnemy', at: { ...pose.position } })
+          }
+        } else emitCombat({ kind: missile ? 'missileHitMe' : 'hitMe' })
         const other = s.roster.find((p) => p.id === (msg.by === s.myId ? msg.target : msg.by))?.name ?? 'another pilot'
         const text = msg.by === s.myId ? (msg.killed ? `You shot down ${other}` : `Hit on ${other}`) : msg.killed ? `Shot down by ${other}` : `${other} hit you`
         set({ lastHit: { text, until: now() + 2500 } })
         if (msg.killed && msg.target === s.myId) set({ pendingCrash: `Shot down by ${other}` })
         return
       }
+      case 'arms': {
+        // The online lock, the warnings and the ammunition, in the single-player HUD's shape so the same panels and tones work.
+        armsTicks++
+        set({
+          soloView: {
+            missiles: [],
+            flares: [],
+            lock: msg.lock,
+            tracked: msg.tracked,
+            inbound: msg.inbound,
+            missiles_left: msg.missiles,
+            flares_left: msg.flares,
+            missileWait: msg.missileWait,
+            flareWait: msg.flareWait,
+            score: 0,
+          },
+        })
+        // About twice a second while a missile chases you, otherwise the lock tone (faster once they have the lock).
+        if (msg.inbound && armsTicks % 5 === 0) emitCombat({ kind: 'warning' })
+        else if (!msg.inbound && (msg.tracked >= 1 ? armsTicks % 5 === 0 : msg.tracked > LOCK_WARN && armsTicks % 10 === 0)) emitCombat({ kind: 'lockTone' })
+        return
+      }
+      case 'weapons':
+        onlineFlight = { missiles: msg.missiles, flares: msg.flares, at: now() }
+        return
+      case 'launch':
+        if (msg.by === s.myId) emitCombat({ kind: 'launchMine' })
+        else if (msg.target === s.myId) emitCombat({ kind: 'launchEnemy' })
+        return
+      case 'flare':
+        if (msg.by === s.myId) emitCombat({ kind: 'flareMine' })
+        else emitCombat({ kind: 'flareEnemy', at: msg.at })
+        return
       case 'error':
         // Errors before the welcome end the attempt; a refused rejoin after a dropped
         // connection (the sky filled up meanwhile) ends it too. Once in, they are informational.
@@ -402,6 +446,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       client = null
       welcomed = false
       remotePoses.clear()
+      onlineFlight = { missiles: [], flares: [], at: 0 }
       set({ ...IDLE, solo: false, soloView: null, notice: null, ejecting: false, error: null, errorMessage: null })
     },
 
@@ -452,8 +497,14 @@ export function setFiring(on: boolean): void {
     return
   }
   if (!client) return
-  client.sendFire()
-  fireTimer = setInterval(() => client?.sendFire(), 95)
+  // Online: the server decides what each burst hits; the tracers are drawn here, the same as against the computer.
+  const burst = () => {
+    if (!client) return
+    client.sendFire()
+    emitCombat({ kind: 'gunFire' })
+  }
+  burst()
+  fireTimer = setInterval(burst, 95)
 }
 
 /** Tell the server this player respawned (restarts its collision grace window). */
@@ -470,7 +521,7 @@ export function sendRespawn(): void {
 
 const SOLO_ME = 'me'
 const SOLO_AI = 'ai'
-const SOLO_FIGHTERS: AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23']
+const SOLO_FIGHTERS: AircraftId[] = [...FIGHTER_IDS]
 let solo: SoloDogfight | null = null
 let soloTimer: ReturnType<typeof setInterval> | null = null
 let soloTick = 0
@@ -565,17 +616,28 @@ function soloFire(): void {
   if (solo) soloEvents(solo.fireGuns())
 }
 
-/** Missile (key U): needs a lock. */
+const onlineDogfight = () => useMultiplayerStore.getState().mode === 'dogfight' && useMultiplayerStore.getState().status === 'inSky'
+
+/** Missile (key U): guided with a lock, straight ahead without one. Online the server decides (it knows everyone's lock). */
 export function fireMissile(): void {
   if (solo) soloEvents(solo.fireMissile())
-  else if (useMultiplayerStore.getState().mode === 'dogfight' && useMultiplayerStore.getState().status === 'inSky') say('Missiles are in the single-player dogfight for now')
+  else if (onlineDogfight() && client) {
+    const v = useMultiplayerStore.getState().soloView
+    if (v && v.missiles_left <= 0) return say('No missiles left')
+    if (v && v.missileWait > 0) return say(`Missile not ready (${Math.ceil(v.missileWait)} s)`)
+    client.sendMissile()
+  }
 }
 
-/** Flares (key O): a limited magazine and a pause between bursts. */
+/** Flares (key O): a magazine of 15, then a reload. */
 export function dropFlares(): void {
   if (solo) soloEvents(solo.dropFlares())
-  else if (useMultiplayerStore.getState().mode === 'dogfight' && useMultiplayerStore.getState().status === 'inSky') say('Flares are in the single-player dogfight for now')
+  else if (onlineDogfight() && client) client.sendFlare()
 }
+
+/** The online missiles and flares, as last sent by the server (moved on by their speed when drawn). */
+let onlineFlight: { missiles: InFlightMissile[]; flares: InFlightFlare[]; at: number } = { missiles: [], flares: [], at: 0 }
+let armsTicks = 0
 
 let ejectTimer: ReturnType<typeof setTimeout> | null = null
 const EJECT_HOLD_MS = 700
@@ -599,7 +661,23 @@ export function holdEject(on: boolean): void {
 
 /** The weapons in flight right now (read every frame by the 3D effects); null outside the single-player dogfight. */
 export function soloSnapshot(): SoloView | null {
-  return solo ? solo.view() : null
+  if (solo) return solo.view()
+  const st = useMultiplayerStore.getState()
+  if (!st.soloView || st.mode !== 'dogfight') return null
+  // Online: the server's picture, carried forward along each missile's flight since it arrived (frames come ten times a second).
+  const dt = Math.min(0.3, Math.max(0, (now() - onlineFlight.at) / 1000))
+  return {
+    ...st.soloView,
+    missiles: onlineFlight.missiles.map((m) => ({
+      id: m.id,
+      owner: m.owner === st.myId ? 'player' : 'ai',
+      pos: { x: m.p.x + m.d.x * m.s * dt, y: m.p.y + m.d.y * m.s * dt, z: m.p.z + m.d.z * m.s * dt },
+      dir: m.d,
+      decoyed: false,
+      guided: m.guided,
+    })),
+    flares: onlineFlight.flares.map((f) => ({ id: f.id, pos: f.p, age: f.age + dt })),
+  }
 }
 
 /** The kills and deaths of the current match that the career has already been paid for. */

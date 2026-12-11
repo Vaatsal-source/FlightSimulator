@@ -249,13 +249,13 @@ export function ModeHud() {
       <div className="mp-health" role="progressbar" aria-label="Aircraft integrity" aria-valuenow={integrity} aria-valuemin={0} aria-valuemax={100}>
         <span style={{ width: `${integrity}%` }} />
       </div>
-      {critical && integrity > 0 && <p className="mp-grade bad">Critical: hold Backspace to eject</p>}
+      {critical && integrity > 0 && <p className="mp-grade bad">{solo ? 'Critical: hold Backspace to eject' : 'Critical: break off and use your flares'}</p>}
       {view && (
         <>
           <div className="mp-ammo">
             <span title="Missiles (U)">Missiles {view.missiles_left}/4</span>
             <span title="Flares (O): as many as you like until they run out, then a reload">Flares {view.flares_left}/15{view.flares_left === 0 && view.flareWait > 0 ? ` · reload ${Math.ceil(view.flareWait)} s` : ''}</span>
-            <span title="Score">Score {view.score}</span>
+            {solo && <span title="Score">Score {view.score}</span>}
           </div>
           <p className={`mp-lock ${view.lock >= 1 ? 'locked' : view.lock > 0 ? 'tracking' : ''}`}>
             {view.lock >= 1 ? 'LOCKED: U fires a guided missile' : view.lock > 0 ? 'Tracking…' : 'No lock: nose on the enemy'}
@@ -274,13 +274,13 @@ export function ModeHud() {
       {combat?.winner && (
         <p className="mp-grade good">
           {combat.target === 0
-            ? `Battle over: ${mine?.kills ?? 0} bandit${mine?.kills === 1 ? '' : 's'} destroyed${view ? `. Your final score: ${view.score}` : ''}`
-            : `${name(combat.winner)} wins the match${view ? `. Your final score: ${view.score}` : ''}`}
+            ? `Battle over: ${mine?.kills ?? 0} bandit${mine?.kills === 1 ? '' : 's'} destroyed${view && solo ? `. Your final score: ${view.score}` : ''}`
+            : `${name(combat.winner)} wins the match${view && solo ? `. Your final score: ${view.score}` : ''}`}
         </p>
       )}
       {shown && <p className="mp-grade">{shown}</p>}
       {said && <p className="mp-grade bad">{said}</p>}
-      <p className="mp-panel-note">J guns · U missile · O flares · hold Backspace to eject</p>
+      <p className="mp-panel-note">J guns · U missile · O flares{solo ? ' · hold Backspace to eject' : ''}</p>
       {solo && (
         <button
           type="button"

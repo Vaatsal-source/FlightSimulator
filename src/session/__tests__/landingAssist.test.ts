@@ -13,7 +13,7 @@ const store = () => useAutopilotStore.getState()
 const DEG = Math.PI / 180
 
 /** Runways long enough for each type: Central Field's 1,600 m strip is too short for the jets. */
-const PLACE: Record<AircraftId, FlightPlace> = {
+const PLACE: Partial<Record<AircraftId, FlightPlace>> = {
   trainer: { airportId: 'central', runwayEnd: '36' },
   f22: { airportId: 'central', runwayEnd: '36' },
   a220: { airportId: 'harbor', runwayEnd: '09R' },
@@ -47,7 +47,7 @@ interface Setup {
  */
 function approachSession(aircraft: AircraftId, o: Setup = {}) {
   const { back = 6000, side = 500, offDeg = 30, above = 130 } = o
-  const place = o.place ?? PLACE[aircraft]
+  const place = o.place ?? PLACE[aircraft] ?? { airportId: 'harbor', runwayEnd: '09R' }
   const session = new FlightSession({ mode: 'freeFlight', aircraft, place, onFinish: () => {} })
   session.reset('freeFlight')
   const end = o.towards ?? getRunwayEnd(place.airportId, place.runwayEnd)

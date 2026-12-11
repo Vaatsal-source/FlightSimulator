@@ -1,11 +1,10 @@
 Model Information:
-* title:	Bombardier Learjet 60
-* source:	https://sketchfab.com/3d-models/bombardier-learjet-60-7573f836dd3a46bdbce8b90b5a40f104
-* author:	OUTPISTON (https://sketchfab.com/outpiston)
+* title:	Bombardier_Global_7500
+* source:	https://sketchfab.com/3d-models/bombardier-global-7500-08c977705e4b473bb0539b32a86a6c27
+* author:	Ahmed Mahdi (https://sketchfab.com/mhmdshwatahmdmhdy922)
 
 Model License:
-* license type:	CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
-* requirements:	Author must be credited. No commercial use. Modified versions must have the same license.
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
 
-If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
-This work is based on "Bombardier Learjet 60" (https://sketchfab.com/3d-models/bombardier-learjet-60-7573f836dd3a46bdbce8b90b5a40f104) by OUTPISTON (https://sketchfab.com/outpiston) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+This work is based on "Bombardier_Global_7500" (https://sketchfab.com/3d-models/bombardier-global-7500-08c977705e4b473bb0539b32a86a6c27) by Ahmed Mahdi licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). It replaces the earlier Learjet 60 model (CC BY-NC-SA, non-commercial). Simplified, retextured as WebP and rescaled by scripts/prepare-fleet.mjs.

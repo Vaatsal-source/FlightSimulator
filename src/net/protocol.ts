@@ -86,6 +86,25 @@ export interface CombatEntry {
 
 export type GradeKind = 'takeoff' | 'landing'
 
+export interface InFlightMissile {
+  id: number
+  owner: PlayerId
+  p: Vec3
+  d: Vec3
+  /** Speed (m/s), so the screen can move it between updates. */
+  s: number
+  guided: boolean
+}
+
+export interface InFlightFlare {
+  id: number
+  p: Vec3
+  age: number
+}
+
+/** Most missiles and flares one `weapons` frame may carry. */
+export const MAX_WEAPONS_IN_FLIGHT = { missiles: 48, flares: 120 }
+
 /** Which sky: the shared free flight, the Reno race, or the dogfight. */
 export type SkyMode = 'free' | 'race' | 'dogfight'
 export const SKY_MODES: readonly SkyMode[] = ['free', 'race', 'dogfight']
@@ -100,6 +119,10 @@ export type ClientMessage =
   | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; token?: string }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
+  /** Dogfight: launch a missile (guided when the server says this pilot has a lock). */
+  | { t: 'missile' }
+  /** Dogfight: release a flare. */
+  | { t: 'flare' }
   | ({ t: 'pose'; seq: number } & PoseData)
   | { t: 'respawn' }
 
@@ -127,7 +150,15 @@ export type ServerMessage =
   /** Dogfight: health, kills and deaths of everyone, the kills that win, and who has won (null while the match runs). */
   | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[] }
   /** Dogfight: a burst hit `target`; `killed` when it was their last health. */
-  | { t: 'hit'; by: PlayerId; target: PlayerId; health: number; killed: boolean }
+  | { t: 'hit'; by: PlayerId; target: PlayerId; health: number; killed: boolean; weapon?: 'gun' | 'missile' }
+  /** Dogfight, to one pilot: their lock (0..1, on `target`), the strongest lock on them, a missile after them, and their ammunition. */
+  | { t: 'arms'; lock: number; target: PlayerId | null; tracked: number; inbound: boolean; missiles: number; flares: number; missileWait: number; flareWait: number }
+  /** Dogfight: the missiles (position, direction, speed) and flares in the air. */
+  | { t: 'weapons'; missiles: InFlightMissile[]; flares: InFlightFlare[] }
+  /** Dogfight: a missile left `by`, guided on `target` (null: fired without a lock). */
+  | { t: 'launch'; by: PlayerId; target: PlayerId | null }
+  /** Dogfight: `by` released a flare at `at`. */
+  | { t: 'flare'; by: PlayerId; at: Vec3 }
   /** To one pilot: a take-off or landing changed their multiplier by `delta`. */
   | { t: 'grade'; kind: GradeKind; label: string; delta: number; multiplier: number }
   | { t: 'error'; code: ErrorCode; message: string }
@@ -212,6 +243,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
     case 'fire':
       return { t: 'fire' }
+    case 'missile':
+      return { t: 'missile' }
+    case 'flare':
+      return { t: 'flare' }
     case 'pose': {
       const p = pose(x)
       if (!p || !int(x.seq, 0, Number.MAX_SAFE_INTEGER)) return null
@@ -294,7 +329,46 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     }
     case 'hit':
       if (!playerId(x.by) || !playerId(x.target) || !num(x.health, 0, 100) || !bool(x.killed)) return null
-      return { t: 'hit', by: x.by, target: x.target, health: x.health, killed: x.killed }
+      return { t: 'hit', by: x.by, target: x.target, health: x.health, killed: x.killed, ...(x.weapon === 'missile' || x.weapon === 'gun' ? { weapon: x.weapon } : {}) }
+    case 'arms':
+      if (
+        !num(x.lock, 0, 1) ||
+        (x.target !== null && !playerId(x.target)) ||
+        !num(x.tracked, 0, 1) ||
+        !bool(x.inbound) ||
+        !int(x.missiles, 0, 100) ||
+        !int(x.flares, 0, 100) ||
+        !num(x.missileWait, 0, 1000) ||
+        !num(x.flareWait, 0, 1000)
+      )
+        return null
+      return { t: 'arms', lock: x.lock, target: x.target as PlayerId | null, tracked: x.tracked, inbound: x.inbound, missiles: x.missiles, flares: x.flares, missileWait: x.missileWait, flareWait: x.flareWait }
+    case 'weapons': {
+      const wide = { x: -POS_LIMIT_XZ * 2, y: POS_MIN_Y * 2, z: -POS_LIMIT_XZ * 2 }
+      const high = { x: POS_LIMIT_XZ * 2, y: POS_MAX_Y * 2, z: POS_LIMIT_XZ * 2 }
+      const unit = { x: -1.01, y: -1.01, z: -1.01 }
+      const unitHi = { x: 1.01, y: 1.01, z: 1.01 }
+      const missiles = list(x.missiles, MAX_WEAPONS_IN_FLIGHT.missiles, (e) => {
+        if (!isObj(e) || !int(e.id, 0, Number.MAX_SAFE_INTEGER) || !playerId(e.owner) || !num(e.s, 0, 5000) || !bool(e.guided)) return null
+        const p = vec3(e.p, wide, high)
+        const d = vec3(e.d, unit, unitHi)
+        return p && d ? { id: e.id, owner: e.owner, p, d, s: e.s, guided: e.guided } : null
+      })
+      const flares = list(x.flares, MAX_WEAPONS_IN_FLIGHT.flares, (e) => {
+        if (!isObj(e) || !int(e.id, 0, Number.MAX_SAFE_INTEGER) || !num(e.age, 0, 100)) return null
+        const p = vec3(e.p, wide, high)
+        return p ? { id: e.id, p, age: e.age } : null
+      })
+      return missiles && flares ? { t: 'weapons', missiles, flares } : null
+    }
+    case 'launch':
+      if (!playerId(x.by) || (x.target !== null && !playerId(x.target))) return null
+      return { t: 'launch', by: x.by, target: x.target as PlayerId | null }
+    case 'flare': {
+      const at = vec3(x.at, { x: -POS_LIMIT_XZ * 2, y: POS_MIN_Y * 2, z: -POS_LIMIT_XZ * 2 }, { x: POS_LIMIT_XZ * 2, y: POS_MAX_Y * 2, z: POS_LIMIT_XZ * 2 })
+      if (!playerId(x.by) || !at) return null
+      return { t: 'flare', by: x.by, at }
+    }
     case 'grade':
       if (
         (x.kind !== 'takeoff' && x.kind !== 'landing') ||

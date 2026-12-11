@@ -5,6 +5,7 @@ import { getAirport } from '../../config/airports'
 import type { AircraftState } from '../../simulation/types'
 import { createChallenge } from '../challenges'
 import { generateMissionBoard, militaryBases, missionKindsFor } from '../missions'
+import { airportSiteAt, runwayAt } from '../airportGeometry'
 
 const DT = 1 / 60
 
@@ -177,5 +178,37 @@ describe('Military Aviator missions', () => {
     expect(high.result?.outcome).toBe('failure')
     expect(high.result?.headline).toBe('Detected by radar')
     expect(fly(job.mission!.ceiling! - 50).result).toBeNull()
+  })
+})
+
+describe('landing inside the airport walls', () => {
+  it('a landing on the grass inside the destination airport does not fail the mission: the pilot taxis on', () => {
+    const job = generateMissionBoard('a320', 'harbor', 1).find((j) => j.mission!.kind === 'airlinePassenger')!
+    const dest = getAirport(job.toId)
+    // A point inside the airport's walls that is not on any runway.
+    let spot: { x: number; z: number } | null = null
+    for (let dx = -2500; dx <= 2500 && !spot; dx += 50) {
+      for (let dz = -2500; dz <= 2500 && !spot; dz += 50) {
+        const x = dest.center.x + dx
+        const z = dest.center.z + dz
+        if (airportSiteAt(x, z) === dest && !runwayAt(x, z)) spot = { x, z }
+      }
+    }
+    expect(spot, 'a grass point inside the walls').not.toBeNull()
+    const c = createChallenge('job', undefined, undefined, 'a320', job)
+    // Airborne, then down on the grass inside the airport, then stopped.
+    c.update(makeState({ onGround: false, heightAboveGround: 200, position: { x: spot!.x, y: 300, z: spot!.z } }), DT)
+    for (let i = 0; i < 5; i++) c.update(makeState({ onGround: true, heightAboveGround: 0, groundSpeed: 40, position: { x: spot!.x, y: 40, z: spot!.z } }), DT)
+    expect(c.result).toBeNull()
+    for (let t = 0; t < 2 && !c.result; t += DT) c.update(makeState({ onGround: true, heightAboveGround: 0, groundSpeed: 0, position: { x: spot!.x, y: 40, z: spot!.z } }), DT)
+    expect(c.result?.outcome).toBe('success')
+  })
+
+  it('a landing in the open, outside every airport, still fails', () => {
+    const job = generateMissionBoard('a320', 'harbor', 1).find((j) => j.mission!.kind === 'airlinePassenger')!
+    const c = createChallenge('job', undefined, undefined, 'a320', job)
+    c.update(makeState({ onGround: false, heightAboveGround: 200, position: { x: 1_000_000, y: 300, z: 1_000_000 } }), DT)
+    c.update(makeState({ onGround: true, heightAboveGround: 0, groundSpeed: 40, position: { x: 1_000_000, y: 0, z: 1_000_000 } }), DT)
+    expect(c.result?.headline).toBe('Wrong destination')
   })
 })

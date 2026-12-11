@@ -4,6 +4,7 @@
  * it to `ws`. Authority model: docs/adr/0002-single-shared-sky.md.
  */
 
+import { DogfightWeapons, MISSILE_DAMAGE, type Combatant } from './dogfightWeapons'
 import {
   collisionRadius,
   DOGFIGHT_KILL_TARGET,
@@ -338,6 +339,18 @@ export class SkyServer {
         if (this.mode === 'dogfight') this.fire(p, now)
         return
       }
+      case 'missile': {
+        if (this.mode !== 'dogfight' || this.matchWinner || !p.joined) return
+        const e = this.weapons.fireMissile(this.combatant(p, now))
+        if (e && e.type === 'launch') this.broadcast({ t: 'launch', by: e.by, target: e.target })
+        return
+      }
+      case 'flare': {
+        if (this.mode !== 'dogfight' || this.matchWinner || !p.joined) return
+        const e = this.weapons.dropFlare(this.combatant(p, now))
+        if (e && e.type === 'flare') this.broadcast({ t: 'flare', by: e.by, at: e.at })
+        return
+      }
       case 'pose': {
         if (!p.joined) return this.error(p, 'NOT_JOINED', 'Join the sky first')
         const { p: pos, q, v, onGround } = msg
@@ -376,6 +389,7 @@ export class SkyServer {
         p.liftoff = null
         p.lastRespawnAt = now
         p.health = 100
+        this.weapons.reset(p.id)
         if (this.mode === 'race') this.restartRacer(p)
         p.graceUntil = now + SPAWN_GRACE_S * 1000
         return
@@ -427,6 +441,7 @@ export class SkyServer {
   private leave(p: Player): void {
     if (!p.joined) return
     p.joined = false
+    this.weapons.remove(p.id)
     this.players = this.players.filter((x) => x !== p)
     this.sendRoster()
     this.sendLeaderboard()
@@ -586,16 +601,20 @@ export class SkyServer {
       if (!best || along < best.along) best = { p: t, along }
     }
     if (!best) return
-    const t = best.p
-    t.health = Math.max(0, t.health - GUN_DAMAGE)
+    this.damage(shooter, best.p, GUN_DAMAGE, 'gun', now)
+  }
+
+  /** `t` takes `amount` from `shooter`'s gun or missile; at zero it is shot down, and enough kills win the match. */
+  private damage(shooter: Player, t: Player, amount: number, weapon: 'gun' | 'missile', now: number): void {
+    t.health = Math.max(0, t.health - amount)
     const killed = t.health === 0
-    this.broadcast({ t: 'hit', by: shooter.id, target: t.id, health: t.health, killed })
+    this.broadcast({ t: 'hit', by: shooter.id, target: t.id, health: t.health, killed, weapon })
     if (killed) {
       t.deaths++
       shooter.kills++
       t.awaitingRespawn = true
       t.crashCounted = true
-      t.pose.crashed = true
+      if (t.pose) t.pose.crashed = true
       if (shooter.kills >= DOGFIGHT_KILL_TARGET) {
         this.matchWinner = shooter.id
         this.matchOverAt = now
@@ -613,9 +632,44 @@ export class SkyServer {
         p.deaths = 0
         p.health = 100
       }
+      this.weapons.clear()
       this.sendCombat()
     }
+    // Missiles, flares and locks: stepped every tick; each pilot's HUD and everyone's picture of the weapons in the air ten times a second.
+    const fighters = this.players.map((p) => this.combatant(p, now))
+    for (const e of this.weapons.step(1 / SERVER_TICK_HZ, fighters)) {
+      if (e.type !== 'missileHit' || this.matchWinner) continue
+      const shooter = this.players.find((x) => x.id === e.by)
+      const target = this.players.find((x) => x.id === e.target)
+      if (shooter && target && this.isLive(target, now) && now >= target.graceUntil) this.damage(shooter, target, MISSILE_DAMAGE, 'missile', now)
+    }
+    if (this.tickCount % 2 === 0) {
+      for (const p of this.players) this.send(p, { t: 'arms', ...this.weapons.armsView(p.id) })
+      if (this.weapons.busy || this.weaponsShown) {
+        this.weaponsShown = this.weapons.busy
+        this.broadcast({ t: 'weapons', ...this.weapons.inFlight() })
+      }
+    }
     if (this.tickCount % SERVER_TICK_HZ === 0) this.sendCombat()
+  }
+
+  private readonly weapons = new DogfightWeapons(Math.random)
+  /** The last `weapons` frame had something in it (so one empty frame clears the screens). */
+  private weaponsShown = false
+
+  /** A pilot as the weapons see them: where they are (estimated to now) and whether they can shoot and be shot. */
+  private combatant(p: Player, now: number): Combatant {
+    const live = this.isLive(p, now)
+    const pose = p.pose
+    const flying = live && pose !== null && !pose.onGround
+    return {
+      id: p.id,
+      pos: live ? this.estimate(p as Player & { pose: PoseData }, now) : (pose?.p ?? { x: 0, y: -1e5, z: 0 }),
+      vel: pose?.v ?? { x: 0, y: 0, z: 0 },
+      q: pose?.q ?? { x: 0, y: 0, z: 0, w: 1 },
+      targetable: flying && now >= p.graceUntil && !this.matchWinner,
+      armed: flying && !this.matchWinner,
+    }
   }
 
   private sendSnapshots(now: number): void {

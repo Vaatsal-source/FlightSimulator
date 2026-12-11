@@ -25,6 +25,7 @@ import { getAircraft, type AircraftId } from '../../config/aircraftCatalog'
 import type { CameraMode } from '../../game/types'
 import type { AircraftRenderState } from '../../simulation/types'
 import type { AircraftRig } from './rigTypes'
+import { fleetRecord } from '../../config/fleetInfo'
 
 /** Above this many triangles the body does not cast its own shadow. */
 const SHADOW_TRIANGLES = 50000
@@ -66,7 +67,13 @@ function load(file: string): Promise<Object3D | null> {
 const FLAME_COLOUR = 0xffa040
 
 /** Nozzle exits of the models whose engines sit away from the default flame position (body frame, m). */
-const NOZZLES: Partial<Record<AircraftId, { z: number; y: number; xs: number[] }>> = { rafale: { z: 6.3, y: -0.5, xs: [-0.5, 0.5] } }
+const NOZZLES: Partial<Record<AircraftId, { z: number; y: number; xs: number[] }>> = {
+  rafale: { z: 6.3, y: -0.5, xs: [-0.5, 0.5] },
+  // The extra fleet's twins: the engines of the Su-27 sit well apart, the Typhoon's and the MiG-29's close together.
+  su27: { z: 9.2, y: 0.1, xs: [-1.45, 1.45] },
+  typhoon: { z: 7.4, y: 0.2, xs: [-0.55, 0.55] },
+  mig29: { z: 7.6, y: -0.1, xs: [-0.95, 0.95] },
+}
 
 export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
   const info = getAircraft(id)
@@ -133,6 +140,33 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
         door.position.set(Math.sign(x) * 0.2, drop / 2, 0)
         leg.add(door)
       }
+      body.add(leg)
+      legs.push(leg)
+    }
+  }
+
+  // A model that came with its landing gear up (the Su-27, Typhoon, Mirage and F-117) gets simple legs like the Rafale's: they hang from
+  // just above the belly (the model is baked `lift` metres above the wheels' ground) and fold up into it.
+  const lift = fleetRecord(id)?.noGear ? (fleetRecord(id)!.lift ?? 0.8) : 0
+  if (lift > 0) {
+    const strut = new MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.6, metalness: 0.4 })
+    const tyre = new MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.9, metalness: 0 })
+    const legGeo = new CylinderGeometry(0.06, 0.08, 1, 8)
+    const wheelGeo = new CylinderGeometry(g.gear.wheelRadius, g.gear.wheelRadius, g.gear.wheelRadius * 0.7, 16)
+    wheelGeo.rotateZ(Math.PI / 2)
+    disposables.push(strut, tyre, legGeo, wheelGeo)
+    // The belly: the wheel bottoms are at gear.y - wheelRadius, and the belly `lift` above them.
+    const top = g.gear.nose.y - g.gear.wheelRadius + lift + 0.1
+    for (const p of [g.gear.nose, g.gear.mainLeft, g.gear.mainRight]) {
+      const leg = new Group()
+      leg.position.set(p.x, top, p.z)
+      const drop = p.y - top
+      const rod = new Mesh(legGeo, strut)
+      rod.scale.y = -drop
+      rod.position.y = drop / 2
+      const wheel = new Mesh(wheelGeo, tyre)
+      wheel.position.y = drop
+      leg.add(rod, wheel)
       body.add(leg)
       legs.push(leg)
     }

@@ -229,3 +229,70 @@ describe('one pilot per name', () => {
     expect(copy.last('error')?.code).toBe('NAME_TAKEN')
   })
 })
+
+describe('online missiles, flares and locks', () => {
+  function sky(distance: number) {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit')
+    clock += 4000 // past the spawn grace
+    const step = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        clock += 50
+        a.pose(0, 3000, 0)
+        b.pose(0, 3000, -distance)
+        s.tick()
+      }
+    }
+    step(1)
+    return { s, a, b, step }
+  }
+
+  it('builds a lock on the aircraft on your nose, and warns that pilot they are being locked', () => {
+    const { a, b, step } = sky(2000)
+    step(30) // 1.5 s: more than the second a lock takes
+    expect(a.last('arms')?.lock).toBe(1)
+    expect(a.last('arms')?.target).toBe(b.id)
+    expect(b.last('arms')?.tracked).toBe(1)
+    expect(a.last('arms')?.missiles).toBe(4)
+  })
+
+  it('a missile fired with a lock homes in and hits for missile damage; everyone sees it in the air', () => {
+    const { a, b, step } = sky(2000)
+    step(30)
+    a.send({ t: 'missile' })
+    expect(a.last('launch')).toEqual({ t: 'launch', by: a.id, target: b.id })
+    // Not ready again straight away: one missile in the air, three left.
+    a.send({ t: 'missile' })
+    step(2)
+    expect(b.last('weapons')?.missiles.length).toBe(1)
+    expect(b.last('arms')?.inbound).toBe(true)
+    expect(a.last('arms')?.missiles).toBe(3)
+    step(160)
+    const hit = b.last('hit')
+    expect(hit?.weapon).toBe('missile')
+    expect(hit?.health).toBe(55)
+  })
+
+  it('flares come out one at a time from a magazine of 15, then reload', () => {
+    const { b, step } = sky(2000)
+    for (let i = 0; i < 20; i++) {
+      b.send({ t: 'flare' })
+      step(2)
+    }
+    expect(b.inbox.filter((m) => m.t === 'flare').length).toBe(15)
+    expect(b.last('arms')?.flares).toBe(0)
+    expect(b.last('arms')?.flareWait).toBeGreaterThan(15)
+  })
+
+  it('no lock and no missile from the ground', () => {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    join(s, 'Bandit')
+    clock += 4000
+    a.send({ t: 'pose', seq: 1, p: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, onGround: true, crashed: false })
+    a.send({ t: 'missile' })
+    s.tick()
+    expect(a.last('launch')).toBeUndefined()
+  })
+})

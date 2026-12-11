@@ -12,6 +12,7 @@ import { raceScore, type RaceGate } from './races'
 import { maritimeRoutes, shipPositionAt } from './maritime'
 import type { AircraftState } from '../simulation/types'
 import {
+  airportSiteAt,
   endsOf,
   getRunwayEnd,
   inRect,
@@ -497,8 +498,8 @@ class JobChallenge extends BaseChallenge {
     if (!state.onGround) this.maxBank = Math.max(this.maxBank, Math.abs(state.bankDeg))
     if (!this.touchdown) {
       if (state.onGround && this.airborne) {
-        const rw = runwayAt(x, z)
-        const airport = rw?.airport ?? null
+        // On a runway, or anywhere inside the airport's walls (the grass, a taxiway, the apron): the pilot can taxi on.
+        const airport = runwayAt(x, z)?.airport ?? airportSiteAt(x, z)
         // Touching down again at the airport you left is just a bounce or a circuit: keep going.
         if (airport?.id === this.from.id) {
           this.airborne = false
@@ -664,10 +665,10 @@ class MissionChallenge extends BaseChallenge {
         return
       }
       if (state.onGround && this.airborne) {
-        const rw = runwayAt(x, z)
-        if (rw?.airport.id === this.anchor.id) this.airborne = false
+        const where = runwayAt(x, z)?.airport ?? airportSiteAt(x, z)
+        if (where?.id === this.anchor.id) this.airborne = false
         else {
-          this.fail('Landed away from the mission', `You came down ${rw ? `at ${rw.airport.name}` : 'in the open'} before the target was hit`)
+          this.fail('Landed away from the mission', `You came down ${where ? `at ${where.name}` : 'in the open'} before the target was hit`)
           return
         }
       }
@@ -684,10 +685,10 @@ class MissionChallenge extends BaseChallenge {
         return
       }
       if (state.onGround && this.airborne) {
-        const rw = runwayAt(x, z)
-        if (rw?.airport.id === this.anchor.id) this.airborne = false
+        const where = runwayAt(x, z)?.airport ?? airportSiteAt(x, z)
+        if (where?.id === this.anchor.id) this.airborne = false
         else {
-          this.fail('Landed away from the mission', `You came down ${rw ? `at ${rw.airport.name}` : 'in the open'} before the task was done`)
+          this.fail('Landed away from the mission', `You came down ${where ? `at ${where.name}` : 'in the open'} before the task was done`)
           return
         }
       }
@@ -698,7 +699,8 @@ class MissionChallenge extends BaseChallenge {
     // A landing stage.
     if (!this.touchedDown) {
       if (state.onGround && this.airborne) {
-        const airport = runwayAt(x, z)?.airport ?? null
+        // Inside the airport's walls counts as at the airport, runway or not: the pilot can taxi to the stand.
+        const airport = runwayAt(x, z)?.airport ?? airportSiteAt(x, z)
         if (airport?.id === this.anchor.id && !this.leftAnchor) {
           this.airborne = false
         } else if (airport?.id === stage.airportId) {

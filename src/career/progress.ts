@@ -3,7 +3,7 @@
  * rank-ups. Pure and immutable (each call returns a new progress object).
  */
 
-import { AIRCRAFT_IDS, type AircraftId } from '../config/aircraftCatalog'
+import { AIRCRAFT_IDS, FIGHTER_IDS, type AircraftId } from '../config/aircraftCatalog'
 import { ACHIEVEMENTS, achievementDone, type Achievement } from './achievements'
 import { newlyCertified, type Certification } from './certifications'
 import { rankFor, type Rank } from './ranks'
@@ -58,7 +58,7 @@ export interface Outcome {
   rankUp: Rank | null
 }
 
-const FIGHTERS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23']
+const FIGHTERS = FIGHTER_IDS
 const GLIDERS: readonly AircraftId[] = ['glider', 'perlan']
 
 const clone = (p: PlayerProgress): PlayerProgress => structuredClone(p)

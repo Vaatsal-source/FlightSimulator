@@ -46,7 +46,7 @@ describe('parseClientMessage', () => {
     ['not json', '{'],
     ['array', '[]'],
     ['unknown type', '{"t":"nuke"}'],
-    ['unknown aircraft', JSON.stringify({ t: 'hello', v: 1, name: 'a', aircraftId: 'b747' })],
+    ['unknown aircraft', JSON.stringify({ t: 'hello', v: 1, name: 'a', aircraftId: 'x99' })],
     ['empty name', JSON.stringify({ t: 'hello', v: 1, name: '   ', aircraftId: 'f22' })],
     ['long name', JSON.stringify({ t: 'hello', v: 1, name: 'x'.repeat(17), aircraftId: 'f22' })],
     ['markup in name', JSON.stringify({ t: 'hello', v: 1, name: '<b>hi</b>', aircraftId: 'f22' })],

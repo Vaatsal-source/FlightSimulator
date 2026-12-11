@@ -46,7 +46,9 @@ const MODELS = {
   },
   a350: { dir: 'airbus_a350-1000', tris: 0, palette: false, texture: 2048 },
   // The Learjet is painted black: lighten its dark body textures to white (keeping a quarter of their detail). Very dark ones are tires and trim.
-  global8000: { dir: 'bombardier_learjet_60', tris: 0, palette: false, texture: 1024, whiten: { minMean: 10, maxMean: 110, base: 196, gain: 0.25, flat: ['material08'] } },
+  // quality: the textures are only 1024 px, so they are kept at that size and compressed lightly; gain 0.55 keeps most of the panel lines and
+  // rivets when the dark body textures are lightened (it was 0.25, which smeared them).
+  global8000: { dir: 'bombardier_learjet_60', tris: 0, palette: false, texture: 1024, quality: 95, whiten: { minMean: 10, maxMean: 110, base: 170, gain: 0.55, flat: ['material08'] } },
 }
 
 await MeshoptSimplifier.ready
@@ -207,7 +209,7 @@ for (const [modelId, baseCfg] of Object.entries(MODELS)) {
       const stats = await sharp(buf).stats()
       const mean = (stats.channels[0].mean + stats.channels[1].mean + stats.channels[2].mean) / 3
       if (mean < minMean || mean > maxMean) continue
-      const out = await sharp(buf).removeAlpha().linear(gain, base).jpeg({ quality: 90 }).toBuffer()
+      const out = await sharp(buf).removeAlpha().linear(gain, base).jpeg({ quality: 97 }).toBuffer()
       tex.setImage(new Uint8Array(out)).setMimeType('image/jpeg')
     }
   }
@@ -240,7 +242,7 @@ for (const [modelId, baseCfg] of Object.entries(MODELS)) {
   if (cfg.flatNormals) steps.push(smoothNormals())
   if (cfg.livery) steps.push(livery(cfg.livery))
   if (cfg.gear) steps.push(splitGear(cfg.gear))
-  steps.push(prune(), textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [cfg.texture, cfg.texture], quality: 88 }))
+  steps.push(prune(), textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [cfg.texture, cfg.texture], quality: cfg.quality ?? 88 }))
   await doc.transform(...steps)
 
   fs.mkdirSync('public/models/aircraft', { recursive: true })

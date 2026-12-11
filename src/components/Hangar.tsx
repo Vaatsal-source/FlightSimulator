@@ -1,8 +1,9 @@
 import { AIRCRAFT, getAircraft, isMilitary, type AircraftId, type AircraftInfo } from '../config/aircraftCatalog'
+import { fleetRecord } from '../config/fleetInfo'
 import { useGameStore } from '../state/gameStore'
 
 /** Simple top-view silhouettes (viewBox 100x60, nose to the right). No logos. */
-const SILHOUETTES: Record<AircraftId, string> = {
+const SILHOUETTES: Partial<Record<AircraftId, string>> = {
   // Light single: straight high wing, small tail, prop disc.
   trainer: 'M8 30 L30 27 L38 6 L46 6 L46 27 L78 29 L92 30 L78 31 L46 33 L46 54 L38 54 L30 33 Z M8 22 L10 22 L10 38 L8 38 Z',
   // Delta-ish twin-tail fighter.
@@ -26,10 +27,22 @@ const SILHOUETTES: Record<AircraftId, string> = {
   global8000: 'M96 30 C90 28 80 28 68 28 L46 10 L38 10 L48 28 L18 28 L10 20 L6 20 L8 28 L14 28 L14 32 L8 32 L6 40 L10 40 L18 32 L48 32 L38 50 L46 50 L68 32 C80 32 90 32 96 30 Z',
 }
 
+/** The extra fleet shares the outline of the type it is closest to: fighters, narrow-bodies, wide-bodies and four-engine transports. */
+function silhouetteFor(id: AircraftId): string {
+  const own = SILHOUETTES[id]
+  if (own) return own
+  const cls = fleetRecord(id)?.cls
+  if (cls === 'fighter') return SILHOUETTES.f18!
+  if (cls === 'heavy') return SILHOUETTES.a350!
+  if (cls === 'transport') return SILHOUETTES.c17!
+  if (cls === 'turboprop') return SILHOUETTES.a220!
+  return SILHOUETTES.a320!
+}
+
 export function AircraftIcon({ id }: { id: AircraftId }) {
   return (
     <svg className="aircraft-icon" viewBox="0 0 100 60" role="img" aria-label="" aria-hidden="true">
-      <path d={SILHOUETTES[id]} />
+      <path d={silhouetteFor(id)} />
     </svg>
   )
 }

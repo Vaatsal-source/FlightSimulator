@@ -5,7 +5,8 @@
  * Pure TS.
  */
 
-import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
+import { getAircraft, isFighter, type AircraftId } from '../config/aircraftCatalog'
+import { fleetRecord, type FleetClass } from '../config/fleetInfo'
 import { HOME_AIRPORT_ID, getAirport } from '../config/airports'
 import { IS_MAIN_WORLD } from '../config/worldId'
 import { runwayEnds } from './airportGeometry'
@@ -104,7 +105,7 @@ function tailStrikePitch(id: AircraftId): number {
   return Math.atan2(tail.y - main.y, tail.z - main.z) * DEG
 }
 
-const LESSON_AIRPORT: Record<AircraftId, string> = {
+const LESSON_AIRPORT: Partial<Record<AircraftId, string>> = {
   trainer: 'central',
   f22: 'harbor',
   a220: 'westport',
@@ -122,13 +123,13 @@ const LESSON_AIRPORT: Record<AircraftId, string> = {
 }
 
 /** Initial climb pitch; the heavy A350 climbs flatter so it can accelerate to clean up the flaps. */
-const CLIMB_PITCH: Record<AircraftId, number> = { trainer: 8, f22: 15, a220: 12, a320: 12, a350: 10, global8000: 12, f18: 14, f35: 14, rafale: 14, mig23: 12, c17: 9, seaplane: 8, glider: 4, perlan: 4 }
+const CLIMB_PITCH: Partial<Record<AircraftId, number>> = { trainer: 8, f22: 15, a220: 12, a320: 12, a350: 10, global8000: 12, f18: 14, f35: 14, rafale: 14, mig23: 12, c17: 9, seaplane: 8, glider: 4, perlan: 4 }
 
 /** Flaps come up above this multiple of the rotation speed. */
 export const FLAPS_UP_FACTOR = 1.12
-const FLARE_PITCH: Record<AircraftId, number> = { trainer: 5, f22: 9, a220: 4, a320: 4, a350: 4, global8000: 4, f18: 8, f35: 9, rafale: 9, mig23: 7, c17: 4, seaplane: 5, glider: 5, perlan: 5 }
+const FLARE_PITCH: Partial<Record<AircraftId, number>> = { trainer: 5, f22: 9, a220: 4, a320: 4, a350: 4, global8000: 4, f18: 8, f35: 9, rafale: 9, mig23: 7, c17: 4, seaplane: 5, glider: 5, perlan: 5 }
 
-const NOTES: Record<AircraftId, string[]> = {
+const NOTES: Partial<Record<AircraftId, string[]>> = {
   trainer: ['Light and forgiving: small inputs, it reacts at once', 'Lands at about 65 kt with one notch of flaps'],
   f22: [
     'Very responsive: tiny inputs only',
@@ -157,28 +158,40 @@ const NOTES: Record<AircraftId, string[]> = {
   c17: ['Heavy but responsive for its size: land short with full flaps and reverse', 'Rotate gently and stop at 9 degrees on the ground'],
 }
 
+/** The extra fleet's defaults, by class (the originals have their own entries above). */
+const FLEET_CLIMB: Record<FleetClass, number> = { fighter: 14, airliner: 12, turboprop: 10, heavy: 10, transport: 9 }
+const FLEET_FLARE: Record<FleetClass, number> = { fighter: 8, airliner: 4, turboprop: 4, heavy: 4, transport: 4 }
+const FLEET_NOTES: Record<FleetClass, string[]> = {
+  fighter: ['Responsive: small stick inputs, and keep the speed up on the approach', 'Land with full flaps; carrier-capable types can use a deck'],
+  airliner: ['Rotate gently and stop the nose at the tail-strike limit', 'Flaps 1 for take-off, full to land'],
+  turboprop: ['Light and slow: a short take-off and a steep, slow approach', 'The propellers do not turn on the model, but the thrust is real'],
+  heavy: ['Very heavy: inputs take seconds to show, so plan well ahead', 'Needs a long runway; rotate slowly and stop at the tail-strike limit'],
+  transport: ['Heavy but responsive for its size: land short with full flaps and reverse', 'Rotate gently and stop at the tail-strike limit'],
+}
+
 export function techniqueFor(id: AircraftId): Technique {
   const ac = getAircraft(id)
   const tail = tailStrikePitch(id)
   const maxGround = Math.min(12, tail - 2)
   const jet = ac.engineKind !== 'piston'
-  const airport = getAirport(IS_MAIN_WORLD ? LESSON_AIRPORT[id] : HOME_AIRPORT_ID)
+  const fleet = fleetRecord(id)
+  const airport = getAirport(IS_MAIN_WORLD ? (LESSON_AIRPORT[id] ?? (fleet?.cls === 'turboprop' || id === 'crj900' ? 'westport' : 'harbor')) : HOME_AIRPORT_ID)
   return {
     aircraftId: id,
     rotateSpeed: ac.speeds.rotate,
     tailStrikePitchDeg: tail,
     maxGroundPitchDeg: maxGround,
     rotatePitchDeg: Math.min(8, maxGround - 1),
-    climbPitchDeg: CLIMB_PITCH[id],
+    climbPitchDeg: CLIMB_PITCH[id] ?? FLEET_CLIMB[fleet!.cls],
     approachSpeed: ac.speeds.approach,
     takeoffFlaps: ac.takeoffFlaps,
     landingFlaps: ac.landingFlaps,
     flareHeight: jet ? 9 : 4.5,
-    flarePitchDeg: FLARE_PITCH[id],
+    flarePitchDeg: FLARE_PITCH[id] ?? FLEET_FLARE[fleet!.cls],
     retractableGear: ac.geometry.gear.retractable,
-    reverse: jet && id !== 'f22' && id !== 'f18' && id !== 'f35' && id !== 'rafale' && id !== 'mig23',
+    reverse: jet && !isFighter(id),
     lessonPlace: { airportId: airport.id, runwayEnd: runwayEnds(airport)[0].designator },
-    notes: NOTES[id],
+    notes: NOTES[id] ?? FLEET_NOTES[fleet!.cls],
     tailAboveMain: ac.geometry.strikePoints.tail.y - ac.geometry.gear.mainLeft.y,
     tailBehindMain: ac.geometry.strikePoints.tail.z - ac.geometry.gear.mainLeft.z,
     circuit: circuitPlan(ac.speeds, jet),

@@ -307,6 +307,19 @@ export function insideAirportSite(x: number, z: number, margin = 0): boolean {
   return false
 }
 
+/**
+ * The airport whose walls (flat site) contain the point, or null: a landing on the grass, the apron or a taxiway inside the fence is
+ * still a landing at that airport (the pilot can taxi on), even though it is not on a runway.
+ */
+export function airportSiteAt(x: number, z: number, margin = 0): AirportDef | null {
+  for (const a of AIRPORTS) {
+    if (a.class === 'carrier' || a.class === 'seaport') continue
+    if (Math.abs(x - a.center.x) > 6000 + margin || Math.abs(z - a.center.z) > 6000 + margin) continue
+    for (const f of airportLayout(a).flatZones) if (inRect(f, x, z, margin)) return a
+  }
+  return null
+}
+
 export function isPavedAt(x: number, z: number): boolean {
   for (const a of AIRPORTS) {
     const l = airportLayout(a)
