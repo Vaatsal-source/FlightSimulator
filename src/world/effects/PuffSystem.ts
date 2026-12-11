@@ -91,6 +91,9 @@ export class PuffSystem {
   private readonly drag: Float32Array
   private readonly attrs: InstancedBufferAttribute[]
   private next = 0
+  /** Seconds until the youngest puff is gone; while nothing is alive the pool costs nothing (no loop, no upload, no draw). */
+  private ttl = 0
+  private clean = true
   private readonly geometry: InstancedBufferGeometry
   private readonly material: ShaderMaterial
   private readonly tmp = new Color()
@@ -134,6 +137,7 @@ export class PuffSystem {
     this.mesh = new Mesh(this.geometry, this.material)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 6
+    this.mesh.visible = false
   }
 
   /** Start a puff (the oldest one is reused when the pool is full). */
@@ -159,9 +163,14 @@ export class PuffSystem {
     this.grav[i] = p.gravity ?? 0
     this.drag[i] = p.drag ?? 1
     this.age[i] = 0
+    this.ttl = Math.max(this.ttl, p.life)
+    this.clean = false
+    this.mesh.visible = true
   }
 
   update(dt: number): void {
+    if (this.clean) return
+    this.ttl -= dt
     for (let i = 0; i < this.cap; i++) {
       const age = this.age[i] + dt
       this.age[i] = age
@@ -185,6 +194,11 @@ export class PuffSystem {
       for (let c = 0; c < 3; c++) this.col[i * 3 + c] = this.c0[i * 3 + c] + (this.c1[i * 3 + c] - this.c0[i * 3 + c]) * Math.min(1, t * 1.6)
     }
     for (const a of this.attrs) a.needsUpdate = true
+    // Everything has run its life: one last upload (all invisible), then the pool goes quiet until the next spawn.
+    if (this.ttl <= 0) {
+      this.clean = true
+      this.mesh.visible = false
+    }
   }
 
   /** True while any puff is still alive. */
@@ -197,6 +211,9 @@ export class PuffSystem {
     this.age.fill(1e9)
     this.alpha.fill(0)
     this.size.fill(0)
+    this.ttl = 0
+    this.clean = true
+    this.mesh.visible = false
     for (const a of this.attrs) a.needsUpdate = true
   }
 

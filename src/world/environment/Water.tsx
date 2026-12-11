@@ -135,33 +135,43 @@ ${WAVE_CODE}
   float cue = 0.0;
   float line = 0.0;
   float fleck = 0.0;
-  if (dist < 30000.0) {
-    float f0 = 1.0 - smoothstep(130.0, 480.0, foot);
-    float f1 = 1.0 - smoothstep(26.0, 90.0, foot);
-    float f2 = 1.0 - smoothstep(7.0, 24.0, foot);
-    float f3 = 1.0 - smoothstep(1.8, 6.0, foot);
+  // Every scale is only worked out where it can be seen: beyond about 2 km per pixel nothing here shows (that is most of the sea on screen
+  // from altitude, and it costs nothing), and each finer scale (and its texture reads) stops where its own fade reaches zero.
+  if (foot < 2200.0) {
     vec2 drift = vec2(uTime * 0.05, uTime * 0.02);
     // Blotches (contrast stretched: the texture's values sit close to the middle).
-    float n0 = (tNoise(p * 0.0016 + 21.0) - 0.5) * 2.4;
-    float n1 = (tNoise(p * 0.0045 + drift * 0.1) - 0.5) * 2.4;
-    float n2 = (tNoise(p * 0.018 + drift * 0.4 + 3.1) - 0.5) * 2.4;
-    float n3 = (tNoise(p * 0.07 + drift + 7.7) - 0.5) * 2.4;
-    // Wind streaks: long thin lines along the wind, spacing about 30 m.
-    vec2 wd = vec2(0.8, 0.6);
-    vec2 wn = vec2(-wd.y, wd.x);
-    float streak = (tNoise(vec2(dot(p, wd) * 0.004, dot(p, wn) * 0.034) + 11.0) - 0.5) * 2.4;
-    cue = n0 * f0 * 0.45 + n1 * f1 * 0.5 + n2 * f2 * 0.45 + n3 * f3 * 0.4 + streak * f2 * 0.5;
+    if (foot < 700.0) {
+      float f0 = 1.0 - smoothstep(90.0, 700.0, foot);
+      cue += (tNoise(p * 0.0016 + 21.0) - 0.5) * 2.4 * f0 * 0.45;
+      if (foot < 140.0) {
+        float f1 = 1.0 - smoothstep(16.0, 140.0, foot);
+        cue += (tNoise(p * 0.0045 + drift * 0.1) - 0.5) * 2.4 * f1 * 0.5;
+        if (foot < 40.0) {
+          float f2 = 1.0 - smoothstep(4.0, 40.0, foot);
+          cue += (tNoise(p * 0.018 + drift * 0.4 + 3.1) - 0.5) * 2.4 * f2 * 0.45;
+          // Wind streaks: long thin lines along the wind, spacing about 30 m.
+          vec2 wd0 = vec2(0.8, 0.6);
+          cue += (tNoise(vec2(dot(p, wd0) * 0.004, dot(p, vec2(-wd0.y, wd0.x)) * 0.034) + 11.0) - 0.5) * 2.4 * f2 * 0.5;
+          if (foot < 9.0) {
+            float f3 = 1.0 - smoothstep(1.2, 9.0, foot);
+            cue += (tNoise(p * 0.07 + drift + 7.7) - 0.5) * 2.4 * f3 * 0.4;
+            // Small white flecks where the wind tears the tops off the waves; only near the surface.
+            fleck = smoothstep(0.76, 0.9, tNoise(p * 0.22 + drift * 2.0 + 5.3)) * f3 * (0.5 + uFoam);
+          }
+        }
+      }
+    }
     // Swell lines: bright crests running across the wind, wavy rather than ruler-straight, at 90 m, 380 m and 1.5 km spacing. Their
-    // spacing on the screen is the clearest height cue there is.
-    float bend = (tNoise(p * 0.003 + 5.0) - 0.5) * 6.0;
-    float w1 = sin(dot(p, wn) * 0.0698 + bend * 1.0 + uTime * 0.6) * 0.5 + 0.5;
-    float w2 = sin(dot(p, wn * 0.9 + wd * 0.44) * 0.0165 + bend * 0.7 + uTime * 0.3) * 0.5 + 0.5;
-    float w3 = sin(dot(p, wn * 0.95 - wd * 0.31) * 0.0042 + bend * 0.5) * 0.5 + 0.5;
-    line = pow(w1, 7.0) * (1.0 - smoothstep(22.0, 70.0, foot)) * 0.6
-         + pow(w2, 6.0) * (1.0 - smoothstep(95.0, 320.0, foot)) * 0.6
-         + pow(w3, 5.0) * (1.0 - smoothstep(380.0, 1300.0, foot)) * 0.5;
-    // Small white flecks where the wind tears the tops off the waves; only near the surface.
-    fleck = smoothstep(0.76, 0.9, tNoise(p * 0.22 + drift * 2.0 + 5.3)) * f3 * (0.5 + uFoam);
+    // spacing on the screen is the clearest height cue there is. All three run the same way (no crossing, so no waffle), are fixed to
+    // the world (they do not crawl) and fade in and out slowly.
+    vec2 wn = vec2(-0.6, 0.8);
+    float bend = sin(p.x * 0.0013 + p.y * 0.0009) * 2.6 + sin(p.y * 0.0021 - p.x * 0.0007) * 1.4;
+    float along = dot(p, wn);
+    line = pow(sin(along * 0.0042 + bend * 0.5 + 2.1) * 0.5 + 0.5, 6.0) * (1.0 - smoothstep(240.0, 2200.0, foot)) * 0.32;
+    if (foot < 520.0) {
+      line += pow(sin(along * 0.0165 + bend * 0.7 + 1.3) * 0.5 + 0.5, 7.0) * (1.0 - smoothstep(60.0, 520.0, foot)) * 0.36;
+      if (foot < 110.0) line += pow(sin(along * 0.0698 + bend) * 0.5 + 0.5, 8.0) * (1.0 - smoothstep(12.0, 110.0, foot)) * 0.34;
+    }
   }
   tint = clamp(tint + cue * 0.55 + line * 0.5, 0.0, 1.0);
   vec3 body = mix(uDeep, uShallow, tint) * uLight * (1.0 + cue * 0.3 + line * 0.45);
@@ -173,19 +183,10 @@ ${WAVE_CODE}
   vec3 foamCol = mix(vec3(0.74, 0.8, 0.84), vec3(1.0), uLight) * (0.35 + 0.65 * uLight);
   col = mix(col, foamCol, clamp(foam + fleck * 0.7, 0.0, 1.0) * 0.85);
 
-  // Sun glitter: the sharp core is kept but capped, so it sparkles instead of burning white patches into the sea.
-  float sd2 = sd * sd;
-  float sd4 = sd2 * sd2;
-  float sd8 = sd4 * sd4;
-  float sd64 = sd8 * sd8 * sd8 * sd8 * sd8 * sd8 * sd8 * sd8;
-  float glint = min(pow(sd, 700.0) * 4.0, 1.6) + sd64 * sd8 * 0.35;
-
-  // Slightly see-through only right next to the camera, so the seabed tints the shallows. Further out the water is solid:
-  // the sea floor is coarse chunks there, and through even a thin film they showed as dark square patches.
-  float alpha = clamp(mix(0.84, 1.0, smoothstep(120.0, 600.0, dist)) + 0.16 * fres, 0.0, 1.0);
-  alpha = max(alpha, clamp(glint, 0.0, 1.0));
-
-  gl_FragColor = vec4(col, alpha);
+  // Solid everywhere. The sea used to be a little see-through near the camera and solid beyond 600 m: the edge of that zone moved with
+  // you, and the sea floor (coarse chunks that change as you approach) showed through it, so the water's edge and level seemed to
+  // fluctuate. Now the shoreline is only where the terrain meets the water, and it holds still.
+  gl_FragColor = vec4(col, 1.0);
   #include <logdepthbuf_fragment>
   #include <fog_fragment>
 }
@@ -233,7 +234,7 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
       // The low tier skips the wave train, foam and ripples but keeps the sea texture and swell lines, so height can still be read.
       defines: animated ? {} : { CHEAP: '' },
       fog: true,
-      transparent: true,
+      transparent: false,
     })
   }, [animated])
 
@@ -258,6 +259,8 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
   useFrame((state) => {
     const m = ref.current
     if (!m) return
+    // A hand's breadth below sea level: a beach is nearly flat at height 0, and a water plane lying exactly on it flickers.
+    m.position.y = -0.15
     m.position.x = snapWaterCenter(camera.position.x)
     m.position.z = snapWaterCenter(camera.position.z)
     waveState.time = state.clock.elapsedTime

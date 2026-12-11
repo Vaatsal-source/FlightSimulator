@@ -18,6 +18,7 @@ import { CrashEffects } from './effects/CrashEffects'
 import { CombatEffects } from './effects/CombatEffects'
 import { SonicEffects } from './effects/SonicEffects'
 import { WaterSpray } from './effects/WaterSpray'
+import { WaterWash } from './effects/WaterWash'
 import { Storm } from './effects/Storm'
 import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
@@ -104,6 +105,7 @@ function WorldContent({
       <SpeedStreaks renderState={renderState} quality={quality} />
       <SonicEffects renderState={renderState} />
       <WaterSpray renderState={renderState} />
+      <WaterWash renderState={renderState} terrain={terrain} />
       {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}

@@ -4,7 +4,7 @@
  * time, which matters most on integrated graphics.
  */
 
-import { DataTexture, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteType } from 'three'
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, UnsignedByteType } from 'three'
 
 /** Lattice cells across one tile; the texture repeats every NOISE_CELLS noise units. */
 export const NOISE_CELLS = 256
@@ -52,8 +52,10 @@ export function getNoiseTexture(): DataTexture {
     const size = NOISE_CELLS * TEXELS_PER_CELL
     shared = new DataTexture(bakeNoise(), size, size, RedFormat, UnsignedByteType)
     shared.wrapS = shared.wrapT = RepeatWrapping
-    shared.magFilter = shared.minFilter = LinearFilter
-    shared.generateMipmaps = false
+    // Mipmapped: far-off terrain and sea read the averaged noise instead of a different texel every frame, which is what made them shimmer.
+    shared.magFilter = LinearFilter
+    shared.minFilter = LinearMipmapLinearFilter
+    shared.generateMipmaps = true
     shared.needsUpdate = true
   }
   return shared

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
-import { getAircraft, type AircraftId } from '../../config/aircraftCatalog'
+import { getAircraft, isFighter, type AircraftId } from '../../config/aircraftCatalog'
 import type { CameraMode } from '../../game/types'
 import type { AircraftRenderState, TerrainSampler } from '../../simulation/types'
 import { fxBus } from '../../state/fxBus'
@@ -260,7 +260,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     }
     // The F-22 feels the sound barrier: a short, firm thump as it crosses Mach 1, either way.
     const mach = getTelemetry().mach
-    if (rs.aircraftId === 'f22' && !rs.crashed && (r.lastMach - 1) * (mach - 1) < 0 && Math.abs(mach - r.lastMach) < 0.2) r.shake = Math.max(r.shake, 0.3)
+    if (isFighter(rs.aircraftId) && !rs.crashed && (r.lastMach - 1) * (mach - 1) < 0 && Math.abs(mach - r.lastMach) < 0.2) r.shake = Math.max(r.shake, 0.4)
     r.lastMach = mach
     // A crash shakes the camera, hard at first, over about a second.
     if (fxBus.crash.id !== r.crashSeen) {

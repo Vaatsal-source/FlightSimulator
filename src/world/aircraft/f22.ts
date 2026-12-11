@@ -9,7 +9,7 @@ import { Group, Mesh, Vector3 } from 'three'
 import { getAircraft } from '../../config/aircraftCatalog'
 import { GeoBuilder, Hull, addPanel, clamp, mirrorSecs, rgb, sec, smoothstep, wingContains, type RGB, type Station } from './geomKit'
 import { attachPhotoBody } from './f22Model'
-import { JetAssembly, flameMaterial } from './jetKit'
+import { JetAssembly, fadeAlong, flameMaterial } from './jetKit'
 import { fill, hullBottomY } from './transport'
 import type { AircraftRig } from './rigTypes'
 
@@ -32,6 +32,8 @@ const SURF: RGB = rgb(0x575b61)
 const NOZZLE_Y = -0.05
 const NOZZLE_Z = 7.6
 const NOZZLE_LEN = 1.42
+/** How far the afterburner flame is drawn back into the nozzle (m). */
+const FLAME_TUCK = 1.1
 
 export function createF22(shadows: boolean): AircraftRig {
   const info = getAircraft('f22')
@@ -117,11 +119,13 @@ export function createF22(shadows: boolean): AircraftRig {
 
   // ------------------------------------------------------ nozzles and flames
   const nozzleMat = rgb(0x2b2a2a)
-  const outerMat = asm.mat(flameMaterial(0xff7a1a))
-  const innerMat = asm.mat(flameMaterial(0xcfe6ff))
+  const outerMat = asm.mat(flameMaterial(0xff7a1a, true))
+  const innerMat = asm.mat(flameMaterial(0xcfe6ff, true))
   const cone = new GeoBuilder()
   cone.tube(new Vector3(0, 0, 0), new Vector3(0, 0, 1), 1, 0, 12, [1, 1, 1], false)
   const coneGeo = asm.geo(cone)
+  // Bright where it leaves the nozzle, thinning to nothing at the tip: no hard-edged bars with a gap before them.
+  fadeAlong(coneGeo)
   const nozzles: { g: Group; outer: Mesh; inner: Mesh }[] = []
   for (const s of [1, -1] as const) {
     const g = new Group()
@@ -135,7 +139,9 @@ export function createF22(shadows: boolean): AircraftRig {
     asm.mesh(b, g)
     const mk = (m: typeof outerMat, rx: number, ry: number) => {
       const mesh = new Mesh(coneGeo, m)
-      mesh.position.z = NOZZLE_LEN
+      // The flame starts inside the nozzle, not at its rim: the model's own nozzles end short of the rig's, which left a gap of air
+      // between the tail and the flame.
+      mesh.position.z = NOZZLE_LEN - FLAME_TUCK
       mesh.scale.set(rx, ry, 0.001)
       mesh.userData.noBounds = true
       mesh.frustumCulled = false
@@ -158,8 +164,8 @@ export function createF22(shadows: boolean): AircraftRig {
       const li = rs.afterburner ? lo * 0.55 : 0
       n.outer.visible = lo > 0.05
       n.inner.visible = li > 0.05
-      n.outer.scale.z = Math.max(lo, 0.001)
-      n.inner.scale.z = Math.max(li, 0.001)
+      n.outer.scale.z = Math.max(lo + FLAME_TUCK, 0.001)
+      n.inner.scale.z = Math.max(li + FLAME_TUCK, 0.001)
       outerMat.opacity = rs.afterburner ? 0.55 : 0.3 * glow
       innerMat.opacity = rs.afterburner ? 0.9 : 0
     }

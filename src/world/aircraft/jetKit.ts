@@ -468,13 +468,28 @@ export class JetAssembly {
   }
 }
 
-export function flameMaterial(color: number): MeshBasicMaterial {
+/** `fade`: the flame's geometry carries vertex colours that dim along its length (see fadeAlong), so it thins out instead of ending in a hard edge. */
+export function flameMaterial(color: number, fade = false): MeshBasicMaterial {
   return new MeshBasicMaterial({
     color,
+    vertexColors: fade,
     transparent: true,
     opacity: 0,
     depthWrite: false,
     blending: AdditiveBlending,
     toneMapped: false,
   })
+}
+
+/** Dim a unit-length cone (z from 0 to 1) towards its tip with vertex colours: bright at the nozzle, almost gone at the end. */
+export function fadeAlong(geometry: BufferGeometry, tip = 0.06): void {
+  const pos = geometry.attributes.position
+  const col = geometry.attributes.color
+  if (!col) return
+  for (let i = 0; i < pos.count; i++) {
+    const z = Math.max(0, Math.min(1, pos.getZ(i)))
+    const v = 1 - (1 - tip) * Math.pow(z, 0.8)
+    col.setXYZ(i, v, v, v)
+  }
+  col.needsUpdate = true
 }

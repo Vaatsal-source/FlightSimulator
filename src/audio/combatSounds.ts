@@ -49,6 +49,19 @@ function tone(ctx: AudioContext, out: AudioNode, t: number, dur: number, gain: n
   o.stop(t + dur + 0.05)
 }
 
+/** The sonic boom as an aircraft passes Mach 1: a deep thump with a sharp crack on top and a rolling rumble after it. */
+export function playSonicBoom(volume: number): void {
+  const ctx = getAudioContext()
+  if (!ctx || ctx.state !== 'running' || volume <= 0) return
+  const master = ctx.createGain()
+  master.gain.value = Math.min(1, volume) * 0.9
+  master.connect(ctx.destination)
+  const t = ctx.currentTime
+  tone(ctx, master, t, 0.9, 0.9, 85, 30, 'sine')
+  burst(ctx, master, t, 0.12, 1.0, 5000, 600, 'highpass')
+  burst(ctx, master, t + 0.05, 1.6, 0.7, 900, 60)
+}
+
 /** When your last flare was heard: a held key streams a dozen a second, and each one is a short pop, not a pile of overlapping hisses. */
 let lastFlareSound = 0
 
