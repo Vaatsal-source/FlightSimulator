@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { Color, Group, InstancedMesh, MeshStandardMaterial, Object3D, type BufferGeometry } from 'three'
 import { AIRPORTS, type AirportDef } from '../../config/airports'
+import { useMultiplayerStore } from '../../state/multiplayerStore'
 import { instantiateTraffic, loadTrafficTemplate } from '../traffic/trafficAssets'
 import { TRAFFIC_MODELS } from '../traffic/trafficModels'
 import { buildAirportPlan } from './plan'
@@ -112,10 +113,14 @@ export function AirportProps() {
 
   useFrame(() => {
     const p = camera.position
+    // No civilian aircraft in a dogfight: the airliners parked at the gates are hidden.
+    const mp = useMultiplayerStore.getState()
+    const civilians = !(mp.mode === 'dogfight' && mp.status !== 'idle')
     for (const d of dressings) {
       const dx = d.airport.center.x - p.x
       const dz = d.airport.center.z - p.z
       d.group.visible = dx * dx + dz * dz < SHOW_RANGE * SHOW_RANGE
+      if (d.group.visible) for (const plane of d.parked) plane.visible = civilians
     }
   })
 

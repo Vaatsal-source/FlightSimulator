@@ -130,7 +130,9 @@ export function CrashPanel() {
   const respawn = useMultiplayerStore((s) => s.respawn)
   const quitToMenu = useGameStore((s) => s.quitToMenu)
   const solo = useMultiplayerStore((s) => s.solo)
-  if (!reason) return null
+  const battleOver = useMultiplayerStore((s) => s.combat?.winner != null)
+  // In a single-player battle that has ended, the verdict panel takes over (BattleVerdict).
+  if (!reason || (solo && battleOver)) return null
   const midAir = reason.startsWith('Mid-air collision')
   const ejected = reason.startsWith('Ejected')
   const destroyed = reason.startsWith('Your aircraft was destroyed')
@@ -238,7 +240,7 @@ export function ModeHud() {
     <section className="panel mp-panel mp-chip" aria-label="Dogfight">
       <div className="mp-chip-row">
         <strong>Dogfight</strong>
-        <span className="mp-chip-mult">first to {combat?.target ?? 10}</span>
+        <span className="mp-chip-mult">{combat?.target === 0 ? 'Multi-Fight' : combat?.target === 1 ? 'first kill wins' : `first to ${combat?.target ?? 10}`}</span>
       </div>
       <div className={`mp-integrity ${critical ? 'critical' : ''}`}>
         <span>Aircraft integrity</span>
@@ -252,7 +254,7 @@ export function ModeHud() {
         <>
           <div className="mp-ammo">
             <span title="Missiles (U)">Missiles {view.missiles_left}/4</span>
-            <span title="Flares (O)">Flares {view.flares_left}/12</span>
+            <span title="Flares (O): as many as you like until they run out, then a reload">Flares {view.flares_left}/15{view.flares_left === 0 && view.flareWait > 0 ? ` · reload ${Math.ceil(view.flareWait)} s` : ''}</span>
             <span title="Score">Score {view.score}</span>
           </div>
           <p className={`mp-lock ${view.lock >= 1 ? 'locked' : view.lock > 0 ? 'tracking' : ''}`}>
@@ -271,7 +273,9 @@ export function ModeHud() {
       </ol>
       {combat?.winner && (
         <p className="mp-grade good">
-          {name(combat.winner)} wins the match{view ? `. Your final score: ${view.score}` : ''}
+          {combat.target === 0
+            ? `Battle over: ${mine?.kills ?? 0} bandit${mine?.kills === 1 ? '' : 's'} destroyed${view ? `. Your final score: ${view.score}` : ''}`
+            : `${name(combat.winner)} wins the match${view ? `. Your final score: ${view.score}` : ''}`}
         </p>
       )}
       {shown && <p className="mp-grade">{shown}</p>}

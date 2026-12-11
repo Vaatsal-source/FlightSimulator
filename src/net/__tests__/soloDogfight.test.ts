@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DOGFIGHT_KILL_TARGET, GUN_DAMAGE } from '../protocol'
-import { DIFFICULTIES, forwardOf, orientationFor, SCORE_EXPLOSION_PENALTY, SKILLS, SoloDogfight, type PlayerPose } from '../soloDogfight'
+import { GUN_DAMAGE } from '../protocol'
+import { DIFFICULTIES, forwardOf, orientationFor, SCORE_EXPLOSION_PENALTY, SKILLS, SoloDogfight, type PlayerPose, type SoloEvent } from '../soloDogfight'
 
 let seed = 7
 const rng = () => {
@@ -109,24 +109,68 @@ describe('the player shooting', () => {
     expect(g.playerFire()).toEqual([])
   })
 
-  it('kills, then the AI comes back, and ten kills win the match which then restarts', () => {
-    const g = setup()
-    let ended = false
-    let restarted = false
-    for (let round = 0; round < DOGFIGHT_KILL_TARGET * 60 && !ended; round++) {
+  /** Shoot the AI until `until` says stop: each round lines the player up 500 m behind it, nose on it, and fires. */
+  function shootDown(g: SoloDogfight, kills: number): SoloEvent[] {
+    const seen: SoloEvent[] = []
+    for (let round = 0; round < 400 && g.playerKills < kills; round++) {
       const a = g.aiPose().p
       g.setPlayer(player({ position: { x: a.x - 500, y: a.y, z: a.z }, orientation: orientationFor({ x: 1, y: 0, z: 0 }, 0), velocity: { x: 0, y: 0, z: 0 } }))
-      for (const e of g.playerFire()) if (e.type === 'matchEnd') ended = true
-      g.step(0.1)
+      seen.push(...g.playerFire(), ...g.step(0.1))
     }
-    expect(ended).toBe(true)
+    return seen
+  }
+
+  it('a duel ends at the first kill, which wins it, and then restarts', () => {
+    const g = setup()
+    const seen = shootDown(g, 1)
+    expect(seen.some((e) => e.type === 'matchEnd' && e.winner === 'player')).toBe(true)
     expect(g.winner).toBe('player')
-    expect(g.playerKills).toBe(DOGFIGHT_KILL_TARGET)
+    expect(g.playerKills).toBe(1)
     expect(g.playerFire()).toEqual([])
+    let restarted = false
     for (let t = 0; t < 12; t += 0.5) if (g.step(0.5).some((e) => e.type === 'newMatch')) restarted = true
     expect(restarted).toBe(true)
     expect(g.playerKills).toBe(0)
     expect(g.winner).toBeNull()
+  })
+
+  it('Multi-Fight goes on after a kill: a new bandit arrives with full health and the battle only ends when the player is shot down', () => {
+    const g = new SoloDogfight({ ...flat, rng: () => 0.5, mode: 'multi' })
+    g.setPlayer(player())
+    g.step(0.05)
+    expect(g.mode).toBe('multi')
+    const seen = shootDown(g, 3)
+    // The third bandit is down: a few seconds later the next one takes its place.
+    for (let t = 0; t < 4; t += 0.1) seen.push(...g.step(0.1))
+    expect(seen.some((e) => e.type === 'matchEnd')).toBe(false)
+    expect(g.winner).toBeNull()
+    expect(g.playerKills).toBeGreaterThanOrEqual(3)
+    const spawns = seen.filter((e): e is Extract<SoloEvent, { type: 'banditSpawn' }> => e.type === 'banditSpawn')
+    expect(spawns.map((e) => e.n)).toEqual([2, 3, 4])
+    expect(g.aiHealth).toBe(100)
+    // Being shot down ends it.
+    const p = g.aiPose().p
+    g.setPlayer(player({ position: { x: p.x, y: p.y + 100, z: p.z } }))
+    const end = g as unknown as { damagePlayer(a: number, w: 'gun'): SoloEvent[] }
+    expect(end.damagePlayer(1000, 'gun').some((e) => e.type === 'matchEnd' && e.winner === 'ai')).toBe(true)
+  })
+
+  it('a bandit never repairs: its health only ever goes down until a new aircraft replaces it', () => {
+    const g = new SoloDogfight({ ...flat, rng: () => 0.5, mode: 'multi' })
+    g.setPlayer(player())
+    g.step(0.05)
+    const a = g.aiPose().p
+    g.setPlayer(player({ position: { x: a.x - 500, y: a.y, z: a.z }, orientation: orientationFor({ x: 1, y: 0, z: 0 }, 0), velocity: { x: 0, y: 0, z: 0 } }))
+    g.playerFire()
+    expect(g.aiHealth).toBe(100 - GUN_DAMAGE)
+    let last = g.aiHealth
+    // A long quiet spell (nobody shooting): not a point of health comes back.
+    for (let t = 0; t < 120; t += 0.1) {
+      g.step(0.1)
+      expect(g.aiHealth).toBeLessThanOrEqual(last)
+      last = g.aiHealth
+    }
+    expect(g.aiHealth).toBe(100 - GUN_DAMAGE)
   })
 })
 
@@ -242,22 +286,54 @@ describe('missiles, flares, integrity and score', () => {
     expect(g.view().score).toBeGreaterThanOrEqual(25)
   })
 
-  it('flares have a magazine and a pause: holding the key does not drop more', () => {
+  it('flares: as many as you press until all 15 are gone, then a reload before the next one', () => {
     const g = new SoloDogfight({ ...flat, rng: () => 0.9 })
     g.setPlayer(player())
     g.step(0.05)
-    expect(g.dropFlares()).toEqual([{ type: 'flare', by: 'player' }])
-    for (let i = 0; i < 100; i++) expect(g.dropFlares()).toEqual([])
-    expect(g.view().flares).toHaveLength(3)
-    expect(g.view().flares_left).toBe(11)
-    // Over a long time of pressing as fast as possible, only one burst per pause.
-    let bursts = 1
-    for (let t = 0; t < 30; t += 0.05) {
-      g.step(0.05)
-      if (g.dropFlares().length) bursts++
+    expect(g.view().flares_left).toBe(15)
+    // Each press drops one flare; only the tiny gap between two (a held key) is enforced, not a lock-out.
+    let dropped = 0
+    for (let i = 0; i < 15; i++) {
+      expect(g.dropFlares()).toEqual([{ type: 'flare', by: 'player' }])
+      dropped++
+      g.step(0.1)
     }
-    expect(bursts).toBeLessThanOrEqual(1 + Math.ceil(30 / 2.5))
-    expect(g.view().flares_left).toBeGreaterThanOrEqual(0)
+    expect(dropped).toBe(15)
+    expect(g.view().flares_left).toBe(0)
+    expect(g.view().flares).toHaveLength(15)
+    // Empty: nothing leaves, the reload runs, and only when it is done is the magazine full again.
+    expect(g.dropFlares()).toEqual([])
+    expect(g.view().flareWait).toBeGreaterThan(15)
+    for (let t = 0; t < 10; t += 0.5) {
+      g.step(0.5)
+      expect(g.dropFlares()).toEqual([])
+    }
+    for (let t = 0; t < 12; t += 0.5) g.step(0.5)
+    expect(g.view().flares_left).toBe(15)
+    expect(g.view().flareWait).toBe(0)
+    expect(g.dropFlares()).toHaveLength(1)
+  })
+
+  it('a flare gets one chance to draw a missile off; a stream of them is very likely to', () => {
+    const decoyed = (flares: number) => {
+      let n = 0
+      for (let trial = 0; trial < 40; trial++) {
+        let s = trial * 7919 + 13
+        const r = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+        const g = new SoloDogfight({ ...flat, rng: r })
+        g.setPlayer(player())
+        g.step(0.05)
+        const internals = g as unknown as { missiles: { id: number; owner: string; pos: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number }; speed: number; age: number; target: unknown; offered: number[] }[] }
+        internals.missiles.push({ id: 900, owner: 'ai', pos: { x: 0, y: 3000, z: 1500 }, dir: { x: 0, y: 0, z: -1 }, speed: 400, age: 1, target: 'player', offered: [] })
+        for (let i = 0; i < flares; i++) {
+          g.dropFlares()
+          g.step(0.1)
+        }
+        if (typeof internals.missiles[0]?.target === 'object') n++
+      }
+      return n
+    }
+    expect(decoyed(1)).toBeLessThan(decoyed(8))
   })
 
   /** The AI keeps the player 2.5 km dead ahead of its nose until it fires a missile. */
@@ -498,5 +574,17 @@ describe('easy mode: repair after every kill', () => {
       expect(events.some((e) => e.type === 'repaired')).toBe(repair)
       expect(internals.playerHealth).toBe(repair ? 100 : 40)
     }
+  })
+})
+
+describe('after the battle', () => {
+  it('can be left over: with autoRestart off the finished battle stays finished', () => {
+    const g = new SoloDogfight({ ...flat, rng: () => 0.5, autoRestart: false })
+    g.setPlayer(player())
+    g.step(0.05)
+    const p = g as unknown as { damagePlayer(a: number, w: 'gun'): SoloEvent[] }
+    expect(p.damagePlayer(1000, 'gun').some((e) => e.type === 'matchEnd')).toBe(true)
+    for (let t = 0; t < 60; t += 0.5) expect(g.step(0.5).some((e) => e.type === 'newMatch')).toBe(false)
+    expect(g.winner).toBe('ai')
   })
 })

@@ -17,14 +17,16 @@ const SMOKE_GREY = hex(0x6a6a6a)
 const SMOKE_DARK = hex(0x1a1a1a)
 const FLARE_WHITE = hex(0xfff6d0)
 const FLARE_ORANGE = hex(0xff8a20)
+const FLARE_RED = hex(0xc4310a)
+const FLARE_HALO = hex(0xff7a1a)
 
 /**
  * Missiles, flares and the enemy's explosion for the single-player dogfight: a dark missile body with a bright motor and a white smoke
- * trail, flares that burn bright and fall trailing sparks, and a fireball with black smoke when an aircraft blows up. (Your own
+ * trail, flares that burn white-hot with a halo, fly out in a fan of sparks and fall trailing sparks and smoke, and a fireball with black smoke when an aircraft blows up. (Your own
  * aircraft's crash is drawn by CrashEffects.) A few draw calls: one instanced mesh and three puff pools.
  */
 export function CombatEffects({ renderState }: { renderState: AircraftRenderState }) {
-  const sys = useMemo(() => ({ smoke: new PuffSystem(420, false), fire: new PuffSystem(160, true), glow: new PuffSystem(120, true) }), [])
+  const sys = useMemo(() => ({ smoke: new PuffSystem(900, false), fire: new PuffSystem(700, true), glow: new PuffSystem(380, true) }), [])
   const body = useMemo(() => {
     const geo = new CylinderGeometry(0.18, 0.18, 3.2, 8)
     geo.rotateX(Math.PI / 2)
@@ -34,7 +36,7 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     mesh.count = 0
     return { geo, mat, mesh }
   }, [])
-  const st = useMemo(() => ({ back: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), scale: new Vector3(1, 1, 1), acc: 0 }), [])
+  const st = useMemo(() => ({ back: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), scale: new Vector3(1, 1, 1), acc: 0, tick: 0 }), [])
 
   useEffect(
     () =>
@@ -63,6 +65,38 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
               drag: 1,
             })
           }
+          return
+        }
+        // A flare leaves the aircraft: a white flash at the tail, a fan of sparks thrown out and back, and a puff of smoke.
+        if (e.kind === 'flareMine' || e.kind === 'flareEnemy') {
+          const mine = e.kind === 'flareMine'
+          let px: number, py: number, pz: number, vx = 0, vy = 0, vz = 0
+          st.back.set(rnd(-1, 1), -0.2, rnd(-1, 1)).normalize()
+          if (mine) {
+            const q = st.qo.set(renderState.orientation.x, renderState.orientation.y, renderState.orientation.z, renderState.orientation.w)
+            st.back.set(0, 0, 1).applyQuaternion(q)
+            px = renderState.position.x + st.back.x * 7
+            py = renderState.position.y + st.back.y * 7 - 0.8
+            pz = renderState.position.z + st.back.z * 7
+            vx = renderState.velocity.x * 0.9
+            vy = renderState.velocity.y * 0.9
+            vz = renderState.velocity.z * 0.9
+          } else if (e.at) {
+            px = e.at.x
+            py = e.at.y
+            pz = e.at.z
+          } else return
+          sys.glow.spawn({ x: px, y: py, z: pz, vx, vy, vz, size0: 36, size1: 8, life: 0.2, alpha: 1, color0: FLARE_WHITE, color1: FLARE_ORANGE })
+          for (let i = 0; i < 14; i++) {
+            sys.fire.spawn({
+              x: px, y: py, z: pz,
+              vx: vx + st.back.x * rnd(6, 40) + rnd(-48, 48),
+              vy: vy + st.back.y * rnd(6, 40) + rnd(-30, 14),
+              vz: vz + st.back.z * rnd(6, 40) + rnd(-48, 48),
+              size0: 3.4, size1: 0.5, life: rnd(0.45, 1.1), alpha: 1, color0: FLARE_WHITE, color1: FLARE_RED, gravity: -14, drag: 0.5,
+            })
+          }
+          sys.smoke.spawn({ x: px, y: py, z: pz, vx: vx * 0.5, vy: vy * 0.5, vz: vz * 0.5, size0: 3, size1: 16, life: 2.2, alpha: 0.4, color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.6 })
           return
         }
         // The enemy aircraft blows up: a fireball, a flash and a cloud of black smoke.
@@ -110,10 +144,16 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
         }
       }
       if (emit) {
+        st.tick++
         for (const f of view.flares) {
-          const fade = Math.max(0, 1 - f.age / 6)
-          sys.glow.spawn({ x: f.pos.x, y: f.pos.y, z: f.pos.z, vx: 0, vy: 0, vz: 0, size0: 7 * fade + 1.5, size1: 2, life: 0.1, alpha: 0.9 * fade + 0.1, color0: FLARE_WHITE, color1: FLARE_ORANGE })
-          sys.smoke.spawn({ x: f.pos.x, y: f.pos.y, z: f.pos.z, vx: rnd(-1, 1), vy: rnd(0, 1), vz: rnd(-1, 1), size0: 0.8, size1: 4, life: 2, alpha: 0.28, color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.6 })
+          // A flare burns white-hot and flickers, with an orange halo round it, and leaves a streak of sparks and a smoke trail
+          // behind as it falls. It gutters out over its last second.
+          const fade = Math.max(0, Math.min(1, (6 - f.age) / 1.2))
+          const flicker = 0.72 + 0.28 * Math.sin(f.age * 47 + f.id * 1.7) + rnd(-0.08, 0.08)
+          sys.glow.spawn({ x: f.pos.x, y: f.pos.y, z: f.pos.z, vx: 0, vy: 0, vz: 0, size0: (15 + 6 * flicker) * fade + 2, size1: 4, life: 0.1, alpha: Math.min(1, 0.95 * fade + 0.05), color0: FLARE_WHITE, color1: FLARE_ORANGE })
+          sys.glow.spawn({ x: f.pos.x, y: f.pos.y, z: f.pos.z, vx: 0, vy: 0, vz: 0, size0: (46 + 10 * flicker) * fade, size1: 26, life: 0.1, alpha: 0.2 * fade * flicker, color0: FLARE_HALO, color1: FLARE_RED })
+          sys.fire.spawn({ x: f.pos.x + rnd(-0.4, 0.4), y: f.pos.y + rnd(-0.4, 0.4), z: f.pos.z + rnd(-0.4, 0.4), vx: rnd(-3, 3), vy: rnd(-3, 1), vz: rnd(-3, 3), size0: 3 * fade + 0.5, size1: 0.4, life: 0.85, alpha: 0.85 * fade + 0.1, color0: FLARE_ORANGE, color1: FLARE_RED, gravity: -4, drag: 0.6 })
+          if (st.tick % 2 === 0) sys.smoke.spawn({ x: f.pos.x, y: f.pos.y, z: f.pos.z, vx: rnd(-1, 1), vy: rnd(0, 1), vz: rnd(-1, 1), size0: 1.6, size1: 9, life: 2.4, alpha: 0.3 * fade + 0.05, color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.6 })
         }
       }
     }

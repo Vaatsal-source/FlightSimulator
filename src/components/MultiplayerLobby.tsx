@@ -43,6 +43,8 @@ export function MultiplayerLobby() {
   const solo = useMultiplayerStore((s) => s.solo)
   const difficulty = useMultiplayerStore((s) => s.difficulty)
   const setDifficulty = useMultiplayerStore((s) => s.setDifficulty)
+  const soloMode = useMultiplayerStore((s) => s.soloMode)
+  const setSoloMode = useMultiplayerStore((s) => s.setSoloMode)
   const repairOnKill = useMultiplayerStore((s) => s.repairOnKill)
   const setRepairOnKill = useMultiplayerStore((s) => s.setRepairOnKill)
   const startSolo = useMultiplayerStore((s) => s.startSoloDogfight)
@@ -101,7 +103,7 @@ export function MultiplayerLobby() {
 
       <form className="panel mp-lobby" role="region" aria-label="Multiplayer" onSubmit={onJoin} noValidate>
         {mode === 'race' && <p className="mp-intro">The Reno air race: four pylons round Central, three laps, flown low. First through the last pylon wins the round. Your finish counts for your career.</p>}
-        {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. First to 10 kills wins the match; your result counts for your career.</p>}
+        {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
         {mode === 'dogfight' && !solo && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
         {mode === 'free' && <p className="mp-intro">
           One sky for everyone online. Your score is flying time times your multiplier: clean take-offs and soft
@@ -122,6 +124,19 @@ export function MultiplayerLobby() {
         )}
         <div className="mp-fields solo-fields">
           {solo && (
+            <div className="field" role="radiogroup" aria-label="Battle">
+              <span className="field-label">Battle</span>
+              <div className="mp-difficulty">
+                {([['duel', 'Duel'], ['multi', 'Multi-Fight']] as const).map(([m, label]) => (
+                  <button key={m} type="button" role="radio" aria-checked={soloMode === m} className={`btn ${soloMode === m ? 'primary' : ''}`} disabled={busy} onClick={() => setSoloMode(m)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="note">{soloMode === 'duel' ? 'One bandit. The battle ends at the first kill, yours or its.' : 'A new bandit takes the place of each one you shoot down, and the battle goes on until you are shot down.'}</span>
+            </div>
+          )}
+          {solo && (
             <div className="field" role="radiogroup" aria-label="Difficulty">
               <span className="field-label">Difficulty</span>
               <div className="mp-difficulty">
@@ -131,7 +146,8 @@ export function MultiplayerLobby() {
                   </button>
                 ))}
               </div>
-              {difficulty === 'easy' && (
+              {/* A duel ends at the first kill, so there is nothing to repair after one: only Multi-Fight has the option. */}
+              {difficulty === 'easy' && soloMode === 'multi' && (
                 <label className="mp-repair">
                   <input type="checkbox" checked={repairOnKill} disabled={busy} onChange={(e) => setRepairOnKill(e.target.checked)} />
                   Repair my aircraft fully after every kill

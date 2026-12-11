@@ -14,7 +14,7 @@ interface Choice {
 const CHOICES: Choice[] = [
   { id: 'free', title: 'Free Flight', blurb: 'Share the sky with other pilots: fly together, see each other, and score by flying well.', ready: true },
   { id: 'race', title: 'Air / Rally Races', blurb: 'The Reno pylon race against other pilots, scored by finishing place. Solo rally races and the weekly league are in Career.', ready: true },
-  { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets and guns, first to ten kills wins. Play the computer on your own, or other pilots online.', ready: true },
+  { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets, guns and missiles. Play the computer on your own (a duel to the first kill, or Multi-Fight with new bandits all the time), or other pilots online (first to ten kills).', ready: true },
 ]
 
 /** Multiplayer: pick free flight, the races or the dogfight. Needs an account so progress is saved. */
@@ -58,7 +58,7 @@ export function MultiplayerHub() {
             }}
           >
             <h3>Single player</h3>
-            <p>Fight one AI fighter. Same guns and rules as online: first to ten kills wins. No account or server needed.</p>
+            <p>Fight AI fighters: a duel to the first kill, or Multi-Fight with new bandits until you are shot down. No account or server needed.</p>
             <span className="fly-go">Play</span>
           </button>
           <button

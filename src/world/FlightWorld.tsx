@@ -63,6 +63,8 @@ function WorldContent({
   const env = environmentFor(timeOfDay, weather)
   // Multiplayer only: the roster is empty in single player, so nothing extra mounts.
   const hasOtherPilots = useMultiplayerStore((s) => s.roster.length > 1)
+  // A dogfight is a military affair: no airliners in the sky (and none at the gates, see AirportProps).
+  const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status !== 'idle')
   return (
     <>
       <fog attach="fog" args={[env.fogColor, profile.fogFar * env.fogScale * 0.25, profile.fogFar * env.fogScale]} />
@@ -94,7 +96,7 @@ function WorldContent({
       <TaxiRoute />
       <JetBridge />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
-      <TrafficFleet terrain={terrain} profile={profile} />
+      {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}
       {rings && <Rings course={rings} />}
       <AircraftModel renderState={renderState} cameraMode={cameraMode} shadows={profile.shadows} />
       <CrashEffects renderState={renderState} terrain={terrain} />

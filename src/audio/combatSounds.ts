@@ -49,10 +49,18 @@ function tone(ctx: AudioContext, out: AudioNode, t: number, dur: number, gain: n
   o.stop(t + dur + 0.05)
 }
 
+/** When your last flare was heard: a held key streams a dozen a second, and each one is a short pop, not a pile of overlapping hisses. */
+let lastFlareSound = 0
+
 /** Play the sound for a dogfight event. `volume` is the player's master volume (0..1). */
 export function playCombatSound(kind: CombatKind, volume: number): void {
   const ctx = getAudioContext()
   if (!ctx || ctx.state !== 'running' || volume <= 0) return
+  if (kind === 'flareMine') {
+    const t = performance.now()
+    if (t - lastFlareSound < 55) return
+    lastFlareSound = t
+  }
   const master = ctx.createGain()
   master.gain.value = Math.min(1, volume)
   master.connect(ctx.destination)
@@ -82,8 +90,12 @@ export function playCombatSound(kind: CombatKind, volume: number): void {
       tone(ctx, master, t, 0.5, 0.2, 200, 700, 'sawtooth')
       break
     case 'flareMine':
+      // A pop as the cartridge fires, then a short fizz as it ignites.
+      tone(ctx, master, t, 0.05, 0.3, 700, 160, 'triangle')
+      burst(ctx, master, t, 0.28, 0.3, 7000, 2500, 'highpass')
+      break
     case 'flareEnemy':
-      burst(ctx, master, t, 0.5, kind === 'flareMine' ? 0.35 : 0.2, 6000, 2500, 'highpass')
+      burst(ctx, master, t, 0.5, 0.2, 6000, 2500, 'highpass')
       break
     case 'explosionEnemy':
     case 'explosionMe':

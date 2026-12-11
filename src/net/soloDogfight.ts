@@ -1,10 +1,12 @@
 /**
  * A single-player dogfight against one AI fighter, running in the browser. It plays the same rules as the online dogfight (guns along the
- * nose, 12 damage a hit, 100 health, first to 10 kills) so the HUD and the career see no difference: the AI is just another pilot whose
- * pose is made here instead of arriving from the server. Pure: no React, no clock, no network.
+ * nose, 12 damage a hit, 100 health) so the HUD and the career see no difference: the AI is just another pilot whose pose is made here
+ * instead of arriving from the server. Two modes: a **duel**, which ends at the first kill either way, and **Multi-Fight**, where a new
+ * bandit takes the dead one's place and the battle goes on until the player is shot down. A bandit never repairs: the only way its
+ * health goes up is a new aircraft arriving. Pure: no React, no clock, no network.
  */
 
-import { collisionRadius, DOGFIGHT_KILL_TARGET, GUN_DAMAGE, SPAWN_GRACE_S, type PoseData } from './protocol'
+import { collisionRadius, GUN_DAMAGE, SPAWN_GRACE_S, type PoseData } from './protocol'
 import type { AircraftId } from '../config/aircraftCatalog'
 import { AircraftPhysics } from '../simulation/AircraftPhysics'
 import type { Quat, TerrainSampler, Vec3 } from '../simulation/types'
@@ -51,13 +53,20 @@ const MISSILE_DAMAGE = 45
 const SEEKER_CONE_DEG = 18
 const SEEKER_RANGE_M = 3500
 const SEEKER_ARM_S = 0.8
-/** Flares: a limited magazine, a pause between releases, and a chance each burst draws an incoming missile away. */
-const FLARE_MAGAZINE = 12
-const FLARE_COOLDOWN_S = 2.5
-const FLARE_REGEN_S = 8
-const FLARES_PER_BURST = 3
+/**
+ * Flares. The player's magazine is 15 and each one is released the moment the key is pressed (held, they stream out a few a second):
+ * there is no pause between them, only the reload once the magazine is empty. Each flare gives an incoming missile one chance to go
+ * after it instead. The AI drops bursts of three with a pause between, from a small magazine.
+ */
+const FLARE_MAGAZINE = 15
+const FLARE_RELOAD_S = 20
+/** The shortest gap between two of the player's flares (a held key streams about twelve a second). */
+const FLARE_GAP_S = 0.08
+const AI_FLARE_COOLDOWN_S = 2.5
+const AI_FLARES_PER_BURST = 3
 const FLARE_LIFE_S = 6
 const FLARE_DECOY_CHANCE = 0.65
+const PLAYER_FLARE_DECOY_CHANCE = 0.3
 const FLARE_DECOY_RANGE_M = 3500
 /** The AI's weapons: fewer, and slower to use. */
 /** Points: guns, missiles, a kill, and the loss when an aircraft blows up with its pilot still in it. */
@@ -98,10 +107,15 @@ export const SKILLS: Record<Difficulty, Skill> = {
 
 export type Weapon = 'gun' | 'missile'
 
+export type SoloMode = 'duel' | 'multi'
+export const SOLO_MODES: readonly SoloMode[] = ['duel', 'multi']
+
 export type SoloEvent =
   | { type: 'hit'; by: 'player' | 'ai'; health: number; killed: boolean; weapon: Weapon }
   | { type: 'matchEnd'; winner: 'player' | 'ai' }
   | { type: 'newMatch' }
+  /** A new bandit has arrived (the second and later of a battle). */
+  | { type: 'banditSpawn'; n: number }
   | { type: 'launch'; by: 'player' | 'ai' }
   | { type: 'flare'; by: 'player' | 'ai' }
   /** An aircraft blew up. `penalty` is the score lost when it was the player's, with the pilot still aboard. */
@@ -182,6 +196,10 @@ export interface SoloOptions {
   base?: { x: number; z: number; headingDeg: number }
   /** Easy mode's option: after every kill the player's aircraft is repaired in full. */
   repairOnKill?: boolean
+  /** 'duel' (the default): the battle ends at the first kill. 'multi': Multi-Fight, new bandits keep coming until the player is shot down. */
+  mode?: SoloMode
+  /** After a battle is over, start a new one by itself after a pause (the default). The game turns it off: the pilot is shown the verdict and leaves. */
+  autoRestart?: boolean
 }
 
 const len = (v: Vec3) => Math.hypot(v.x, v.y, v.z)
@@ -265,12 +283,16 @@ export class SoloDogfight {
   private aiMissiles = 0
   private aiFlares = 0
   private missileWait = 0
+  /** Seconds until the empty magazine is full again. */
   private flareWait = 0
+  /** Seconds until the player's next flare may leave. */
+  private flareGap = 0
+  /** Bandits that have appeared this battle. */
+  private banditNo = 1
   private aiMissileWait = 4
   private aiFlareWait = 0
   private aiReact = 0
   private playerMissileRegen = 0
-  private playerFlareRegen = 0
   private aiMissileRegen = 0
   private aiFlareRegen = 0
   private lock = 0
@@ -292,6 +314,10 @@ export class SoloDogfight {
     this.pilot = new AiPilot(this.skill.pilot, opts.rng)
     this.aiMissiles = this.skill.missiles
     this.aiFlares = this.skill.flares
+  }
+
+  get mode(): SoloMode {
+    return this.opts.mode ?? 'duel'
   }
 
   get difficulty(): Difficulty {
@@ -317,6 +343,7 @@ export class SoloDogfight {
     this.playerFlares = FLARE_MAGAZINE
     this.missileWait = 0
     this.flareWait = 0
+    this.flareGap = 0
     this.lock = 0
     this.aiLock = 0
     this.missiles = this.missiles.filter((m) => m.target !== 'player')
@@ -450,11 +477,12 @@ export class SoloDogfight {
 
     if (this.winner) {
       this.matchOverFor += dt
-      if (this.matchOverFor >= MATCH_PAUSE_S) {
+      if (this.opts.autoRestart !== false && this.matchOverFor >= MATCH_PAUSE_S) {
         this.winner = null
         this.matchOverFor = 0
         this.playerKills = this.aiKills = 0
         this.playerHealth = this.aiHealth = 100
+        this.banditNo = 1
         this.place(p.position)
         events.push({ type: 'newMatch' })
       }
@@ -470,8 +498,10 @@ export class SoloDogfight {
     if (this.aiDown > 0) {
       this.aiDown -= dt
       if (this.aiDown <= 0) {
+        // A new aircraft takes its place: the one that was shot down is not repaired, it is replaced.
         this.aiHealth = 100
         this.place(p.position)
+        events.push({ type: 'banditSpawn', n: ++this.banditNo })
       }
       return events
     }
@@ -556,7 +586,8 @@ export class SoloDogfight {
       this.score -= penalty
       this.missiles = this.missiles.filter((m) => m.target !== 'player')
       out.push({ type: 'explosion', who: 'player', at: this.player ? { ...this.player.position } : { ...this.pos }, penalty })
-      if (this.aiKills >= DOGFIGHT_KILL_TARGET) out.push(this.endMatch('ai'))
+      // Either mode: being shot down ends the battle.
+      out.push(this.endMatch('ai'))
     }
     return out
   }
@@ -577,7 +608,8 @@ export class SoloDogfight {
         this.playerHealth = 100
         out.push({ type: 'repaired' })
       }
-      if (this.playerKills >= DOGFIGHT_KILL_TARGET) out.push(this.endMatch('player'))
+      // A duel ends at the first kill; in Multi-Fight the next bandit arrives shortly (see RESPAWN_DELAY_S).
+      if (this.mode === 'duel') out.push(this.endMatch('player'))
     }
     return out
   }
@@ -638,14 +670,18 @@ export class SoloDogfight {
     return [{ type: 'gunFire' }, ...this.gunHits()]
   }
 
-  /** Release a burst of flares. A limited magazine and a pause between bursts, so holding the key does nothing more. */
+  /**
+   * Release one flare. As many as you like, as fast as you press, until the magazine (15) is empty; then the reload runs (see
+   * FLARE_RELOAD_S) and no flare can leave until it is done.
+   */
   dropFlares(): SoloEvent[] {
     const p = this.player
     if (!p || this.winner || p.crashed || this.playerHealth <= 0 || this.playerEjected) return []
-    if (this.flareWait > 0 || this.playerFlares <= 0) return []
+    if (this.flareWait > 0 || this.playerFlares <= 0 || this.flareGap > 0) return []
     this.playerFlares--
-    this.flareWait = FLARE_COOLDOWN_S
-    this.releaseFlares('player', p.position, p.velocity)
+    this.flareGap = FLARE_GAP_S
+    if (this.playerFlares === 0) this.flareWait = FLARE_RELOAD_S
+    this.releaseFlares('player', p.position, p.velocity, 1, PLAYER_FLARE_DECOY_CHANCE)
     return [{ type: 'flare', by: 'player' }]
   }
 
@@ -658,9 +694,9 @@ export class SoloDogfight {
     return [{ type: 'ejected' }]
   }
 
-  private releaseFlares(owner: 'player' | 'ai', at: Vec3, vel: Vec3): void {
+  private releaseFlares(owner: 'player' | 'ai', at: Vec3, vel: Vec3, count: number, decoyChance: number): void {
     const burst = this.nextId++
-    for (let i = 0; i < FLARES_PER_BURST; i++) {
+    for (let i = 0; i < count; i++) {
       const a = this.opts.rng() * Math.PI * 2
       this.flares.push({
         id: this.nextId++,
@@ -677,7 +713,7 @@ export class SoloDogfight {
       if (!chasing || m.offered.includes(burst)) continue
       m.offered.push(burst)
       const d = len({ x: m.pos.x - at.x, y: m.pos.y - at.y, z: m.pos.z - at.z })
-      if (d < FLARE_DECOY_RANGE_M && m.age > 0.3 && this.opts.rng() < FLARE_DECOY_CHANCE) {
+      if (d < FLARE_DECOY_RANGE_M && m.age > 0.3 && this.opts.rng() < decoyChance) {
         const flare = this.flares.find((f) => f.burst === burst)
         if (flare) m.target = { flare: flare.id }
       }
@@ -713,7 +749,12 @@ export class SoloDogfight {
   /** Cooldowns and ammunition, the lock, the missiles and flares in flight, and what the AI does with its own weapons. */
   private updateWeapons(dt: number, p: PlayerPose, events: SoloEvent[]): void {
     this.missileWait = Math.max(0, this.missileWait - dt)
-    this.flareWait = Math.max(0, this.flareWait - dt)
+    // The player's flares: no pause between them; an empty magazine refills when its reload is done.
+    this.flareGap = Math.max(0, this.flareGap - dt)
+    if (this.flareWait > 0) {
+      this.flareWait = Math.max(0, this.flareWait - dt)
+      if (this.flareWait === 0) this.playerFlares = FLARE_MAGAZINE
+    }
     this.aiMissileWait = Math.max(0, this.aiMissileWait - dt)
     this.aiFlareWait = Math.max(0, this.aiFlareWait - dt)
     // Ammunition comes back slowly, one at a time.
@@ -723,7 +764,6 @@ export class SoloDogfight {
       return timer >= every ? [have + 1, 0] : [have, timer]
     }
     ;[this.playerMissiles, this.playerMissileRegen] = regen(this.playerMissiles, MISSILE_MAGAZINE, this.playerMissileRegen, MISSILE_REGEN_S)
-    ;[this.playerFlares, this.playerFlareRegen] = regen(this.playerFlares, FLARE_MAGAZINE, this.playerFlareRegen, FLARE_REGEN_S)
     ;[this.aiMissiles, this.aiMissileRegen] = regen(this.aiMissiles, this.skill.missiles, this.aiMissileRegen, 45)
     ;[this.aiFlares, this.aiFlareRegen] = regen(this.aiFlares, this.skill.flares, this.aiFlareRegen, 10)
 
@@ -753,8 +793,8 @@ export class SoloDogfight {
     this.aiReact = comingAtAi ? this.aiReact + dt : 0
     if (aiUp && this.aiReact >= this.skill.reaction && this.aiFlares > 0 && this.aiFlareWait <= 0) {
       this.aiFlares--
-      this.aiFlareWait = FLARE_COOLDOWN_S
-      this.releaseFlares('ai', this.pos, { x: this.dir.x * this.speed, y: this.dir.y * this.speed, z: this.dir.z * this.speed })
+      this.aiFlareWait = AI_FLARE_COOLDOWN_S
+      this.releaseFlares('ai', this.pos, { x: this.dir.x * this.speed, y: this.dir.y * this.speed, z: this.dir.z * this.speed }, AI_FLARES_PER_BURST, FLARE_DECOY_CHANCE)
       events.push({ type: 'flare', by: 'ai' })
     }
 

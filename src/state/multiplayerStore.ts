@@ -21,7 +21,7 @@ import {
   type ServerMessage,
 } from '../net/protocol'
 import { RemotePoses } from '../net/remotePoses'
-import { DIFFICULTIES, SoloDogfight, type Difficulty, type SoloEvent, type SoloView } from '../net/soloDogfight'
+import { DIFFICULTIES, SOLO_MODES, SoloDogfight, type Difficulty, type SoloEvent, type SoloMode, type SoloView } from '../net/soloDogfight'
 import { emitCombat } from './combatFx'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { onCarrierDeck } from '../config/carrier'
@@ -29,7 +29,6 @@ import { getAirport } from '../config/airports'
 import { pickAiBase } from '../game/dogfightBase'
 import { useGameStore } from './gameStore'
 import { useCareerStore } from '../career/careerStore'
-import { DOGFIGHT_KILL_TARGET } from '../net/protocol'
 import { getToken } from '../career/neonAuth'
 
 export type MultiplayerStatus = 'idle' | 'connecting' | 'inSky' | 'reconnecting' | 'error'
@@ -76,6 +75,11 @@ export interface MultiplayerState {
   /** How good the AI opponent is. */
   difficulty: Difficulty
   setDifficulty(d: Difficulty): void
+  /** XP the career has paid for this single-player battle so far, for the verdict panel. */
+  battleXp: number
+  /** Single-player: a duel (the first kill ends it) or Multi-Fight (new bandits keep coming). Remembered between visits. */
+  soloMode: SoloMode
+  setSoloMode(m: SoloMode): void
   /** Easy mode only: repair the player's aircraft in full after every kill. Remembered between visits. */
   repairOnKill: boolean
   setRepairOnKill(on: boolean): void
@@ -117,6 +121,7 @@ export const remotePoses = new RemotePoses()
 const NAME_KEY = 'flysim-mp-name'
 const DIFFICULTY_KEY = 'flysim-dogfight-difficulty'
 const REPAIR_KEY = 'flysim-dogfight-repair'
+const MODE_KEY = 'flysim-dogfight-mode'
 
 function loadDifficulty(): Difficulty {
   try {
@@ -314,6 +319,23 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         // storage blocked
       }
     },
+    battleXp: 0,
+    soloMode: (() => {
+      try {
+        const v = globalThis.localStorage?.getItem(MODE_KEY)
+        return (SOLO_MODES as readonly string[]).includes(v ?? '') ? (v as SoloMode) : 'duel'
+      } catch {
+        return 'duel'
+      }
+    })(),
+    setSoloMode: (soloMode) => {
+      set({ soloMode })
+      try {
+        globalThis.localStorage?.setItem(MODE_KEY, soloMode)
+      } catch {
+        // storage blocked
+      }
+    },
     repairOnKill: (() => { try { return globalThis.localStorage?.getItem(REPAIR_KEY) === '1' } catch { return false } })(),
     setRepairOnKill: (on) => {
       set({ repairOnKill: on })
@@ -461,7 +483,8 @@ function publishSolo(): void {
   useMultiplayerStore.setState({
     soloView: solo.view(),
     combat: {
-      target: DOGFIGHT_KILL_TARGET,
+      // A duel ends at the first kill (target 1); Multi-Fight has no target (0): the battle goes on until you are shot down.
+      target: solo.mode === 'multi' ? 0 : 1,
       winner: solo.winner === 'player' ? SOLO_ME : solo.winner === 'ai' ? SOLO_AI : null,
       entries: [
         { id: SOLO_ME, kills: solo.playerKills, deaths: solo.aiKills, health: solo.playerHealth },
@@ -499,7 +522,10 @@ function soloEvents(events: SoloEvent[]): void {
         emitCombat({ kind: e.by === 'player' ? 'launchMine' : 'launchEnemy' })
         break
       case 'flare':
-        emitCombat({ kind: e.by === 'player' ? 'flareMine' : 'flareEnemy' })
+        emitCombat(e.by === 'player' ? { kind: 'flareMine' } : { kind: 'flareEnemy', at: solo.aiPose().p })
+        break
+      case 'banditSpawn':
+        say(`Bandit ${e.n} is on the radar`)
         break
       case 'repaired':
         say('Kill! Aircraft fully repaired')
@@ -589,7 +615,16 @@ export function creditDogfight(kills: number, deaths: number, won = false): void
   const dd = deaths - credited.deaths
   if (dk <= 0 && dd <= 0 && !won) return
   credited = { kills, deaths }
-  useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won })
+  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won })
+  if (solo) useMultiplayerStore.setState({ battleXp: useMultiplayerStore.getState().battleXp + outcome.xpGained })
+}
+
+/** Leave the battle for the single-player dogfight menu (what is owed to the career is paid first). */
+export function exitToDogfightMenu(): void {
+  const mp = useMultiplayerStore.getState()
+  mp.leaveSky()
+  useMultiplayerStore.getState().setMode('dogfight', true)
+  useGameStore.getState().goToMultiplayer()
 }
 
 function stopSolo(): void {
@@ -611,11 +646,12 @@ function startSolo(aircraftId: AircraftId): void {
   const here = useGameStore.getState()
   const mine = getAirport(here.airportId)
   const base = pickAiBase({ playerAirportId: here.airportId, from: mine.center, rng: Math.random })
-  const game = new SoloDogfight({ groundAt: (x, z) => terrain.heightAt(x, z), terrain, rng: Math.random, aircraft: aiAircraft, difficulty: useMultiplayerStore.getState().difficulty, repairOnKill: useMultiplayerStore.getState().difficulty === 'easy' && useMultiplayerStore.getState().repairOnKill, onDeck: (x, z) => onCarrierDeck(x, z, 20), base: base ?? undefined })
+  const game = new SoloDogfight({ groundAt: (x, z) => terrain.heightAt(x, z), terrain, rng: Math.random, aircraft: aiAircraft, difficulty: useMultiplayerStore.getState().difficulty, mode: useMultiplayerStore.getState().soloMode, autoRestart: false, repairOnKill: useMultiplayerStore.getState().difficulty === 'easy' && useMultiplayerStore.getState().soloMode === 'multi' && useMultiplayerStore.getState().repairOnKill, onDeck: (x, z) => onCarrierDeck(x, z, 20), base: base ?? undefined })
   solo = game
   welcomed = true
   useMultiplayerStore.setState({
     ...IDLE,
+    battleXp: 0,
     status: 'inSky',
     myId: SOLO_ME,
     mode: 'dogfight',

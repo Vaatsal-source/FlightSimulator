@@ -59,7 +59,7 @@ describe('single-player dogfight in the store', () => {
 
 
 describe('dogfight weapons through the store', () => {
-  it('missiles and guns fire at will (a missile needs no lock); flares drop once per pause; eject needs a deliberate hold', () => {
+  it('missiles and guns fire at will (a missile needs no lock); flares drop as often as you press; eject needs a deliberate hold', () => {
     const seen: CombatEvent[] = []
     const off = onCombat((e) => seen.push(e))
     useMultiplayerStore.getState().startSoloDogfight('f22')
@@ -81,10 +81,12 @@ describe('dogfight weapons through the store', () => {
     expect(seen.some((e) => e.kind === 'gunFire')).toBe(true)
 
     dropFlares()
+    vi.advanceTimersByTime(100)
     dropFlares()
+    vi.advanceTimersByTime(100)
     dropFlares()
-    expect(seen.filter((e) => e.kind === 'flareMine')).toHaveLength(1)
-    expect(useMultiplayerStore.getState().soloView?.flares_left).toBe(11)
+    expect(seen.filter((e) => e.kind === 'flareMine')).toHaveLength(3)
+    expect(useMultiplayerStore.getState().soloView?.flares_left).toBe(12)
 
     // Letting go early cancels the eject; holding it does it, once.
     holdEject(true)
@@ -111,7 +113,7 @@ describe('dogfight weapons through the store', () => {
     expect(screen.getByText('Aircraft integrity')).toBeTruthy()
     expect(screen.getByText('100%')).toBeTruthy()
     expect(screen.getByText(/Missiles 4\/4/)).toBeTruthy()
-    expect(screen.getByText(/Flares 12\/12/)).toBeTruthy()
+    expect(screen.getByText(/Flares 15\/15/)).toBeTruthy()
     expect(screen.getByRole('button', { name: /Eject/ })).toBeTruthy()
     cleanup()
   })
@@ -145,5 +147,20 @@ describe('dogfight weapons through the store', () => {
     act(() => void vi.advanceTimersByTime(500))
     expect(ingest).toHaveBeenCalled()
     ingest.mockRestore()
+  })
+
+  it('a duel is first kill wins (target 1) and Multi-Fight has no target (0); the HUD says which', () => {
+    useMultiplayerStore.getState().setSoloMode('duel')
+    useMultiplayerStore.getState().startSoloDogfight('f22')
+    expect(useMultiplayerStore.getState().combat?.target).toBe(1)
+    const duel = render(<MultiplayerHud />)
+    expect(screen.getByText('first kill wins')).toBeTruthy()
+    duel.unmount()
+    useMultiplayerStore.getState().setSoloMode('multi')
+    useMultiplayerStore.getState().startSoloDogfight('f22')
+    expect(useMultiplayerStore.getState().combat?.target).toBe(0)
+    render(<MultiplayerHud />)
+    expect(screen.getByText('Multi-Fight')).toBeTruthy()
+    useMultiplayerStore.getState().setSoloMode('duel')
   })
 })

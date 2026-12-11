@@ -28,6 +28,7 @@ import { MultiplayerHud } from './MultiplayerHud'
 import { DogfightRadar } from './DogfightRadar'
 import { LockReticle, LockWarning } from './LockWarning'
 import { AtcController } from './AtcPanel'
+import { BattleVerdict } from './BattleVerdict'
 import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
 import { MultiplayerHub } from './MultiplayerHub'
@@ -626,6 +627,7 @@ export function GameUI() {
           <AtcController />
           {inDogfight && <DogfightRadar />}
           {inDogfight && <LockWarning />}
+          {inDogfight && <BattleVerdict />}
           {inDogfight && <LockReticle />}
           {inDogfight && <CombatFeedback />}
           {paused && <PauseMenu />}

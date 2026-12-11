@@ -99,7 +99,8 @@ export function useHotkeys(): void {
         setFiring(true)
         return
       }
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      // Flares stream while the key is held (key repeat), so O is the one key whose repeats count.
+      if ((e.repeat && e.code !== 'KeyO') || e.ctrlKey || e.metaKey || e.altKey) return
       if (isTextInput(e.target) && e.code !== 'Escape') return
       if (handleHotkey(e.code)) e.preventDefault()
     }
