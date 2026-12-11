@@ -18,7 +18,8 @@ function useCourse(): { gates: RaceGate[]; plan: RacePlan | null; online: boolea
   const mode = useGameStore((s) => s.mode)
   const onlineRace = useMultiplayerStore((s) => s.mode === 'race' && s.status !== 'idle' && s.status !== 'error')
   const difficulty = useMultiplayerStore((s) => s.raceSetup.difficulty)
-  const onlineGates = useMemo(() => renoRace('trainer', 'central', 3, undefined, false, { difficulty }).race!.gates, [difficulty])
+  // Only the online race has gates of its own, and only the main island has the Central airfield they are laid out round.
+  const onlineGates = useMemo(() => (onlineRace ? renoRace('trainer', 'central', 3, undefined, false, { difficulty }).race!.gates : []), [onlineRace, difficulty])
   if (onlineRace) return { gates: onlineGates, plan: null, online: true }
   if (mode === 'job' && job?.race) return { gates: job.race.gates, plan: job.race, online: false }
   return null

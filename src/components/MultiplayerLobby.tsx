@@ -53,7 +53,8 @@ export function MultiplayerLobby() {
   const startSolo = useMultiplayerStore((s) => s.startSoloDogfight)
   const raceSetup = useMultiplayerStore((s) => s.raceSetup)
   const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
-  const timeLimit = renoRace(aircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: raceSetup.difficulty }).race!.timeLimit ?? 0
+  // The online race is flown on the main island only: the other maps have no Central airfield.
+  const timeLimit = mode === 'race' ? (renoRace(aircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: raceSetup.difficulty }).race!.timeLimit ?? 0) : 0
   const progress = useCareerStore((s) => s.progress)
   const afRank = afRankFor(progress.stats.airForcePoints)
   const needsAccount = mode !== 'free' && !solo
