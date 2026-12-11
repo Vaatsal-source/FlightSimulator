@@ -4,7 +4,7 @@ import { AIRCRAFT_IDS } from '../../config/aircraftCatalog'
 import { getAirport } from '../../config/airports'
 import type { AircraftState } from '../../simulation/types'
 import { createChallenge } from '../challenges'
-import { generateMissionBoard, missionKindsFor } from '../missions'
+import { generateMissionBoard, militaryBases, missionKindsFor } from '../missions'
 
 const DT = 1 / 60
 
@@ -142,5 +142,40 @@ describe('the gate-to-gate passenger flight', () => {
     c.setGate?.({ phase: 'parked', deplaned: true })
     c.update(makeState({ onGround: true, position: at }), DT)
     expect(c.result?.outcome).toBe('success')
+  })
+})
+
+describe('Military Aviator missions', () => {
+  it('start only from a military air base or a carrier, whatever base was picked', () => {
+    for (const id of ['f22', 'f18', 'rafale'] as const) {
+      const board = generateMissionBoard(id, 'central', 3)
+      expect(board.length, id).toBeGreaterThan(0)
+      for (const job of board) expect(['military', 'carrier'], `${id} ${job.mission!.kind}`).toContain(getAirport(job.fromId).class)
+    }
+  })
+
+  it('offers a recon mission with radar sites and a ceiling, clear of the base', () => {
+    const job = generateMissionBoard('f22', militaryBases('f22')[0].id, 5).find((j) => j.mission!.kind === 'recon')!
+    expect(job).toBeDefined()
+    const plan = job.mission!
+    expect(plan.ceiling).toBeGreaterThan(0)
+    expect(plan.radars!.length).toBeGreaterThan(0)
+    const base = getAirport(job.fromId).center
+    for (const r of plan.radars!) expect(Math.hypot(r.x - base.x, r.z - base.z)).toBeGreaterThan(r.range)
+  })
+
+  it('a recon is lost when the aircraft flies above the ceiling inside radar cover, and not when it stays low', () => {
+    const job = generateMissionBoard('f22', militaryBases('f22')[0].id, 5).find((j) => j.mission!.kind === 'recon')!
+    const radar = job.mission!.radars![0]
+    const fly = (agl: number) => {
+      const c = createChallenge('job', undefined, undefined, 'f22', job)
+      const st = makeState({ onGround: false, heightAboveGround: agl, position: { x: radar.x, y: 500, z: radar.z } })
+      for (let t = 0; t < 30 && !c.result; t += DT) c.update(st, DT)
+      return c
+    }
+    const high = fly(job.mission!.ceiling! + 200)
+    expect(high.result?.outcome).toBe('failure')
+    expect(high.result?.headline).toBe('Detected by radar')
+    expect(fly(job.mission!.ceiling! - 50).result).toBeNull()
   })
 })

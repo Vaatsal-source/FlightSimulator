@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { getAircraft } from '../config/aircraftCatalog'
+import { AIRPORTS } from '../config/airports'
 import { jobAirports } from '../game/jobs'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
@@ -23,7 +25,8 @@ export function AutopilotPanel() {
   const message = useAutopilotStore((s) => s.message)
   const store = useAutopilotStore.getState()
   // The airports this aircraft can land at, nearest first (the order when the flight starts is good enough: the list is not re-sorted).
-  const airports = useMemo(() => jobAirports(t.aircraftId), [t.aircraftId])
+  const deckCapable = getAircraft(t.aircraftId).minDeck !== undefined
+  const airports = useMemo(() => [...jobAirports(t.aircraftId), ...(deckCapable ? AIRPORTS.filter((a) => a.class === 'carrier') : [])], [t.aircraftId, deckCapable])
   const sorted = useMemo(
     () => [...airports].sort((a, b) => Math.hypot(a.center.x - t.position.x, a.center.z - t.position.z) - Math.hypot(b.center.x - t.position.x, b.center.z - t.position.z)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sorted when the flight starts, not on every position update
@@ -72,6 +75,11 @@ export function AutopilotPanel() {
         <button type="button" className="btn ap-btn" onMouseDown={keepFocus} onClick={() => store.requestAssist()} title="Landing assist (0): to 100 ft, then you land">
           Land assist <kbd>0</kbd>
         </button>
+        {deckCapable && (
+          <button type="button" className="btn ap-btn" onMouseDown={keepFocus} disabled={t.onGround} onClick={() => store.requestCarrierLanding()} title="Carrier landing: flies the approach to the carrier ahead, lands on the deck and is caught by the wires">
+            Carrier landing
+          </button>
+        )}
       </div>
       {message && <div className="ap-message">{message}</div>}
     </div>

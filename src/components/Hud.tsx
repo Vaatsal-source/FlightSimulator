@@ -1,10 +1,11 @@
 import { getAircraft } from '../config/aircraftCatalog'
 import { getAircraftConfig } from '../config/aircraft'
-import { CAMERA_MODES, type CameraMode } from '../game/types'
+import { CAMERA_MODES, type CameraMode, type ChallengeProgress } from '../game/types'
 import { useAutopilotStore } from '../state/autopilotStore'
-import { useGameStore } from '../state/gameStore'
+import { useGameStore, type Units } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
+import { useStrikeStore } from '../state/strikeStore'
 import { ApproachIndicator } from './Approach'
 import { AtcPanel } from './AtcPanel'
 import { CoachPanel } from './Coach'
@@ -60,9 +61,28 @@ function HeadingTape({ heading }: { heading: number }) {
 }
 
 /** Heads-up display. Re-renders with telemetry; the root ignores the pointer. */
+/** Recon: the radar picture. Shows whether the aircraft is inside a radar's reach, the height to stay under, and how close the contact is to firm. */
+function RadarWarning({ radar, agl, position, units }: { radar: NonNullable<ChallengeProgress['radar']>; agl: number; position: { x: number; z: number }; units: Units }) {
+  const inCover = radar.sites.some((r) => Math.hypot(position.x - r.x, position.z - r.z) <= r.range)
+  const high = inCover && agl > radar.ceiling
+  const cls = high || radar.level > 0.02 ? 'alert' : inCover ? 'in-cover' : ''
+  return (
+    <div className={`radar-warning ${cls}`} data-testid="radar-warning">
+      <div className="rw-row">
+        <span>{high || radar.level > 0.02 ? 'RADAR: TRACKING' : inCover ? 'In radar cover' : 'Clear of radar'}</span>
+        <span>stay under {formatAltitude(radar.ceiling, units)} AGL</span>
+      </div>
+      <div className="rw-bar" role="progressbar" aria-label="Radar detection" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(radar.level * 100)}>
+        <div style={{ width: `${Math.min(1, radar.level) * 100}%` }} />
+      </div>
+    </div>
+  )
+}
+
 export function Hud() {
   const t = useTelemetry()
   const units = useGameStore((s) => s.settings.units)
+  const strike = useStrikeStore((s) => s.range)
   const cameraMode = useGameStore((s) => s.cameraMode)
   const setCameraMode = useGameStore((s) => s.setCameraMode)
   const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
@@ -121,6 +141,12 @@ export function Hud() {
                   <div style={{ width: `${Math.min(1, Math.max(0, c.fraction)) * 100}%` }} />
                 </div>
               )}
+              {strike && (
+                <div className="challenge-detail" data-testid="strike-status">
+                  {strike.destroyed ? 'Target destroyed' : `Munitions ${strike.munitions} left · U to release`}
+                </div>
+              )}
+              {c.radar && <RadarWarning radar={c.radar} agl={t.heightAboveGround} position={t.position} units={units} />}
               <div className="challenge-time">
                 {formatTime(c.elapsed)}
                 {c.timeLimit !== null ? ` / ${formatTime(c.timeLimit)}` : ''}

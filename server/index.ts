@@ -18,7 +18,7 @@ import { isIP } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { MAX_MESSAGE_BYTES, SERVER_TICK_HZ } from '../src/net/protocol'
 import { createApi } from './api'
-import { FileStore, MemoryStore, type PlayerStore } from './store'
+import { FileStore, MemoryStore, NameTakenError, type PlayerStore } from './store'
 import { PgStore } from './pgStore'
 import { installDnsFallback } from './dnsFallback'
 import { SkyServer, type ClientHandle, type Connection } from './SkyServer'
@@ -80,13 +80,16 @@ export class SkyHub {
   readonly skies: Record<SkyMode, SkyServer>
   /** Tokens checked a moment ago (by the connection that sent them), so the sky can look the name up without waiting. */
   private readonly verified = new Map<string, string>()
+  /** Tokens that are valid but whose pilot name another account holds. */
+  private readonly refused = new Set<string>()
 
-  constructor(private readonly authenticate: Authenticate, private readonly storeName?: (id: string, name: string) => string) {
+  constructor(private readonly authenticate: Authenticate, private readonly storeName?: (id: string, name: string) => string, nameReserved?: (name: string) => boolean) {
     const verify = (token: string) => this.verified.get(token) ?? null
+    const tokenRefused = (token: string) => this.refused.has(token)
     this.skies = {
-      free: new SkyServer({ mode: 'free', verifyToken: verify }),
-      race: new SkyServer({ mode: 'race', verifyToken: verify }),
-      dogfight: new SkyServer({ mode: 'dogfight', verifyToken: verify }),
+      free: new SkyServer({ mode: 'free', verifyToken: verify, tokenRefused, nameReserved }),
+      race: new SkyServer({ mode: 'race', verifyToken: verify, tokenRefused, nameReserved }),
+      dogfight: new SkyServer({ mode: 'dogfight', verifyToken: verify, tokenRefused, nameReserved }),
     }
   }
 
@@ -109,7 +112,12 @@ export class SkyHub {
               const who = await this.authenticate(msg.token)
               if (who) {
                 token = msg.token
-                this.verified.set(token, this.storeName ? this.storeName(who.id, who.username) : who.username)
+                try {
+                  this.verified.set(token, this.storeName ? this.storeName(who.id, who.username) : who.username)
+                } catch (e) {
+                  if (!(e instanceof NameTakenError)) throw e
+                  this.refused.add(token)
+                }
               }
             }
             // A frame that is not a hello still goes to a sky, which answers or counts it as a bad message.
@@ -120,7 +128,10 @@ export class SkyHub {
       },
       onClose: () => {
         chain = chain.then(() => {
-          if (token) this.verified.delete(token)
+          if (token) {
+            this.verified.delete(token)
+            this.refused.delete(token)
+          }
           target?.onClose()
         })
       },
@@ -149,7 +160,7 @@ export function startServer(port = PORT, options: ServerOptions = {}): {
   const store = options.store ?? (dataDir ? new FileStore(`${dataDir}/players.json`) : new MemoryStore())
   const authBase = process.env.NEON_AUTH_BASE_URL
   const authenticate: Authenticate = options.authenticate ?? (authBase ? neonVerifier(authBase) : async () => null)
-  const sky = new SkyHub(authenticate)
+  const sky = new SkyHub(authenticate, (id, name) => store.ensureAccount(id, name).username, (name) => !store.nameAvailable(name))
   const api = createApi({
     store,
     authenticate,

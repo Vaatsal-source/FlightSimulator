@@ -103,7 +103,7 @@ export type ClientMessage =
   | ({ t: 'pose'; seq: number } & PoseData)
   | { t: 'respawn' }
 
-export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT'
+export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT' | 'NAME_TAKEN'
 
 export const ERROR_CODES: readonly ErrorCode[] = [
   'SERVER_FULL',
@@ -113,6 +113,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   'NOT_JOINED',
   'AUTH_REQUIRED',
   'WRONG_AIRCRAFT',
+  'NAME_TAKEN',
 ]
 
 export type ServerMessage =

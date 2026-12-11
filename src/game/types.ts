@@ -92,6 +92,8 @@ export interface ChallengeProgress {
   status: ChallengeStatus
   /** Where the current step is, for the in-world beacon (missions). */
   target?: { x: number; z: number; radius: number } | null
+  /** A recon mission's radar picture: how close the pilot is to being detected (0..1), the radar sites, and the height to stay under (m AGL). */
+  radar?: { level: number; ceiling: number; sites: { x: number; z: number; range: number }[] } | null
 }
 
 /** How the UI should format a stat value (raw values are SI). */

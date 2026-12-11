@@ -120,6 +120,10 @@ export class LandingAssist {
   private autolandOn = false
   private phase: 'approach' | 'flare' | 'rollout' = 'approach'
   private groundTime = 0
+  /** A ship's deck: no flare (the wires want a firm touchdown), full power on touchdown in case of a bolter, a go-around if the wires miss. */
+  private deck = false
+  private touchdownSpeed = 0
+  private caught = false
   private readonly reverseAllowed: boolean
   private readonly retardHeight: number
   private readonly flareTau: number
@@ -183,6 +187,8 @@ export class LandingAssist {
     this.autolandOn = autoland
     this.phase = 'approach'
     this.groundTime = 0
+    this.deck = g.end.airport.class === 'carrier'
+    this.caught = false
     this.vsTarget = s.verticalSpeed
     this.controller.reset()
     this.cmd.speedPriority = false
@@ -249,7 +255,7 @@ export class LandingAssist {
       speedError > -STABLE.slow &&
       speedError < STABLE.fast &&
       -s.verticalSpeed < -pathVs + STABLE.extraSink
-    const h = s.heightAboveGround
+    const h = this.heightOver(s, end)
     this.unstableFor = h < GATE_HEIGHT && !stable ? this.unstableFor + dt : 0
     if (h < HANDOVER_HEIGHT && stable) {
       if (this.autolandOn) {
@@ -273,6 +279,11 @@ export class LandingAssist {
     return null
   }
 
+  /** Height above the touchdown surface: for an autoland on a ship that is the deck, not the sea below the stern (which is 45 m lower). */
+  private heightOver(s: AircraftState, end: RunwayEnd): number {
+    return this.deck && this.autolandOn ? Math.min(s.heightAboveGround, s.position.y - end.airport.elevation) : s.heightAboveGround
+  }
+
   /** Autoland below 100 ft: the flare, then (once on the ground) the rollout. */
   private flareAndRoll(
     s: AircraftState,
@@ -287,27 +298,55 @@ export class LandingAssist {
     if (this.phase === 'flare' && s.onGround) {
       this.phase = 'rollout'
       this.groundTime = 0
+      this.touchdownSpeed = s.groundSpeed
+      this.caught = false
       if (this.view) this.view.phase = 'rollout'
       return 'touchdown'
     }
     if (this.phase === 'flare') {
-      const h = Math.max(0, s.heightAboveGround)
+      const h = Math.max(0, this.heightOver(s, end))
       const pathVs = -s.groundSpeed * Math.tan(GLIDE_SLOPE_DEG * DEG)
       // The glide path's sink until the flare height, then a sink that falls with the height.
       const flareVs = -Math.max(FLARE_MIN_SINK, h / this.flareTau)
-      const want = Math.max(pathVs, flareVs)
+      // On a deck the glide path's sink is kept to the touchdown: the wires want a firm landing at the aiming point, not a float.
+      const want = this.deck ? pathVs : Math.max(pathVs, flareVs)
       this.vsTarget += clamp(want - this.vsTarget, -FLARE_SLEW * dt, FLARE_SLEW * dt)
       t.verticalSpeed = this.vsTarget
       t.speed = this.approachSpeed
       // Keep the runway heading: the crab is taken out of the nose only near the ground, as the wheels touch.
       t.headingDeg = (end.headingDeg - (h < 12 ? 0 : drift) - clamp(g.lateral / 40, -3, 3) + 720) % 360
       this.controller.apply(s, this.cmd, controls, dt)
-      if (h < this.retardHeight) controls.throttle = 0
+      if (h < this.retardHeight && !this.deck) controls.throttle = 0
       controls.speedbrake = 0
       return null
     }
     // Rollout: down on the runway.
     this.groundTime += dt
+    if (this.deck) {
+      // Full power until the wire has the aircraft (a bolter then flies off the bow), then the normal stop.
+      if (!this.caught && s.groundSpeed < this.touchdownSpeed - 12) this.caught = true
+      if (!this.caught) {
+        if (this.groundTime > 1.5) {
+          // The wires missed: go around.
+          this.goingAround = true
+          this.phase = 'approach'
+          this.vsTarget = Math.max(this.vsTarget, 0)
+          this.cmd.speedPriority = true
+          if (this.view) {
+            this.view.goingAround = true
+            this.view.phase = 'approach'
+          }
+          return 'goAround'
+        }
+        controls.throttle = 1
+        controls.brakes = 0
+        controls.speedbrake = 0
+        controls.reverse = 0
+        controls.yaw = clamp(wrap180(end.headingDeg - s.headingDeg) * ROLL_STEER, -1, 1)
+        controls.roll = 0
+        return null
+      }
+    }
     const trackErr = wrap180(trackDeg - end.headingDeg)
     void trackErr
     const wanted = end.headingDeg - clamp(g.lateral * ROLL_CENTRE_GAIN, -ROLL_MAX_OFFSET_DEG, ROLL_MAX_OFFSET_DEG)

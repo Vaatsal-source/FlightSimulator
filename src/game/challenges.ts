@@ -40,12 +40,17 @@ export interface Challenge {
   readonly approachAssists?: boolean
   /** The session tells a gate-to-gate mission how the arrival at the stand is going (the arrival ground phase, and whether the passengers are off). */
   setGate?(gate: { phase: string; deplaned: boolean }): void
+  /** The session tells a strike run how the range is going: the target destroyed, or every munition spent without hitting it. */
+  setStrike?(strike: { destroyed: boolean; outOfMunitions: boolean }): void
 }
 
 export const TAKEOFF_TARGET_AGL = 150
 /** Airborne this long before a lift-off counts (filters bounces). */
 const LIFTOFF_CONFIRM = 1
 const STOPPED_SPEED = 0.5
+/** Recon: seconds above the ceiling inside radar reach before the contact is firm, and seconds to lose it again below. */
+const DETECT_TIME = 6
+const DETECT_FADE_TIME = 10
 const KNOT = 0.514444
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -57,6 +62,7 @@ interface Description {
   fraction: number | null
   /** Where to go next (drawn as a beacon in the world). */
   target?: { x: number; z: number; radius: number }
+  radar?: ChallengeProgress['radar']
 }
 
 abstract class BaseChallenge implements Challenge {
@@ -98,6 +104,7 @@ abstract class BaseChallenge implements Challenge {
       detail: d.detail,
       fraction: d.fraction === null ? null : clamp(d.fraction, 0, 1),
       target: d.target ?? null,
+      radar: d.radar ?? null,
       elapsed: this.elapsed,
       timeLimit: this.timeLimit,
       status: this.result ? (this.result.outcome === 'success' ? 'success' : 'failure') : 'active',
@@ -571,6 +578,9 @@ class MissionChallenge extends BaseChallenge {
   private readonly stages: MissionStage[]
   private readonly hardSink: number
   private gate: { phase: string; deplaned: boolean } | null = null
+  /** Recon: how close the radars are to a firm contact on the aircraft (0..1). */
+  private detection = 0
+  private strike = { destroyed: false, outOfMunitions: false }
 
   constructor(
     private readonly job: Job,
@@ -591,10 +601,30 @@ class MissionChallenge extends BaseChallenge {
     this.gate = gate
   }
 
+  setStrike(strike: { destroyed: boolean; outOfMunitions: boolean }): void {
+    this.strike = strike
+  }
+
   /** The point a search stage wants: fixed, or where its ship is now. */
-  private reachPoint(stage: Extract<MissionStage, { type: 'reach' }>): { x: number; z: number } {
+  private reachPoint(stage: Extract<MissionStage, { type: 'reach' | 'strike' }>): { x: number; z: number } {
+    if (stage.type === 'strike') return stage
     const ship = stage.ship === undefined ? undefined : maritimeRoutes()[stage.ship]
     return ship ? shipPositionAt(ship, this.simT) : stage
+  }
+
+  /**
+   * Recon: a radar sees an aircraft inside its reach that is flying above the ceiling. The contact builds over a few seconds and fades
+   * when the pilot gets back below the ceiling or out of range; a full contact ends the mission. True when it just did.
+   */
+  private watchRadars(state: AircraftState, dt: number): boolean {
+    const plan = this.job.mission!
+    if (!plan.radars?.length) return false
+    const ceiling = plan.ceiling ?? 150
+    const seen = !state.onGround && state.heightAboveGround > ceiling && plan.radars.some((r) => Math.hypot(state.position.x - r.x, state.position.z - r.z) <= r.range)
+    this.detection = clamp(this.detection + (seen ? dt / DETECT_TIME : -dt / DETECT_FADE_TIME), 0, 1)
+    if (this.detection < 1) return false
+    this.fail('Detected by radar', `You flew above ${ceiling} m inside radar coverage and were picked up`)
+    return true
   }
 
   private advance(): void {
@@ -611,6 +641,7 @@ class MissionChallenge extends BaseChallenge {
     this.pos = { x, z }
     this.simT = state.simTime
     if (state.heightAboveGround > 5) this.airborne = true
+    if (this.watchRadars(state, dt)) return
     if (!state.onGround) this.maxBank = Math.max(this.maxBank, Math.abs(state.bankDeg))
     if (Math.hypot(x - this.anchor.center.x, z - this.anchor.center.z) > 2500) this.leftAnchor = true
     const stage = this.stage
@@ -619,6 +650,27 @@ class MissionChallenge extends BaseChallenge {
       this.stoppedFor = state.onGround && state.groundSpeed < STOPPED_SPEED ? this.stoppedFor + dt : 0
       this.loading = Math.max(0, this.loading - dt)
       if (this.loading === 0) this.advance()
+      this.prevVerticalSpeed = state.verticalSpeed
+      return
+    }
+
+    if (stage.type === 'strike') {
+      if (this.strike.destroyed) {
+        this.advance()
+        return
+      }
+      if (this.strike.outOfMunitions) {
+        this.fail('Target missed', 'Every munition was released and the range target is still standing')
+        return
+      }
+      if (state.onGround && this.airborne) {
+        const rw = runwayAt(x, z)
+        if (rw?.airport.id === this.anchor.id) this.airborne = false
+        else {
+          this.fail('Landed away from the mission', `You came down ${rw ? `at ${rw.airport.name}` : 'in the open'} before the target was hit`)
+          return
+        }
+      }
       this.prevVerticalSpeed = state.verticalSpeed
       return
     }
@@ -708,12 +760,16 @@ class MissionChallenge extends BaseChallenge {
       return { objective: parked ? 'Open the doors and deplane the passengers' : 'Vacate the runway, taxi to the gate and park', detail: `Follow the ground panel, ${clock}`, fraction: (this.idx + (parked ? 0.9 : 0.6)) / this.stages.length }
     }
     if (this.touchedDown && stage.type === 'land') return { objective: 'Brake to a full stop (hold B)', detail: `${stage.label}, ${clock}`, fraction: (this.idx + 0.8) / this.stages.length }
+    const radar = this.job.mission!.radars?.length
+      ? { level: this.detection, ceiling: this.job.mission!.ceiling ?? 150, sites: this.job.mission!.radars! }
+      : null
     const extra = stage.type === 'reach' && this.dwell > 0 ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
     return {
       objective: stage.label,
       detail: `${this.job.mission!.title}. ${step}, ${km} km to go${extra}, ${clock}`,
       fraction: this.idx / this.stages.length,
-      target: { x: t.x, z: t.z, radius: stage.type === 'reach' ? stage.radius : 300 },
+      target: { x: t.x, z: t.z, radius: stage.type === 'reach' ? stage.radius : stage.type === 'strike' ? 120 : 300 },
+      radar,
     }
   }
 }

@@ -144,6 +144,12 @@ export const MISSION_NEEDS: Record<MissionKind, string[]> = {
   vipCharter: ['cpl'],
   airlinePassenger: ['cpl'],
   gatePassenger: ['cpl'],
+  soaring: ['glider'],
+  aerialSurvey: ['ppl'],
+  seaCharter: ['seaplane'],
+  airPatrol: ['military'],
+  strikeRun: ['military'],
+  recon: ['military'],
 }
 
 /** Licences an aircraft needs in Career mode (none for the starter aircraft). */

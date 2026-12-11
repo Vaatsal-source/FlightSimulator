@@ -603,6 +603,8 @@ export function GameUI() {
   const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
   // The dogfight (online or against the AI) is about the fight: no airport tasks.
   const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && (s.status === 'inSky' || s.status === 'reconnecting'))
+  // Career missions are flown by hand: no autopilot panel.
+  const inMission = useGameStore((s) => s.mode === 'job' && !!s.job?.mission)
   const online = useMultiplayerStore(
     (s) => s.status === 'inSky' || s.status === 'reconnecting' || s.connectionLost,
   )
@@ -623,7 +625,7 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
-          {showHud && !inDogfight && <AutopilotPanel />}
+          {showHud && !inDogfight && !inMission && <AutopilotPanel />}
           {showInstruments && <InstrumentPanel />}
           <GroundOpsPanel />
           <GliderVario />

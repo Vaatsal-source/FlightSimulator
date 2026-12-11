@@ -15,6 +15,8 @@ export type MissionStage =
   | { type: 'land'; airportId: string; label: string; gate?: boolean }
   /** Fly within `radius` of the point, at most `maxAgl` above the ground, for `dwell` seconds. */
   | { type: 'reach'; x: number; z: number; radius: number; maxAgl: number; dwell: number; label: string; ship?: number }
+  /** Destroy the range target at the point with the practice munitions (key U). */
+  | { type: 'strike'; x: number; z: number; label: string }
 
 export interface MissionPlan {
   kind: MissionKind
@@ -29,6 +31,9 @@ export interface MissionPlan {
   urgency: number
   /** A gate-to-gate flight: it starts cold and dark at the stand (gate departure) and ends parked at the destination gate (gate arrival). */
   gate?: boolean
+  /** Recon: radar sites watching the route, and the height above the ground (m) to stay under to keep out of their sight. */
+  radars?: { x: number; z: number; range: number }[]
+  ceiling?: number
 }
 
 export const MISSION_LABEL: Record<MissionKind, string> = {
@@ -39,9 +44,29 @@ export const MISSION_LABEL: Record<MissionKind, string> = {
   vipCharter: 'VIP charter',
   airlinePassenger: 'Airline passenger service',
   gatePassenger: 'Gate-to-gate passenger flight',
+  soaring: 'Cross-country soaring',
+  aerialSurvey: 'Aerial survey',
+  seaCharter: 'Seaplane charter',
+  airPatrol: 'Combat air patrol',
+  strikeRun: 'Strike run',
+  recon: 'Low-level recon',
 }
 
 const AIRLINERS: AircraftId[] = ['a220', 'a320', 'a350']
+const FIGHTERS: AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23']
+
+/** Military Aviator missions: flown only out of a military air base or from an aircraft carrier. */
+export const MILITARY_KINDS: readonly MissionKind[] = ['airPatrol', 'strikeRun', 'recon']
+export const isMilitaryBase = (a: AirportDef): boolean => a.class === 'military' || a.class === 'carrier'
+
+/** The military air bases and carriers this aircraft can operate from. */
+export function militaryBases(id: AircraftId): AirportDef[] {
+  const ac = getAircraft(id)
+  return AIRPORTS.filter((a) => isMilitaryBase(a) && runwayNeeded(ac, a.class) !== Infinity && longestRunway(a) >= runwayNeeded(ac, a.class))
+}
+
+/** Recon: the height to stay under (m above the ground), the photo points' distance out and the radars' reach (m). */
+const RECON_CEILING = 150
 
 /** Which missions each aircraft can fly. */
 export function missionKindsFor(id: AircraftId): MissionKind[] {
@@ -49,7 +74,10 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'trainer':
       return ['medevac', 'searchRescue', 'firefighting', 'remoteCargo']
     case 'seaplane':
-      return ['medevac', 'searchRescue', 'firefighting', 'remoteCargo']
+      return ['medevac', 'searchRescue', 'firefighting', 'remoteCargo', 'seaCharter', 'aerialSurvey']
+    case 'glider':
+    case 'perlan':
+      return ['soaring', 'aerialSurvey']
     case 'c17':
       return ['searchRescue', 'firefighting', 'remoteCargo']
     case 'global8000':
@@ -60,7 +88,7 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'a350':
       return ['vipCharter', 'airlinePassenger', 'gatePassenger', ...(AIRLINERS.includes(id) ? (['remoteCargo'] as MissionKind[]) : [])]
     default:
-      return []
+      return FIGHTERS.includes(id) ? ['airPatrol', 'strikeRun', 'recon'] : []
   }
 }
 
@@ -106,6 +134,12 @@ const SIGHT_AGL = 700
 
 /** One mission of `kind` for the aircraft starting at `from`, or null when the map offers no suitable field. */
 export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: AirportDef, rng: () => number, serial: number): Job | null {
+  if (MILITARY_KINDS.includes(kind) && !isMilitaryBase(from)) {
+    // Military work starts at the nearest air base or carrier, never at a civil field.
+    const base = militaryBases(aircraftId).sort((p, q) => dist(p.center, from.center) - dist(q.center, from.center))[0]
+    if (!base) return null
+    from = base
+  }
   const fields = usable(aircraftId).filter((a) => a.id !== from.id && dist(a.center, from.center) >= 10_000)
   const id = `${kind}-${from.id}-${serial}`
   let stages: MissionStage[]
@@ -199,6 +233,79 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     const seats = aircraftId === 'a350' ? [180, 300] : aircraftId === 'a320' ? [90, 150] : [60, 120]
     payload = `${seats[0] + Math.floor(rng() * (seats[1] - seats[0]))} passengers`
     slack = 1.7
+  } else if (kind === 'soaring') {
+    // A glider has no engine: a short task out and back, a turn point it can reach on a glide.
+    const tp = around(from.center, 4500 + rng() * 3000, rng)
+    const tp2 = around(tp, 3000 + rng() * 2000, rng)
+    stages = [
+      { type: 'reach', ...tp, radius: 900, maxAgl: 4000, dwell: 2, label: 'Round the first turn point' },
+      { type: 'reach', ...tp2, radius: 900, maxAgl: 4000, dwell: 2, label: 'Round the second turn point' },
+      { type: 'land', airportId: from.id, label: `Land back at ${from.name}` },
+    ]
+    plan = { title: `Soaring task from ${from.name}`, briefing: 'A cross-country soaring task. Find lift to stay up, round both turn points and glide home. Land gently on the runway.', comfort: 0.3, urgency: 0.2 }
+    payload = 'Soaring task'
+    slack = 2.4
+  } else if (kind === 'aerialSurvey') {
+    const a = around(from.center, 4000 + rng() * 3000, rng)
+    const b = around(a, 3000 + rng() * 2500, rng)
+    stages = [
+      { type: 'reach', ...a, radius: 700, maxAgl: 1200, dwell: 4, label: 'Survey the first site: fly over it' },
+      { type: 'reach', ...b, radius: 700, maxAgl: 1200, dwell: 4, label: 'Survey the second site: fly over it' },
+      { type: 'land', airportId: from.id, label: `Return to ${from.name}` },
+    ]
+    plan = { title: `Aerial survey from ${from.name}`, briefing: 'Photograph two sites for the survey team: fly over each one at a steady height, then come home.', comfort: 0.5, urgency: 0.15 }
+    payload = 'Survey camera'
+    slack = 2.2
+  } else if (kind === 'seaCharter') {
+    const ports = fields.filter((a) => a.class === 'seaport')
+    const dest = pick(ports, rng)
+    if (!dest) return null
+    stages = [{ type: 'land', airportId: dest.id, label: `Alight at ${dest.name}` }]
+    plan = { title: `Seaplane charter to ${dest.name}`, briefing: 'Fly your passengers to the harbour and put the floats down gently on the water.', comfort: 1.3, urgency: 0.3 }
+    jobKind = 'passengers'
+    payload = pick(['Two fishing guides', 'A honeymoon couple', 'A surveyor and gear', 'Three hikers'], rng)
+    slack = 1.5
+  } else if (kind === 'airPatrol') {
+    const a = around(from.center, 25_000 + rng() * 10_000, rng)
+    const b = around(a, 20_000 + rng() * 10_000, rng)
+    const c = around(b, 20_000 + rng() * 10_000, rng)
+    const leg = (p: { x: number; z: number }, n: number): MissionStage => ({ type: 'reach', ...p, radius: 2500, maxAgl: 20_000, dwell: 1, label: `Patrol point ${n}: fly through it` })
+    stages = [leg(a, 1), leg(b, 2), leg(c, 3), { type: 'land', airportId: from.id, label: `Recover at ${from.name}` }]
+    plan = { title: `Air patrol out of ${from.name}`, briefing: 'Fly the combat air patrol track through three points, then land back at base.', comfort: 0, urgency: 0.5 }
+    payload = 'Air patrol'
+    slack = 1.9
+  } else if (kind === 'strikeRun') {
+    const target = around(from.center, 30_000 + rng() * 15_000, rng)
+    stages = [
+      { type: 'strike', ...target, label: 'Hit the range target: line up, then release a munition with U' },
+      { type: 'land', airportId: from.id, label: `Recover at ${from.name}` },
+    ]
+    plan = { title: `Strike run from ${from.name}`, briefing: 'Fly out to the bombing range and destroy the target with your practice munitions (U to release, four carried), then return to base.', comfort: 0, urgency: 0.6 }
+    payload = 'Range strike'
+    slack = 1.9
+  } else if (kind === 'recon') {
+    // Two photo points out past a ring of radar sites. The pilot stays under the ceiling to slip under their coverage.
+    const a = around(from.center, 22_000 + rng() * 8000, rng)
+    const b = around(a, 9000 + rng() * 5000, rng)
+    const radars: { x: number; z: number; range: number }[] = []
+    for (const p of [a, b]) {
+      const site = around(p, 3000 + rng() * 3000, rng)
+      // The base itself stays clear of every radar, so the climb-out and the recovery are unseen.
+      const range = Math.min(9000 + rng() * 5000, dist(site, from.center) - 4000)
+      if (range > 3000) radars.push({ ...site, range })
+    }
+    const photo = (p: { x: number; z: number }, n: number): MissionStage => ({ type: 'reach', ...p, radius: 600, maxAgl: RECON_CEILING, dwell: 2, label: `Photograph target ${n}: fly over it below ${RECON_CEILING} m` })
+    stages = [photo(a, 1), photo(b, 2), { type: 'land', airportId: from.id, label: `Recover at ${from.name}` }]
+    plan = {
+      title: `Recon out of ${from.name}`,
+      briefing: `Photograph two sites behind enemy radar cover. Stay below ${RECON_CEILING} m above the ground inside the red radar rings or you will be detected.`,
+      comfort: 0,
+      urgency: 0.4,
+      radars,
+      ceiling: RECON_CEILING,
+    }
+    payload = 'Recon cameras'
+    slack = 2
   } else {
     const dest = pick(fields.filter((a) => a.class === 'international' || a.class === 'regional'), rng)
     if (!dest) return null

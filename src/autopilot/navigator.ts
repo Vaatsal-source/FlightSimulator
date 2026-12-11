@@ -57,6 +57,7 @@ export type NavEvent = 'engageAssist' | 'missed'
 export class Navigator {
   private readonly id: AircraftId
   private readonly minRunway: number
+  private readonly minDeck: number | undefined
   private end: RunwayEnd | null = null
   private cruiseAltitude = 0
   private cruiseSpeed = 0
@@ -67,6 +68,7 @@ export class Navigator {
   constructor(aircraftId: AircraftId) {
     this.id = aircraftId
     this.minRunway = getAircraft(aircraftId).minRunway
+    this.minDeck = getAircraft(aircraftId).minDeck
   }
 
   get active(): boolean {
@@ -97,12 +99,17 @@ export class Navigator {
       return direct + turn * 90
     }
     for (const end of runwayEnds(airport)) {
-      if (end.runway.def.length < this.minRunway) continue
+      if (end.runway.def.length < this.need(end)) continue
       const c = cost(end)
       if (!best || c < best.cost) best = { end, cost: c }
     }
-    if (prefer && prefer.airport.id === airportId && prefer.runway.def.length >= this.minRunway && best && cost(prefer) <= best.cost + 4000) return prefer
+    if (prefer && prefer.airport.id === airportId && prefer.runway.def.length >= this.need(prefer) && best && cost(prefer) <= best.cost + 4000) return prefer
     return best ? best.end : null
+  }
+
+  /** The length this aircraft needs on an end: the deck minimum on a ship. */
+  private need(end: RunwayEnd): number {
+    return end.airport.class === 'carrier' ? (this.minDeck ?? Infinity) : this.minRunway
   }
 
   /** Start; returns why it cannot, or null when engaged. */

@@ -5,7 +5,7 @@
 
 import { create } from 'zustand'
 import type { AircraftId } from '../config/aircraftCatalog'
-import { ApiError, fetchMe, leagueSubmit, pushProgress, saveAvatar } from './api'
+import { ApiError, fetchMe, leagueSubmit, nameAvailable, pushProgress, saveAvatar } from './api'
 import { imageToAvatar } from './avatar'
 import { currentUser, getToken, signIn, signOut, signUp } from './neonAuth'
 import {
@@ -18,6 +18,7 @@ import {
   type FlightSummary,
   type Outcome,
 } from './progress'
+import { withCreatorLicences } from './creator'
 import { emptyProgress, type MissionKind, type PlayerProgress, type RaceKind } from './types'
 
 const PROGRESS_KEY = 'flysim-career-v1'
@@ -143,9 +144,15 @@ export const useCareerStore = create<CareerState>()((set, get) => {
           set({ avatar: me.user.avatar })
         } else if (get().avatar) void saveAvatar(token, get().avatar).catch(() => {})
       }
-    } catch {
+    } catch (e) {
+      // The name belongs to another pilot: this sign-in is refused (the account is signed out again).
+      if (e instanceof ApiError && e.status === 409) {
+        void signOut()
+        throw e
+      }
       // offline: the device copy is kept and pushed later
     }
+    progress = withCreatorLicences(progress, username)
     writeJson(PROGRESS_KEY, progress)
     set({ user, progress, sync: 'saving', error: null })
     schedulePush()
@@ -173,7 +180,13 @@ export const useCareerStore = create<CareerState>()((set, get) => {
     error: null,
     busy: false,
 
-    register: (email, password, username) => run(() => signUp(email, password, username))(),
+    register: async (email, password, username) => {
+      if (!(await nameAvailable(username))) {
+        set({ error: 'That pilot name is already taken: choose another one' })
+        return false
+      }
+      return run(() => signUp(email, password, username))()
+    },
     login: (email, password) => run(() => signIn(email, password))(),
     logout: () => {
       if (pushTimer) clearTimeout(pushTimer)
@@ -205,7 +218,7 @@ export const useCareerStore = create<CareerState>()((set, get) => {
         const token = await getToken()
         if (!token) throw new ApiError('Signed out', 401)
         const me = await fetchMe(token)
-        const progress = mergeProgress(get().progress, me.progress)
+        const progress = withCreatorLicences(mergeProgress(get().progress, me.progress), who.name)
         if (me.user.avatar) {
           writeJson(AVATAR_KEY, me.user.avatar)
           set({ avatar: me.user.avatar })
@@ -213,8 +226,12 @@ export const useCareerStore = create<CareerState>()((set, get) => {
         writeJson(PROGRESS_KEY, progress)
         set({ user: { username: who.name }, progress, sync: 'synced' })
         schedulePush()
-      } catch {
-        set({ sync: 'offline' })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          void signOut()
+          writeJson(SESSION_KEY, null)
+          set({ user: null, sync: 'guest', error: e.message })
+        } else set({ sync: 'offline' })
       }
     },
     setAvatar: async (file) => {

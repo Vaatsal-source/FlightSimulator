@@ -6,9 +6,22 @@
 
 import type { AircraftId } from '../config/aircraftCatalog'
 
-export type MissionKind = 'medevac' | 'searchRescue' | 'firefighting' | 'remoteCargo' | 'vipCharter' | 'airlinePassenger' | 'gatePassenger'
+export type MissionKind =
+  | 'medevac'
+  | 'searchRescue'
+  | 'firefighting'
+  | 'remoteCargo'
+  | 'vipCharter'
+  | 'airlinePassenger'
+  | 'gatePassenger'
+  | 'soaring'
+  | 'aerialSurvey'
+  | 'seaCharter'
+  | 'airPatrol'
+  | 'strikeRun'
+  | 'recon'
 
-export const MISSION_KINDS: readonly MissionKind[] = ['medevac', 'searchRescue', 'firefighting', 'remoteCargo', 'vipCharter', 'airlinePassenger', 'gatePassenger']
+export const MISSION_KINDS: readonly MissionKind[] = ['medevac', 'searchRescue', 'firefighting', 'remoteCargo', 'vipCharter', 'airlinePassenger', 'gatePassenger', 'soaring', 'aerialSurvey', 'seaCharter', 'airPatrol', 'strikeRun', 'recon']
 
 export type RaceKind = 'reno' | 'rally'
 
@@ -100,7 +113,7 @@ export function emptyStats(): CareerStats {
     maxSpeedMs: 0,
     maxMach: 0,
     jobsDone: 0,
-    missionsDone: { medevac: 0, searchRescue: 0, firefighting: 0, remoteCargo: 0, vipCharter: 0, airlinePassenger: 0, gatePassenger: 0 },
+    missionsDone: { medevac: 0, searchRescue: 0, firefighting: 0, remoteCargo: 0, vipCharter: 0, airlinePassenger: 0, gatePassenger: 0, soaring: 0, aerialSurvey: 0, seaCharter: 0, airPatrol: 0, strikeRun: 0, recon: 0 },
     missionsFailed: 0,
     racesFinished: 0,
     racesWon: 0,

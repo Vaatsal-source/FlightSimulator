@@ -39,6 +39,12 @@ export const MISSION_XP: Record<MissionKind, number> = {
   airlinePassenger: 280,
   /** A gate-to-gate flight is the whole job: boarding, pushback and taxi, the flight, the taxi in and the deplaning. */
   gatePassenger: 420,
+  soaring: 300,
+  aerialSurvey: 240,
+  seaCharter: 260,
+  airPatrol: 360,
+  strikeRun: 400,
+  recon: 380,
 }
 
 /** A mission's XP: the base scaled by how well it was flown (a score of 0..1000 gives 50% to 150%). */

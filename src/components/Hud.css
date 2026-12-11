@@ -57,6 +57,12 @@
 .challenge-detail { color: var(--text-dim); font-size: 0.85rem; }
 .challenge-bar { height: 6px; margin: 6px 0; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
 .challenge-bar > div { height: 100%; background: var(--accent); transition: width 0.2s; }
+.radar-warning { margin: 6px 0; font-size: 0.8rem; }
+.radar-warning .rw-row { display: flex; justify-content: space-between; color: var(--text-dim); }
+.radar-warning.in-cover .rw-row { color: #ffb347; }
+.radar-warning.alert .rw-row { color: var(--danger); font-weight: 700; }
+.radar-warning .rw-bar { height: 6px; margin-top: 3px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
+.radar-warning .rw-bar > div { height: 100%; background: #ff5a4a; transition: width 0.2s; }
 .challenge-time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-dim); }
 
 .hud-alerts {

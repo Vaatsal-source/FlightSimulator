@@ -3,6 +3,7 @@
  * place that listens for these keys, so UI components must not add their own.
  */
 
+import { useStrikeStore } from '../state/strikeStore'
 import { useEffect } from 'react'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useAtcStore } from '../state/atcStore'
@@ -57,7 +58,11 @@ export function handleHotkey(code: string): boolean {
   else if (code === 'KeyI') s.toggleInstruments()
   else if (code === 'KeyM') s.openOverlay('map')
   else if (code === 'Backquote') useAtcStore.getState().toggleOpen()
-  else if (code === 'KeyU') fireMissile()
+  // U: a missile in the dogfight, a practice munition on the strike run's range.
+  else if (code === 'KeyU') {
+    if (useStrikeStore.getState().range) useStrikeStore.getState().requestRelease()
+    else fireMissile()
+  }
   else if (code === 'KeyO') dropFlares()
   else if (/^(Digit|Numpad)[0789]$/.test(code) && inDogfight()) return true
   else if (code === 'Digit0' || code === 'Numpad0') useAutopilotStore.getState().requestAssist()

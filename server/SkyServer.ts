@@ -65,6 +65,10 @@ export interface SkyServerOptions {
   mode?: SkyMode
   /** Name behind a sign-in token, or null when it is not valid. Race and dogfight skies need one. */
   verifyToken?: (token: string) => string | null
+  /** True when a sign-in token is valid but its pilot name belongs to another account (the pilot is refused). */
+  tokenRefused?: (token: string) => boolean
+  /** True when the name belongs to a registered pilot, so a guest cannot fly under it. */
+  nameReserved?: (name: string) => boolean
 }
 
 /** A pose older than this neither collides nor earns airborne time. */
@@ -176,6 +180,8 @@ export class SkyServer {
   private tickCount = 0
   private readonly mode: SkyMode
   private readonly verifyToken: ((token: string) => string | null) | null
+  private readonly tokenRefused: ((token: string) => boolean) | null
+  private readonly nameReserved: ((name: string) => boolean) | null
   private readonly gates = renoRace('trainer', 'central', 3).race!.gates
   private readonly gateGround = getAirport('central').elevation
   private raceRound = 1
@@ -187,6 +193,8 @@ export class SkyServer {
   constructor(opts: SkyServerOptions = {}) {
     this.mode = opts.mode ?? 'free'
     this.verifyToken = opts.verifyToken ?? null
+    this.tokenRefused = opts.tokenRefused ?? null
+    this.nameReserved = opts.nameReserved ?? null
     this.now = opts.now ?? Date.now
     this.joinLimit = opts.joinLimit ?? 20
     this.joinWindowMs = opts.joinWindowMs ?? 60_000
@@ -302,18 +310,27 @@ export class SkyServer {
         if (!this.allowJoin(p.ip, now)) return this.error(p, 'RATE_LIMITED', 'Too many attempts, wait a minute')
         if (msg.v !== PROTOCOL_VERSION) return this.error(p, 'VERSION_MISMATCH', 'Please reload the page')
         if (this.players.length >= this.maxPlayers) return this.error(p, 'SERVER_FULL', 'The sky is full, try later')
+        if (msg.token && this.tokenRefused?.(msg.token)) return this.error(p, 'NAME_TAKEN', 'That pilot name belongs to another account')
         let name = msg.name
+        let signedIn = false
         if (this.mode !== 'free') {
           const user = msg.token && this.verifyToken ? this.verifyToken(msg.token) : null
           if (!user) return this.error(p, 'AUTH_REQUIRED', 'Sign in to play this mode')
           name = user.slice(0, 16)
+          signedIn = true
           const allowed = this.mode === 'dogfight' ? isFighter(msg.aircraftId) : (RACE_AIRCRAFT.reno as readonly string[]).includes(msg.aircraftId)
           if (!allowed) return this.error(p, 'WRONG_AIRCRAFT', this.mode === 'dogfight' ? 'Dogfights are flown in fighter jets' : 'The Reno race is flown in the trainer or a fighter')
         } else if (msg.token && this.verifyToken) {
           // A signed-in pilot flies under their account name, so nobody can pose as them.
           const user = this.verifyToken(msg.token)
-          if (user) name = user.slice(0, 16)
+          if (user) {
+            name = user.slice(0, 16)
+            signedIn = true
+          }
         }
+        // One pilot per name in a sky, and a guest cannot take a registered pilot's name.
+        const key = name.trim().toLowerCase()
+        if (this.players.some((o) => o.joined && o.name.trim().toLowerCase() === key) || (!signedIn && this.nameReserved?.(name))) return this.error(p, 'NAME_TAKEN', 'That pilot name is already in use')
         this.enter(p, name, msg.aircraftId, now)
         return
       }

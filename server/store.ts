@@ -26,9 +26,23 @@ export interface LeagueEntry {
   at: number
 }
 
+/** A pilot name belongs to one account (compared without regard to case or surrounding spaces). */
+export class NameTakenError extends Error {
+  constructor(readonly username: string) {
+    super('That pilot name is already taken')
+  }
+}
+
+export const nameKey = (username: string): string => username.trim().toLowerCase()
+
 export interface PlayerStore {
-  /** The account for a Neon Auth user: made on first sight, and its display name kept current. */
+  /**
+   * The account for a Neon Auth user: made on first sight, and its display name kept current. A new account cannot take a name another
+   * account holds (throws NameTakenError); an existing account keeps its name if the new one is taken.
+   */
   ensureAccount(id: string, username: string, now?: number): Account
+  /** Whether no account other than `exceptId` holds the name. */
+  nameAvailable(username: string, exceptId?: string): boolean
   findById(id: string): Account | null
   setAvatar(id: string, avatar: string | null): boolean
   /** Merge the given progress into the stored one (nothing is lost); returns what is stored. */
@@ -54,16 +68,22 @@ export class MemoryStore implements PlayerStore {
   ensureAccount(id: string, username: string, now = Date.now()): Account {
     const old = this.data.accounts[id]
     if (old) {
-      if (old.username !== username) {
+      if (old.username !== username && this.nameAvailable(username, id)) {
         old.username = username
         this.changed()
       }
       return old
     }
+    if (!this.nameAvailable(username)) throw new NameTakenError(username)
     const account: Account = { id, username, createdAt: now, progress: emptyProgress() }
     this.data.accounts[id] = account
     this.changed()
     return account
+  }
+
+  nameAvailable(username: string, exceptId?: string): boolean {
+    const key = nameKey(username)
+    return !Object.values(this.data.accounts).some((a) => a.id !== exceptId && nameKey(a.username) === key)
   }
 
   findById(id: string): Account | null {

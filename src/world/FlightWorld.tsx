@@ -19,6 +19,7 @@ import { CombatEffects } from './effects/CombatEffects'
 import { SonicEffects } from './effects/SonicEffects'
 import { WaterSpray } from './effects/WaterSpray'
 import { WaterWash } from './effects/WaterWash'
+import { StrikeRangeView } from './effects/StrikeRangeView'
 import { Storm } from './effects/Storm'
 import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
@@ -106,6 +107,7 @@ function WorldContent({
       <SonicEffects renderState={renderState} />
       <WaterSpray renderState={renderState} />
       <WaterWash renderState={renderState} terrain={terrain} />
+      <StrikeRangeView terrain={terrain} />
       {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}

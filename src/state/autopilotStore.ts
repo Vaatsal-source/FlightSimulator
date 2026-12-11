@@ -29,6 +29,8 @@ export interface AutopilotState {
   assistRequests: number
   /** The same for autoland (key 9): the assist, but it also flares, lands and rolls out. */
   autolandRequests: number
+  /** The carrier landing button: an autoland on the carrier ahead (and only a carrier). */
+  carrierRequests: number
   /** Auto take-off (key 8): presses, and what it is doing (null when off). */
   takeoffRequests: number
   takeoff: TakeoffView | null
@@ -43,6 +45,7 @@ export interface AutopilotState {
   setNavTarget(airportId: string | null): void
   setNavAutoland(on: boolean): void
   requestAutoland(): void
+  requestCarrierLanding(): void
   toggleAp(): void
   toggleAthr(): void
   setVertical(mode: VerticalMode): void
@@ -76,6 +79,7 @@ export const useAutopilotStore = create<AutopilotState>()((set) => ({
   assist: null,
   assistRequests: 0,
   autolandRequests: 0,
+  carrierRequests: 0,
   takeoffRequests: 0,
   takeoff: null,
   navRequests: 0,
@@ -88,6 +92,7 @@ export const useAutopilotStore = create<AutopilotState>()((set) => ({
   requestTakeoff: () => set((s) => ({ takeoffRequests: s.takeoffRequests + 1 })),
   requestAssist: () => set((s) => ({ assistRequests: s.assistRequests + 1 })),
   requestAutoland: () => set((s) => ({ autolandRequests: s.autolandRequests + 1 })),
+  requestCarrierLanding: () => set((s) => ({ carrierRequests: s.carrierRequests + 1 })),
   toggleAp: () => set((s) => ({ ap: !s.ap, message: s.ap ? s.message : null })),
   toggleAthr: () => set((s) => ({ athr: !s.athr, message: s.athr ? s.message : null })),
   // A new V/S starts from the current vertical speed (the session keeps it following until then).

@@ -40,6 +40,17 @@ describe('the HTTP API', () => {
     expect((await post('/api/login', { username: 'Maverick', password: 'goose1234' })).status).toBe(404)
   })
 
+  it('gives each pilot name to one account only (case does not matter)', async () => {
+    const mine = tokenFor('m1', 'Maverick')
+    expect((await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${mine}` } })).status).toBe(200)
+    expect(((await (await fetch(`${base}/api/name-available?name=maverick`)).json()) as { available: boolean }).available).toBe(false)
+    expect(((await (await fetch(`${base}/api/name-available?name=Goose`)).json()) as { available: boolean }).available).toBe(true)
+    const copy = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${tokenFor('m2', 'MAVERICK')}` } })
+    expect(copy.status).toBe(409)
+    // The owner can still sign in.
+    expect((await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${mine}` } })).status).toBe(200)
+  })
+
   it('stores progress for the signed-in pilot only, and merges rather than overwrites', async () => {
     const token = tokenFor('u2', 'Iceman')
     const progress = recordFlight(emptyProgress(), { aircraft: 'trainer', airSeconds: 600, distanceM: 1000, maxAltitudeM: 800, maxSpeedMs: 60, maxMach: 0.2, landings: [], crashed: false, jobDone: false, title: 't', score: null }, 5).progress

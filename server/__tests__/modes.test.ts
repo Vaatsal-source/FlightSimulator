@@ -3,6 +3,7 @@ import { DOGFIGHT_KILL_TARGET, encode, GUN_DAMAGE, parseServerMessage, PROTOCOL_
 import { renoRace } from '../../src/game/races'
 import { getAirport } from '../../src/config/airports'
 import { SkyHub } from '../index'
+import { NameTakenError } from '../store'
 import { SkyServer, type ClientHandle } from '../SkyServer'
 
 let clock = 0
@@ -200,5 +201,31 @@ describe('hub', () => {
     await new Promise((r) => setTimeout(r, 10))
     expect(g.last('welcome')).toBeDefined()
     expect(hub.skies.free.playerCount).toBe(1)
+  })
+})
+
+describe('one pilot per name', () => {
+  it('refuses a second pilot with the same name in a sky, whatever the case', () => {
+    const s = server('free')
+    expect(join(s, 'Ace', 'trainer', null).last('welcome')).toBeDefined()
+    expect(join(s, 'ACE', 'trainer', null).last('error')?.code).toBe('NAME_TAKEN')
+  })
+
+  it('keeps guests off registered names, and refuses a token whose name another account holds', async () => {
+    const taken = new Set(['maverick'])
+    const hub = new SkyHub(
+      async (t) => (t === 'copy' ? { id: 'u2', username: 'Maverick' } : null),
+      () => {
+        throw new NameTakenError('Maverick')
+      },
+      (n) => taken.has(n.trim().toLowerCase()),
+    )
+    const guest = new Fake((c) => hub.connect(c, '2.2.2.1'))
+    guest.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'maverick', aircraftId: 'trainer' })
+    const copy = new Fake((c) => hub.connect(c, '2.2.2.2'))
+    copy.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'x', aircraftId: 'f22', mode: 'dogfight', token: 'copy' })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(guest.last('error')?.code).toBe('NAME_TAKEN')
+    expect(copy.last('error')?.code).toBe('NAME_TAKEN')
   })
 })

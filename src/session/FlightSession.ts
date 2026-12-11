@@ -18,7 +18,7 @@ import type { AutopilotTargets, TargetField } from '../autopilot/types'
 import { getAircraftConfig } from '../config/aircraft'
 import type { AircraftId } from '../config/aircraftCatalog'
 import { GRAVITY } from '../simulation/atmosphere'
-import { approachGuidance, getRunwayEnd, headingVector, nearestAirport } from '../game/airportGeometry'
+import { approachGuidance, getRunwayEnd, headingVector, nearestAirport, runwayEnds, type RunwayEnd } from '../game/airportGeometry'
 import { createChallenge, type Challenge } from '../game/challenges'
 import type { Job } from '../game/jobs'
 import { leagueScore } from '../game/races'
@@ -44,11 +44,14 @@ import { KeyboardControls } from '../input/keyboard'
 import { AircraftPhysics } from '../simulation/AircraftPhysics'
 import { FixedTimestep } from '../simulation/FixedTimestep'
 import { interpolatePose } from '../simulation/interpolate'
-import type { AircraftRenderState, ControlInputs, FlightModel, SpawnState, TerrainSampler } from '../simulation/types'
+import type { AircraftRenderState, AircraftState, ControlInputs, FlightModel, SpawnState, TerrainSampler } from '../simulation/types'
 import { clearDialed, resetAutopilot, useAutopilotStore } from '../state/autopilotStore'
 import { useGroundStore } from '../state/groundStore'
 import { publishTelemetry, resetTelemetry, type NavInfo } from '../state/telemetry'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
+import { StrikeRange } from '../game/strike'
+import { setStrikeShots, useStrikeStore } from '../state/strikeStore'
+import { emitCombat } from '../state/combatFx'
 
 const TELEMETRY_INTERVAL = 1 / 30
 /** Real seconds between the flight being decided and the results screen (a crash is left time to play out first). */
@@ -131,6 +134,7 @@ export class FlightSession {
   /** Landing-assist key presses already handled, and the throttle the assist last set. */
   private assistRequestsSeen = 0
   private autolandRequestsSeen = 0
+  private carrierRequestsSeen = 0
   private assistThrottle = 0
   private apActive = false
   private athrActive = false
@@ -296,6 +300,7 @@ export class FlightSession {
     this.physics.reset(this.spawnAt(mode, place))
     this.timestep.reset()
     this.challenge = createChallenge(mode, this.ringView, place, this.aircraftId, this.job)
+    this.startStrikeRange(mode)
     this.resultPaid = false
     this.syncKeyboard()
     this.telemetryClock = 0
@@ -314,6 +319,7 @@ export class FlightSession {
     resetAutopilot()
     this.assistRequestsSeen = useAutopilotStore.getState().assistRequests
     this.autolandRequestsSeen = useAutopilotStore.getState().autolandRequests
+    this.carrierRequestsSeen = useAutopilotStore.getState().carrierRequests
     this.commitCareer()
     this.takeoffRequestsSeen = useAutopilotStore.getState().takeoffRequests
     this.autoTakeoff.cancel()
@@ -354,7 +360,7 @@ export class FlightSession {
     this.launchArmed = false
     this.wreck = null
     this.launchSeen = this.keyboard.launchPresses
-    if (isCarrierId(place.airportId) && (mode === 'takeoff' || mode === 'freeFlight') && this.physics.state.onGround) {
+    if (isCarrierId(place.airportId) && (mode === 'takeoff' || mode === 'freeFlight' || mode === 'job') && this.physics.state.onGround) {
       // On the cat: held by the shuttle until the pilot has full power and calls for the shot.
       const s = this.physics.state
       this.catapult = { phase: 'ready', startX: s.position.x, startZ: s.position.z, speed: 0, accel: 0 }
@@ -704,19 +710,52 @@ export class FlightSession {
     if (next) useAutopilotStore.setState({ targets: next })
   }
 
+  /** Career missions are flown by hand: no autopilot, auto take-off, fly-to or autoland. */
+  get automationBlocked(): boolean {
+    return this.mode === 'job' && this.job?.mission !== undefined && this.job?.mission !== null
+  }
+
+  /** In a career mission every press of an autopilot key or button is swallowed, with a word to say why. */
+  private refuseAutomation(): void {
+    const store = useAutopilotStore.getState()
+    const pressed =
+      store.ap ||
+      store.athr ||
+      store.takeoffRequests !== this.takeoffRequestsSeen ||
+      store.navRequests !== this.navRequestsSeen ||
+      store.assistRequests !== this.assistRequestsSeen ||
+      store.autolandRequests !== this.autolandRequestsSeen ||
+      store.carrierRequests !== this.carrierRequestsSeen
+    this.takeoffRequestsSeen = store.takeoffRequests
+    this.navRequestsSeen = store.navRequests
+    this.assistRequestsSeen = store.assistRequests
+    this.autolandRequestsSeen = store.autolandRequests
+    this.carrierRequestsSeen = store.carrierRequests
+    if (pressed) useAutopilotStore.setState({ ap: false, athr: false, message: 'The autopilot is off in career missions: fly it by hand' })
+  }
+
   /** A press of the landing-assist key: engage it on the runway ahead, or cancel it. */
   private handleAssistRequest(): void {
     const store = useAutopilotStore.getState()
     const plain = store.assistRequests !== this.assistRequestsSeen
     const auto = store.autolandRequests !== this.autolandRequestsSeen
-    if (!plain && !auto) return
+    const carrier = store.carrierRequests !== this.carrierRequestsSeen
+    if (!plain && !auto && !carrier) return
     this.assistRequestsSeen = store.assistRequests
     this.autolandRequestsSeen = store.autolandRequests
+    this.carrierRequestsSeen = store.carrierRequests
     if (this.landingAssist.active) {
       this.stopAssist(this.landingAssist.autoland ? 'Autoland off' : 'Landing assist off')
       return
     }
     const s = this.physics.state
+    if (carrier) {
+      // Carrier landing: an autoland on the nearest carrier deck ahead (never a runway), caught by the wires.
+      const refusal = this.engageCarrierLanding(s)
+      if (refusal) useAutopilotStore.setState({ message: refusal })
+      else this.assistStarted()
+      return
+    }
     // The runway the pilot chose wins whenever it is the one ahead.
     const refusal = this.landingAssist.engage(s, getRunwayEnd(this.place.airportId, this.place.runwayEnd), auto && !plain)
     if (refusal) {
@@ -724,6 +763,23 @@ export class FlightSession {
       return
     }
     this.assistStarted()
+  }
+
+  /** Engage an autoland on the carrier deck ahead; returns why it cannot, or null when engaged. */
+  private engageCarrierLanding(s: AircraftState): string | null {
+    const info = getAircraft(this.aircraftId)
+    if (info.minDeck === undefined) return 'Carrier landing: this aircraft cannot land on a ship'
+    const { x, y, z } = s.position
+    let best: { end: RunwayEnd; distance: number } | null = null
+    for (const a of AIRPORTS) {
+      if (a.class !== 'carrier') continue
+      for (const end of runwayEnds(a)) {
+        const g = approachGuidance(x, y, z, s.headingDeg, { prefer: end, minLength: info.minRunway, minDeckLength: info.minDeck })
+        if (g && g.end === end && (!best || g.distance < best.distance)) best = { end, distance: g.distance }
+      }
+    }
+    if (!best) return 'Carrier landing: no carrier ahead (fly towards one, within 8 nm)'
+    return this.landingAssist.engage(s, best.end, true)
   }
 
   /** The landing assist (or autoland) has just engaged: it takes the stick and throttle, in the landing configuration. */
@@ -961,10 +1017,13 @@ export class FlightSession {
     this.runServices(dt)
     if (this.parkingBrake) controls.brakes = 1
     else if (this.catapult?.phase === 'firing') controls.brakes = 0
-    this.handleTakeoffRequest()
-    this.handleNavRequest()
-    this.handleAssistRequest()
-    this.applyNav()
+    if (this.automationBlocked) this.refuseAutomation()
+    else {
+      this.handleTakeoffRequest()
+      this.handleNavRequest()
+      this.handleAssistRequest()
+      this.applyNav()
+    }
     if (this.autoTakeoff.active) this.applyAutoTakeoff(controls)
     else if (this.landingAssist.active) this.applyLandingAssist(controls, dt)
     else this.applyAutopilot(controls, dt)
@@ -1014,7 +1073,56 @@ export class FlightSession {
     this.keyboard.syncGear(this.physics.state.controls.gear)
     this.updateArrestingGear(dt)
     this.updateCatapult(dt)
+    this.updateStrike(dt)
     this.challenge.update(this.physics.state, dt)
+  }
+
+  /** The strike run's practice range: the target and the munitions, or null outside one. */
+  private strike: StrikeRange | null = null
+  private strikeReleasesSeen = 0
+
+  private startStrikeRange(mode: GameMode): void {
+    const plan = mode === 'job' ? this.job?.mission : undefined
+    // The target: the strike stage, or on a strike run planned before the range existed, its first fly-over point.
+    const stage = plan?.stages.find((st) => st.type === 'strike') ?? (plan?.kind === 'strikeRun' ? plan.stages.find((st) => st.type === 'reach') : undefined)
+    this.strike = stage ? new StrikeRange({ x: stage.x, z: stage.z }, (x, z) => this.terrain.heightAt(x, z)) : null
+    this.strikeReleasesSeen = useStrikeStore.getState().releaseRequests
+    setStrikeShots([])
+    useStrikeStore.setState({ range: this.strike ? { target: this.strike.target, munitions: this.strike.munitions, destroyed: false } : null })
+  }
+
+  /** Key U releases a munition (in the air only); the munitions fall, and a burst near the target destroys it. */
+  private updateStrike(dt: number): void {
+    const range = this.strike
+    if (!range) return
+    const s = this.physics.state
+    const store = useStrikeStore.getState()
+    if (store.releaseRequests !== this.strikeReleasesSeen) {
+      this.strikeReleasesSeen = store.releaseRequests
+      if (s.onGround || s.crashed) useAutopilotStore.setState({ message: 'Release the munitions in the air, over the range' })
+      else if (range.munitions === 0) useAutopilotStore.setState({ message: 'No munitions left' })
+      else {
+        const q = s.orientation
+        const nose = { x: -2 * (q.x * q.z + q.w * q.y), y: -2 * (q.y * q.z - q.w * q.x), z: -(1 - 2 * (q.x * q.x + q.y * q.y)) }
+        // Released from just below the fuselage.
+        if (range.release({ x: s.position.x, y: s.position.y - 2, z: s.position.z }, s.velocity, nose)) emitCombat({ kind: 'launchMine' })
+      }
+    }
+    for (const e of range.step(dt)) {
+      if (e.type === 'burst') emitCombat({ kind: e.hit ? 'explosionEnemy' : 'missileHitEnemy', at: e.at })
+      if (e.type === 'destroyed') useAutopilotStore.setState({ message: 'Target destroyed: return to base' })
+      else if (e.type === 'burst' && !e.hit) {
+        const miss = Math.round(Math.hypot(e.at.x - range.target.x, e.at.z - range.target.z))
+        useAutopilotStore.setState({ message: `Missed by ${miss} m (${range.munitions} left)` })
+      }
+    }
+    const v = range.view()
+    setStrikeShots(v.shots)
+    const shown = store.range
+    if (!shown || shown.munitions !== v.munitions || shown.destroyed !== v.destroyed) {
+      useStrikeStore.setState({ range: { target: range.target, munitions: v.munitions, destroyed: v.destroyed } })
+    }
+    this.challenge.setStrike?.({ destroyed: v.destroyed, outOfMunitions: v.outOfMunitions })
   }
 
   /** The pilot calls for the shot: with full power the shuttle takes the aircraft down the track to a speed that is safely flying. */

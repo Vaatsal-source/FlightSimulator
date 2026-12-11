@@ -14,7 +14,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { sanitizeProgress } from '../src/career/progress'
 import type { Authenticate } from './neonAuth'
-import type { PlayerStore } from './store'
+import { NameTakenError, type PlayerStore } from './store'
 
 export interface ApiOptions {
   store: PlayerStore
@@ -84,6 +84,7 @@ export function createApi(opts: ApiOptions): ApiHandler {
       return true
     }
     void route(req, url, reply).catch((err: unknown) => {
+      if (err instanceof NameTakenError) return reply(409, { error: 'That pilot name is already taken: choose another one' })
       const tooBig = err instanceof Error && err.message === 'too large'
       reply(tooBig ? 413 : 400, { error: tooBig ? 'Request too large' : 'Bad request' })
     })
@@ -93,6 +94,12 @@ export function createApi(opts: ApiOptions): ApiHandler {
   async function route(req: IncomingMessage, url: URL, reply: (s: number, b: unknown) => void): Promise<void> {
     const path = url.pathname
     const method = req.method ?? 'GET'
+
+    // Asked before sign-up, so a taken name is refused up front.
+    if (path === '/api/name-available' && method === 'GET') {
+      const name = (url.searchParams.get('name') ?? '').trim().slice(0, 20)
+      return reply(200, { available: name.length > 0 && opts.store.nameAvailable(name) })
+    }
 
     if (path === '/api/me' && method === 'GET') {
       const user = await userOf(req)

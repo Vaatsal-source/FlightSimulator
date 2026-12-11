@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useCareerStore } from '../career/careerStore'
 import { AIRCRAFT_NEEDS, licenceGap, MISSION_NEEDS, missingLicences } from '../career/certifications'
-import { AIRCRAFT, getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
+import { AIRCRAFT, getAircraft, isFighter, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
 import { AIRPORTS, getAirport, HOME_AIRPORT_ID } from '../config/airports'
-import { generateMissionBoard, MISSION_LABEL, missionKindsFor } from '../game/missions'
+import { generateMissionBoard, MISSION_LABEL, missionKindsFor, militaryBases } from '../game/missions'
 import { useGameStore } from '../state/gameStore'
 
 /** Career missions: pick an aircraft and a base, then take a job from the board. A mission needs the licences listed on it. */
@@ -20,6 +20,8 @@ export function MissionBoard() {
   const aircraft = AIRCRAFT.filter((a) => missionKindsFor(a.id).length > 0)
   const bases = useMemo(() => {
     const ac = getAircraft(aircraftId)
+    // A fighter's missions are military work: they start from an air base or a carrier, nowhere else.
+    if (isFighter(aircraftId)) return militaryBases(aircraftId)
     return AIRPORTS.filter((a) => a.class !== 'carrier' && runwayNeeded(ac, a.class) !== Infinity)
   }, [aircraftId])
   const base = bases.some((b) => b.id === fromId) ? fromId : (bases.find((b) => b.id === HOME_AIRPORT_ID) ?? bases[0]).id

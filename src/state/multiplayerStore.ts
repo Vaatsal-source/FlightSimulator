@@ -139,6 +139,7 @@ const ERROR_TEXT: Record<MultiplayerError, string> = {
   NOT_JOINED: 'Not connected to the sky.',
   AUTH_REQUIRED: 'Sign in to play this mode.',
   WRONG_AIRCRAFT: 'This aircraft cannot enter this mode.',
+  NAME_TAKEN: 'That pilot name is already in use here. Choose another name.',
   UNREACHABLE: "Can't reach the multiplayer server.",
   NO_SERVER: 'No multiplayer server is configured for this site.',
   DISCONNECTED: 'Lost the connection to the multiplayer server.',

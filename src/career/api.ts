@@ -52,6 +52,12 @@ async function call<T>(method: string, path: string, body?: unknown, token?: str
   return data as T
 }
 
+/** Whether a pilot name is free. An unreachable server says nothing, so it counts as free (the server checks again at first sign-in). */
+export const nameAvailable = (name: string): Promise<boolean> =>
+  call<{ available: boolean }>('GET', `/api/name-available?name=${encodeURIComponent(name)}`).then(
+    (r) => r.available,
+    () => true,
+  )
 export const fetchMe = (token: string) => call<{ user: AuthResult['user']; progress: unknown }>('GET', '/api/me', undefined, token).then((r) => ({ user: r.user, progress: sanitizeProgress(r.progress) }))
 export const saveAvatar = (token: string, avatar: string | null) => call<{ avatar: string | null }>('PUT', '/api/avatar', { avatar }, token).then((r) => r.avatar)
 export const pushProgress = (token: string, progress: PlayerProgress) => call<{ progress: unknown }>('PUT', '/api/progress', { progress }, token).then((r) => sanitizeProgress(r.progress))

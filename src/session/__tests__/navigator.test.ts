@@ -25,6 +25,7 @@ const CASES: Case[] = [
   { id: 'f22', from: { airportId: 'central', runwayEnd: '36' }, to: 'central', dx: 26000, dz: 9000, alt: 3500 },
   { id: 'a320', from: { airportId: 'harbor', runwayEnd: '09R' }, to: 'harbor', dx: -30000, dz: 22000, alt: 1500 },
   { id: 'a350', from: { airportId: 'harbor', runwayEnd: '09R' }, to: 'harbor', dx: 34000, dz: -12000, alt: 1500 },
+  { id: 'f18', from: { airportId: 'carrier', runwayEnd: '12' }, to: 'carrier', dx: 20000, dz: 6000, alt: 2500 },
 ]
 
 describe('fly to an airport (key 7) and autoland', () => {

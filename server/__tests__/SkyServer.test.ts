@@ -144,7 +144,7 @@ describe('the shared sky', () => {
     expect(join(s, 'x', '9.9.9.9').last('error')!.code).toBe('RATE_LIMITED')
     expect(join(s, 'x', '8.8.8.8').last('welcome')).toBeDefined()
     clock += 61_000
-    expect(join(s, 'x', '9.9.9.9').last('welcome')).toBeDefined()
+    expect(join(s, 'y', '9.9.9.9').last('welcome')).toBeDefined()
   })
 
   it('poses before joining get NOT_JOINED', () => {
