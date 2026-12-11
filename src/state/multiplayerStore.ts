@@ -623,7 +623,9 @@ export function fireMissile(): void {
   if (solo) soloEvents(solo.fireMissile())
   else if (onlineDogfight() && client) {
     const v = useMultiplayerStore.getState().soloView
-    if (v && v.missiles_left <= 0) return say('No missiles left')
+    // An older game server never sends the weapons state, and would count these frames as junk (and drop the pilot after enough).
+    if (!v) return say('This game server has no missiles yet: it needs updating')
+    if (v.missiles_left <= 0) return say('No missiles left')
     if (v && v.missileWait > 0) return say(`Missile not ready (${Math.ceil(v.missileWait)} s)`)
     client.sendMissile()
   }
@@ -632,7 +634,10 @@ export function fireMissile(): void {
 /** Flares (key O): a magazine of 15, then a reload. */
 export function dropFlares(): void {
   if (solo) soloEvents(solo.dropFlares())
-  else if (onlineDogfight() && client) client.sendFlare()
+  else if (onlineDogfight() && client) {
+    if (!useMultiplayerStore.getState().soloView) return say('This game server has no flares yet: it needs updating')
+    client.sendFlare()
+  }
 }
 
 /** The online missiles and flares, as last sent by the server (moved on by their speed when drawn). */
