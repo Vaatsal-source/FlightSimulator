@@ -5,16 +5,21 @@ import { CERTIFICATIONS, certificationProgress, holds } from '../career/certific
 import { MAX_LEVEL, levelProgress, rankFor, rankLevel, rankProgress, RANKS } from '../career/ranks'
 import { Avatar } from './Avatar'
 import { RankBadge } from './RankBadge'
+import { AirForceBadge } from './AirForceBadge'
+import { AF_RANKS, afProgress } from '../career/airforce'
+import { AIRLINES, airlineLevel, airlineRank, canJoin, currentAirline, describePerks } from '../career/airlines'
 import { useGameStore } from '../state/gameStore'
 import { AuthChip } from './AuthPanel'
 import { RacesPanel } from './RacesPanel'
 import { MissionBoard } from './MissionBoard'
 
-type Tab = 'profile' | 'missions' | 'races' | 'certs' | 'achievements' | 'logbook'
+type Tab = 'profile' | 'missions' | 'races' | 'airline' | 'airforce' | 'certs' | 'achievements' | 'logbook'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Profile' },
   { id: 'missions', label: 'Missions' },
   { id: 'races', label: 'Races & League' },
+  { id: 'airline', label: 'Airline' },
+  { id: 'airforce', label: 'Air Force' },
   { id: 'certs', label: 'Certifications' },
   { id: 'achievements', label: 'Achievements' },
   { id: 'logbook', label: 'Logbook' },
@@ -42,6 +47,9 @@ export function CareerScreen() {
   const avatar = useCareerStore((s) => s.avatar)
   const error = useCareerStore((s) => s.error)
   const setAvatar = useCareerStore((s) => s.setAvatar)
+  const joinAirline = useCareerStore((st) => st.joinAirline)
+  const airline = currentAirline(progress)
+  const af = afProgress(progress.stats.airForcePoints)
   const s = progress.stats
   const missions = Object.values(s.missionsDone).reduce((a, b) => a + b, 0)
 
@@ -51,7 +59,7 @@ export function CareerScreen() {
         <div>
           <h2 className="fly-title">Career</h2>
           <p className="fly-sub">
-            {rp.rank.name} · Level {lv.level} · {fmt(progress.xp)} XP
+            {rp.rank.name} · Level {lv.level} · {fmt(progress.xp)} XP{airline ? ` · ${airline.name}` : ''}
           </p>
         </div>
         <AuthChip />
@@ -152,6 +160,109 @@ export function CareerScreen() {
       {tab === 'missions' && <MissionBoard />}
 
       {tab === 'races' && <RacesPanel />}
+
+      {tab === 'airline' && (
+        <div className="career-body">
+          <div className="panel">
+            <h3>{airline ? `You fly for ${airline.name}` : 'Join an airline'}</h3>
+            <p className="note">
+              An airline asks for a career rank and pays perks in return. The perks apply only on civil flying: Free Flight commercial jobs and the airline,
+              gate, charter, cargo, sea charter and medical missions. They do nothing in races, dogfights or military missions.
+            </p>
+            {airline && (
+              <>
+                <ul>
+                  {describePerks(airline.perks).map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+                <p className="note">The airline has paid you {fmt(s.airlineBonusXp)} bonus XP so far.</p>
+                <button type="button" className="btn" onClick={() => joinAirline(null)}>
+                  Leave {airline.name}
+                </button>
+              </>
+            )}
+          </div>
+          <ul className="career-list">
+            {AIRLINES.map((a) => {
+              const ok = canJoin(progress.xp, a)
+              const mine = airline?.id === a.id
+              return (
+                <li key={a.id} className={`panel ${mine ? 'done' : ''}`}>
+                  <h3>
+                    <span className="airline-dot" style={{ background: `linear-gradient(135deg, ${a.colors[0]}, ${a.colors[1]})` }} aria-hidden="true" /> {a.name}{' '}
+                    {mine && <span className="career-badge">Your airline</span>}
+                  </h3>
+                  <p className="note">{a.tagline}</p>
+                  <ul>
+                    {describePerks(a.perks).map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                  <p className="note">
+                    Needs {airlineRank(a).name} (level {airlineLevel(a)}){ok ? ' ✓' : ''}
+                  </p>
+                  {!mine && (
+                    <button type="button" className="btn primary" disabled={!ok} onClick={() => joinAirline(a.id)}>
+                      {ok ? (airline ? `Switch to ${a.name}` : `Join ${a.name}`) : 'Locked'}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      {tab === 'airforce' && (
+        <div className="career-body">
+          <div className="panel rank-card">
+            <div className="rank-hero">
+              <AirForceBadge rank={af.rank} size={132} />
+              <div className="rank-hero-text">
+                <span className="rank-eyebrow">Air Force rank · {af.rank.grade}</span>
+                <h3 className="rank-name">{af.rank.name}</h3>
+                <p className="note">Earned only in dogfights: online and against the computer. Career XP and the career rank are separate.</p>
+              </div>
+            </div>
+            <div className="level-block">
+              <div className="level-head">
+                <span>{af.next ? `Next rank: ${af.next.name}` : 'Top rank reached'}</span>
+                <span className="note">{af.next ? `${fmt(progress.stats.airForcePoints)} / ${fmt(af.next.points)} points` : `${fmt(progress.stats.airForcePoints)} points`}</span>
+              </div>
+              <Bar fraction={af.fraction} />
+            </div>
+            <div className="career-stats">
+              <div><strong>{fmt(s.dogfightKills)}</strong> kills</div>
+              <div><strong>{fmt(s.dogfightDeaths)}</strong> times shot down</div>
+              <div><strong>{fmt(s.dogfightWins)}</strong> matches won</div>
+              <div><strong>{s.dogfightDeaths > 0 ? (s.dogfightKills / s.dogfightDeaths).toFixed(2) : s.dogfightKills}</strong> kill / death</div>
+            </div>
+            <p className="note">Points: 12 per kill, 60 for winning a match, 10 for coming through one alive after a kill, 4 per sortie. Against the computer they count 40% (easy), 60% (normal) or 80% (hard).</p>
+          </div>
+          <div className="panel">
+            <h3>Ranks</h3>
+            <ul className="rank-ladder">
+              {AF_RANKS.map((r) => {
+                const reached = progress.stats.airForcePoints >= r.points
+                const current = r.id === af.rank.id
+                return (
+                  <li key={r.id} className={`${reached ? 'reached' : 'locked'} ${current ? 'current' : ''}`}>
+                    <AirForceBadge rank={r} size={56} locked={!reached} />
+                    <span className="rank-ladder-text">
+                      <strong>{r.name}</strong>
+                      <span className="note">
+                        {r.grade} · {fmt(r.points)} points
+                      </span>
+                    </span>
+                    {current && <span className="career-badge">You</span>}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {tab === 'certs' && (
         <ul className="career-list">

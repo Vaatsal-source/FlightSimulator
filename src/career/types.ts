@@ -62,6 +62,10 @@ export interface CareerStats {
   dogfightKills: number
   dogfightDeaths: number
   dogfightWins: number
+  /** Air Force combat points (see airforce.ts): earned only in dogfights. */
+  airForcePoints: number
+  /** XP the airline has paid on top of the base pay (see airlines.ts). */
+  airlineBonusXp: number
   aircraftFlown: AircraftId[]
   airportsLanded: string[]
 }
@@ -88,6 +92,9 @@ export interface PlayerProgress {
   logbook: Logbook[]
   /** Mission ids that are done (so the board does not offer the same one twice) and their completion times. */
   completedMissions: Record<string, number>
+  /** The airline the pilot flies for (id), or null; `airlineSince` is when they joined or left (ms), so two copies merge to the later choice. */
+  airline: string | null
+  airlineSince: number
 }
 
 export const LOGBOOK_MAX = 40
@@ -120,11 +127,13 @@ export function emptyStats(): CareerStats {
     dogfightKills: 0,
     dogfightDeaths: 0,
     dogfightWins: 0,
+    airForcePoints: 0,
+    airlineBonusXp: 0,
     aircraftFlown: [],
     airportsLanded: [],
   }
 }
 
 export function emptyProgress(): PlayerProgress {
-  return { version: 1, xp: 0, stats: emptyStats(), achievements: {}, certifications: {}, bests: {}, logbook: [], completedMissions: {} }
+  return { version: 1, xp: 0, stats: emptyStats(), achievements: {}, certifications: {}, bests: {}, logbook: [], completedMissions: {}, airline: null, airlineSince: 0 }
 }

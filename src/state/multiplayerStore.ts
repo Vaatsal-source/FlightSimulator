@@ -725,7 +725,7 @@ export function creditDogfight(kills: number, deaths: number, won = false): void
   const dd = deaths - credited.deaths
   if (dk <= 0 && dd <= 0 && !won) return
   credited = { kills, deaths }
-  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won })
+  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won, ...(solo ? { solo: { difficulty: useMultiplayerStore.getState().difficulty } } : {}) })
   if (solo) useMultiplayerStore.setState({ battleXp: useMultiplayerStore.getState().battleXp + outcome.xpGained })
 }
 

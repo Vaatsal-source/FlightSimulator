@@ -6,6 +6,8 @@
 import { AIRCRAFT_IDS, FIGHTER_IDS, type AircraftId } from '../config/aircraftCatalog'
 import { ACHIEVEMENTS, achievementDone, type Achievement } from './achievements'
 import { newlyCertified, type Certification } from './certifications'
+import { afRankFor, sortiePoints, type AirForceRank, type Sortie } from './airforce'
+import { airlineById, canJoin } from './airlines'
 import { rankFor, type Rank } from './ranks'
 import { emptyProgress, emptyStats, LOGBOOK_MAX, MISSION_KINDS, type MissionKind, type PlayerProgress, type RaceKind } from './types'
 import { landingXp, missionXp, XP } from './xp'
@@ -48,6 +50,8 @@ export interface FlightSummary {
   newFlight?: boolean
   log?: boolean
   xpAlready?: number
+  /** The flight was a commercial job or a civil career mission: the pilot's airline pays its perks on it. */
+  commercial?: boolean
 }
 
 export interface Outcome {
@@ -56,6 +60,9 @@ export interface Outcome {
   achievements: Achievement[]
   certifications: Certification[]
   rankUp: Rank | null
+  /** Air Force combat points this dogfight earned, and the Air Force rank it was promoted to, if any. */
+  afGained: number
+  afRankUp: AirForceRank | null
 }
 
 const FIGHTERS = FIGHTER_IDS
@@ -64,9 +71,11 @@ const GLIDERS: readonly AircraftId[] = ['glider', 'perlan']
 const clone = (p: PlayerProgress): PlayerProgress => structuredClone(p)
 
 /** Adds XP, then awards every achievement and certification now earned (their bonuses can earn more), and notes a rank-up. */
-function finish(p: PlayerProgress, xp: number, entry: { aircraft: AircraftId; title: string; score: number | null } | null, now: number): Outcome {
+function finish(p: PlayerProgress, xp: number, entry: { aircraft: AircraftId; title: string; score: number | null } | null, now: number, xpMult = 1): Outcome {
   const before = rankFor(p.xp)
-  let gained = Math.max(0, Math.round(xp))
+  let gained = Math.max(0, Math.round(xp * xpMult))
+  // What the airline's perk added on top of the base pay.
+  p.stats.airlineBonusXp += gained - Math.max(0, Math.round(xp))
   const achievements: Achievement[] = []
   const certifications: Certification[] = []
   p.xp += gained
@@ -94,11 +103,11 @@ function finish(p: PlayerProgress, xp: number, entry: { aircraft: AircraftId; ti
     if (p.logbook.length > LOGBOOK_MAX) p.logbook.length = LOGBOOK_MAX
   }
   const after = rankFor(p.xp)
-  return { progress: p, xpGained: gained, achievements, certifications, rankUp: after.xp > before.xp ? after : null }
+  return { progress: p, xpGained: gained, achievements, certifications, rankUp: after.xp > before.xp ? after : null, afGained: 0, afRankUp: null }
 }
 
 /** A finished (or abandoned) flight: time, distance, landings and records. A crash ends the flight without its landing bonuses. */
-export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.now()): Outcome {
+export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.now(), xpMult = 1): Outcome {
   const p = clone(prev)
   const s = p.stats
   if (f.newFlight !== false) s.flights += 1
@@ -130,7 +139,7 @@ export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.
     xp += XP.job
   }
   const logged = f.log !== false && ((f.airSecondsTotal ?? f.airSeconds) >= 30 || f.landings.length > 0)
-  const out = finish(p, xp, logged ? { aircraft: f.aircraft, title: f.title, score: f.score } : null, now)
+  const out = finish(p, xp, logged ? { aircraft: f.aircraft, title: f.title, score: f.score } : null, now, xpMult)
   // The logbook line shows the whole flight's XP, the pieces paid earlier included.
   if (logged && f.xpAlready) out.progress.logbook[0].xp += f.xpAlready
   return out
@@ -141,6 +150,7 @@ export function recordMission(
   prev: PlayerProgress,
   m: { kind: MissionKind; id: string; title: string; aircraft: AircraftId; score: number; success: boolean; night?: boolean },
   now = Date.now(),
+  xpMult = 1,
 ): Outcome {
   const p = clone(prev)
   if (!m.success) {
@@ -154,7 +164,7 @@ export function recordMission(
   let xp = missionXp(m.kind, m.score)
   // The night rating pays more at night.
   if (m.night && 'night' in p.certifications) xp = Math.round(xp * 1.25)
-  return finish(p, xp, { aircraft: m.aircraft, title: m.title, score: m.score }, now)
+  return finish(p, xp, { aircraft: m.aircraft, title: m.title, score: m.score }, now, xpMult)
 }
 
 /** A race: finishing earns XP and a place bonus; the best time (or score) per event key is kept (lower time is better, so it is stored as a score). */
@@ -177,18 +187,34 @@ export function recordRace(
   return finish(p, xp, { aircraft: r.aircraft, title: `${r.kind === 'reno' ? 'Reno air race' : 'Air rally'}${r.place ? ` (#${r.place})` : ''}`, score: r.score }, now)
 }
 
-/** A dogfight match. */
+/** A dogfight match: career XP as before, and Air Force combat points (more against people than against the computer). */
 export function recordDogfight(
   prev: PlayerProgress,
-  d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean },
+  d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo'] },
   now = Date.now(),
 ): Outcome {
   const p = clone(prev)
   p.stats.dogfightKills += d.kills
   p.stats.dogfightDeaths += d.deaths
   if (d.won) p.stats.dogfightWins += 1
+  const before = afRankFor(p.stats.airForcePoints)
+  const pts = sortiePoints(d)
+  p.stats.airForcePoints += pts
+  const afAfter = afRankFor(p.stats.airForcePoints)
   const xp = d.kills * XP.kill + (d.won ? XP.dogfightWin : 0)
-  return finish(p, xp, { aircraft: d.aircraft, title: `Dogfight: ${d.kills} kills${d.won ? ', won' : ''}`, score: null }, now)
+  const out = finish(p, xp, { aircraft: d.aircraft, title: `Dogfight: ${d.kills} kills${d.won ? ', won' : ''}`, score: null }, now)
+  return { ...out, afGained: pts, afRankUp: afAfter.points > before.points ? afAfter : null }
+}
+
+/** Join an airline (the career rank must be high enough) or, with null, leave the current one. Returns the progress unchanged when it is refused. */
+export function setAirline(prev: PlayerProgress, id: string | null, now = Date.now()): PlayerProgress {
+  const a = airlineById(id)
+  if (id !== null && (!a || !canJoin(prev.xp, a))) return prev
+  if (prev.airline === (a ? a.id : null)) return prev
+  const p = clone(prev)
+  p.airline = a ? a.id : null
+  p.airlineSince = now
+  return p
 }
 
 const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback)
@@ -219,7 +245,7 @@ export function sanitizeProgress(raw: unknown): PlayerProgress {
         .map((e) => ({ at: num(e.at), aircraft: (AIRCRAFT_IDS.includes(e.aircraft as AircraftId) ? e.aircraft : 'trainer') as AircraftId, title: String(e.title ?? '').slice(0, 80), xp: num(e.xp), score: typeof e.score === 'number' ? e.score : null }))
         .slice(0, LOGBOOK_MAX)
     : []
-  return { version: 1, xp: num(r.xp), stats, achievements: times(r.achievements), certifications: times(r.certifications), bests: times(r.bests), logbook, completedMissions: times(r.completedMissions) }
+  return { version: 1, xp: num(r.xp), stats, achievements: times(r.achievements), certifications: times(r.certifications), bests: times(r.bests), logbook, completedMissions: times(r.completedMissions), airline: typeof r.airline === 'string' && airlineById(r.airline) ? r.airline : null, airlineSince: num(r.airlineSince) }
 }
 
 /** Merge two copies of a pilot's progress (browser and server) without losing anything: the larger of each counter, the union of each set. */
@@ -234,6 +260,11 @@ export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgr
   out.stats.aircraftFlown = [...new Set([...out.stats.aircraftFlown, ...other.stats.aircraftFlown])]
   out.stats.airportsLanded = [...new Set([...out.stats.airportsLanded, ...other.stats.airportsLanded])]
   for (const m of ['achievements', 'certifications', 'completedMissions'] as const) out[m] = { ...other[m], ...out[m] }
+  // The later choice of airline wins, joining or leaving.
+  if (other.airlineSince > out.airlineSince) {
+    out.airline = other.airline
+    out.airlineSince = other.airlineSince
+  }
   out.bests = { ...other.bests }
   for (const [k, v] of Object.entries(a.bests)) out.bests[k] = Math.max(out.bests[k] ?? 0, v)
   for (const [k, v] of Object.entries(b.bests)) out.bests[k] = Math.max(out.bests[k] ?? 0, v)

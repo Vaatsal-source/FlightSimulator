@@ -594,3 +594,6 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .catalogue-recipe h4 { margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .catalogue-recipe p { margin: 0; }
 .catalogue-recipe ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.5; }
+
+.airline-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.4); }
+.af-chip { display: flex; align-items: center; gap: 10px; }

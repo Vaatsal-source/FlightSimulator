@@ -1,6 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { AIRCRAFT_IDS, getAircraft, isFighter, type AircraftId } from '../config/aircraftCatalog'
 import { useCareerStore } from '../career/careerStore'
+import { afRankFor } from '../career/airforce'
+import { AirForceBadge } from './AirForceBadge'
 import { RACE_AIRCRAFT, clock, renoRace } from '../game/races'
 import { RACE_ROOM_DIFFICULTIES, RACE_ROOM_MODES } from '../net/protocol'
 import { DIFFICULTIES } from '../net/soloDogfight'
@@ -52,6 +54,8 @@ export function MultiplayerLobby() {
   const raceSetup = useMultiplayerStore((s) => s.raceSetup)
   const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
   const timeLimit = renoRace(aircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: raceSetup.difficulty }).race!.timeLimit ?? 0
+  const progress = useCareerStore((s) => s.progress)
+  const afRank = afRankFor(progress.stats.airForcePoints)
   const needsAccount = mode !== 'free' && !solo
   // The map is the world this page is running.
   const map: DogfightMap | undefined = solo ? mapForWorld(WORLD_ID) : undefined
@@ -126,6 +130,14 @@ export function MultiplayerLobby() {
           </>
         )}
         {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
+        {mode === 'dogfight' && (
+          <div className="mp-intro af-chip" aria-label="Air Force rank">
+            <AirForceBadge rank={afRank} size={44} />
+            <span>
+              Air Force rank: <strong>{afRank.name}</strong> · {progress.stats.airForcePoints.toLocaleString('en-US')} points. Kills, wins and sorties raise it.
+            </span>
+          </div>
+        )}
         {mode === 'dogfight' && !solo && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
         {mode === 'free' && <p className="mp-intro">
           One sky for everyone online. Your score is flying time times your multiplier: clean take-offs and soft

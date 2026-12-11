@@ -15,9 +15,12 @@ import {
   recordMission,
   recordRace,
   sanitizeProgress,
+  setAirline,
   type FlightSummary,
   type Outcome,
 } from './progress'
+import { currentAirline, isCivilMission } from './airlines'
+import type { Sortie } from './airforce'
 import { withCreatorLicences } from './creator'
 import { emptyProgress, type MissionKind, type PlayerProgress, type RaceKind } from './types'
 
@@ -54,7 +57,9 @@ interface CareerState {
   flight(summary: FlightSummary): Outcome
   mission(m: { kind: MissionKind; id: string; title: string; aircraft: AircraftId; score: number; success: boolean; night?: boolean }): Outcome
   race(r: { kind: RaceKind; key: string; aircraft: AircraftId; finished: boolean; place: number | null; score: number }): Outcome
-  dogfight(d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean }): Outcome
+  dogfight(d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo'] }): Outcome
+  /** Join an airline (the career rank must be high enough), or leave the current one with null. */
+  joinAirline(id: string | null): void
   /** Send a league score (signed-in pilots; a guest's score stays local). */
   submitLeague(event: string, score: number): Promise<number | null>
 }
@@ -85,7 +90,7 @@ export const useCareerStore = create<CareerState>()((set, get) => {
     // XP now arrives in small pieces while you play: a piece that comes before the last one was dismissed is added to it.
     const prev = get().lastOutcome
     const next =
-      outcome.xpGained > 0 || outcome.rankUp
+      outcome.xpGained > 0 || outcome.rankUp || outcome.afGained > 0
         ? prev
           ? {
               ...outcome,
@@ -94,6 +99,8 @@ export const useCareerStore = create<CareerState>()((set, get) => {
               achievements: [...prev.achievements, ...outcome.achievements],
               certifications: [...prev.certifications, ...outcome.certifications],
               rankUp: outcome.rankUp ?? prev.rankUp,
+              afGained: prev.afGained + outcome.afGained,
+              afRankUp: outcome.afRankUp ?? prev.afRankUp,
             }
           : { ...outcome, title }
         : prev
@@ -115,7 +122,9 @@ export const useCareerStore = create<CareerState>()((set, get) => {
       try {
         const token = await getToken()
         if (!token) throw new ApiError('Signed out', 401)
-        const merged = await pushProgress(token, get().progress)
+        // What comes back is the server's copy: a server that does not know a newer field (the airline, the Air Force points) drops it, so
+        // what is held here is merged back in, and a choice made while the save was in flight is not lost either.
+        const merged = mergeProgress(await pushProgress(token, get().progress), get().progress)
         writeJson(PROGRESS_KEY, merged)
         set({ progress: merged, sync: 'synced' })
       } catch (e) {
@@ -248,10 +257,25 @@ export const useCareerStore = create<CareerState>()((set, get) => {
       }
     },
     dismissOutcome: () => set({ lastOutcome: null }),
-    flight: (summary) => commit(recordFlight(get().progress, summary), summary.title),
-    mission: (m) => commit(recordMission(get().progress, m), m.title),
+    // The airline's perks apply to civil flying only: a commercial job or civil mission flight, and a civil mission's result.
+    flight: (summary) => {
+      const airline = summary.commercial ? currentAirline(get().progress) : null
+      return commit(recordFlight(get().progress, summary, Date.now(), 1 + (airline?.perks.xp ?? 0)), summary.title)
+    },
+    mission: (m) => {
+      const airline = isCivilMission(m.kind) ? currentAirline(get().progress) : null
+      const bonus = airline && m.success ? airline.perks.score : 0
+      return commit(recordMission(get().progress, { ...m, score: Math.min(1000, m.score + bonus) }, Date.now(), 1 + (airline?.perks.xp ?? 0)), m.title)
+    },
     race: (r) => commit(recordRace(get().progress, r), r.kind === 'reno' ? 'Reno air race' : 'Air rally'),
     dogfight: (d) => commit(recordDogfight(get().progress, d), 'Dogfight'),
+    joinAirline: (id) => {
+      const next = setAirline(get().progress, id)
+      if (next === get().progress) return
+      writeJson(PROGRESS_KEY, next)
+      set({ progress: next })
+      schedulePush()
+    },
     submitLeague: async (event, score) => {
       const u = get().user
       if (!u) return null

@@ -47,6 +47,7 @@ import { interpolatePose } from '../simulation/interpolate'
 import type { AircraftRenderState, AircraftState, ControlInputs, FlightModel, SpawnState, TerrainSampler } from '../simulation/types'
 import { clearDialed, resetAutopilot, useAutopilotStore } from '../state/autopilotStore'
 import { inMultiplayer } from '../state/multiplayerStore'
+import { jobHasPerks, withAirlineTime } from '../career/airlines'
 import { useGroundStore } from '../state/groundStore'
 import { publishTelemetry, resetTelemetry, type NavInfo } from '../state/telemetry'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -218,7 +219,7 @@ export class FlightSession {
       aircraft: this.aircraftId,
     })
     this.timestep = new FixedTimestep({ dt: this.physics.fixedDt })
-    this.challenge = createChallenge(this.mode, this.ringView, this.place, this.aircraftId, this.job)
+    this.challenge = createChallenge(this.mode, this.ringView, this.place, this.aircraftId, this.jobWithPerks())
     const s = this.physics.state
     this.renderState = {
       position: { ...s.position },
@@ -300,7 +301,7 @@ export class FlightSession {
     this.applyWind(0)
     this.physics.reset(this.spawnAt(mode, place))
     this.timestep.reset()
-    this.challenge = createChallenge(mode, this.ringView, place, this.aircraftId, this.job)
+    this.challenge = createChallenge(mode, this.ringView, place, this.aircraftId, this.jobWithPerks())
     this.startStrikeRange(mode)
     this.resultPaid = false
     this.syncKeyboard()
@@ -463,6 +464,16 @@ export class FlightSession {
     useAutopilotStore.setState({ message: auto ? 'Flaps: auto with the gear' : 'Flaps: manual (the gear lever puts them back on auto)' })
   }
 
+  /** The flight is civil flying (a commercial job or a civil mission): the pilot's airline pays its perks on it. */
+  private get airlineFlight(): boolean {
+    return this.mode === 'job' && jobHasPerks(this.job)
+  }
+
+  /** The job with the extra time the pilot's airline gives on a civil job's clock. */
+  private jobWithPerks(): Job | null {
+    return this.mode === 'job' ? withAirlineTime(useCareerStore.getState().progress, this.job) : this.job
+  }
+
   /** XP the flight has paid so far (its logbook line shows the total). */
   private flightXp = 0
   /** A task, mission or race result has been paid to the career. */
@@ -471,7 +482,7 @@ export class FlightSession {
   /** Pay XP to the career as it is earned (a minute in the air, a landing, a task done), not at the end of the flight. */
   private payLiveXp(): void {
     const piece = this.recorder.checkpoint('Free flight')
-    if (piece) this.flightXp += useCareerStore.getState().flight(piece).xpGained
+    if (piece) this.flightXp += useCareerStore.getState().flight({ ...piece, commercial: this.airlineFlight }).xpGained
     // A task, mission or race is paid the moment its result is known, not when the results screen closes.
     if (this.challenge.result && !this.resultPaid) this.payResult()
   }
@@ -510,7 +521,7 @@ export class FlightSession {
     const result = this.challenge.result
     if (result && !this.resultPaid) this.payResult()
     const title = result?.headline && this.mode !== 'freeFlight' ? result.headline : 'Free flight'
-    useCareerStore.getState().flight({ ...r.summary(title, result && result.outcome === 'success' ? result.score : null), xpAlready: this.flightXp })
+    useCareerStore.getState().flight({ ...r.summary(title, result && result.outcome === 'success' ? result.score : null), xpAlready: this.flightXp, commercial: this.airlineFlight })
     this.flightXp = 0
     this.recorder = this.newRecorder()
   }
