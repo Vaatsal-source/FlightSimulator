@@ -10,6 +10,9 @@ import { FIGHTER_IDS, type AircraftId } from '../config/aircraftCatalog'
 import { MultiplayerClient, type LocalPose, type SocketFactory } from '../net/client'
 import {
   cleanName,
+  DEFAULT_RACE_SETUP,
+  parseRaceSetup,
+  type RaceSetup,
   type ErrorCode,
   type GradeKind,
   type CombatEntry,
@@ -92,7 +95,10 @@ export interface MultiplayerState {
   /** The eject key or button is being held: the pilot leaves when it completes. */
   ejecting: boolean
   /** Race: this round's standings. */
-  race: { round: number; gates: number; entries: RaceEntry[] } | null
+  race: { round: number; gates: number; setup: RaceSetup; entries: RaceEntry[] } | null
+  /** Race rooms: the mode and difficulty this pilot joins (chosen in the lobby, kept for next time). */
+  raceSetup: RaceSetup
+  setRaceSetup(setup: RaceSetup): void
   /** Dogfight: everyone's health and kills, the kills that win, and the winner once there is one. */
   combat: { target: number; winner: PlayerId | null; entries: CombatEntry[] } | null
   /** Dogfight: the last hit that involved this pilot, for the HUD. */
@@ -122,6 +128,17 @@ export const remotePoses = new RemotePoses()
 
 const NAME_KEY = 'flysim-mp-name'
 const DIFFICULTY_KEY = 'flysim-dogfight-difficulty'
+const RACE_SETUP_KEY = 'flysim-race-setup'
+
+function loadRaceSetup(): RaceSetup {
+  try {
+    const saved = parseRaceSetup(JSON.parse(globalThis.localStorage?.getItem(RACE_SETUP_KEY) ?? 'null'))
+    if (saved) return saved
+  } catch {
+    // unreadable: the default
+  }
+  return DEFAULT_RACE_SETUP
+}
 const REPAIR_KEY = 'flysim-dogfight-repair'
 const MODE_KEY = 'flysim-dogfight-mode'
 
@@ -268,11 +285,11 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       case 'race': {
         const me = s.myId ? msg.entries.find((e) => e.id === s.myId) : undefined
         const before = s.race?.entries.find((e) => e.id === s.myId)
-        set({ race: { round: msg.round, gates: msg.gates, entries: msg.entries } })
+        set({ race: { round: msg.round, gates: msg.gates, setup: msg.setup, entries: msg.entries } })
         // Finishing the Reno race counts for the career once per round: place is a position in this sky.
         if (me && me.place !== null && before?.place == null) {
           const aircraft = useGameStore.getState().aircraftId
-          useCareerStore.getState().race({ kind: 'reno', key: 'online:reno', aircraft, finished: true, place: me.place, score: Math.max(100, 1000 - (me.place - 1) * 150) })
+          useCareerStore.getState().race({ kind: 'reno', key: `online:reno:${msg.setup.mode}:${msg.setup.difficulty}`, aircraft, finished: true, place: msg.setup.mode === 'ranked' ? me.place : null, score: Math.max(100, 1000 - (me.place - 1) * 150) })
         }
         return
       }
@@ -356,6 +373,15 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     mode: 'free' as SkyMode,
     solo: false,
     difficulty: loadDifficulty(),
+    raceSetup: loadRaceSetup(),
+    setRaceSetup: (setup) => {
+      set({ raceSetup: setup })
+      try {
+        globalThis.localStorage?.setItem(RACE_SETUP_KEY, JSON.stringify(setup))
+      } catch {
+        // storage blocked: the choice lasts for this visit
+      }
+    },
     setDifficulty: (difficulty) => {
       set({ difficulty })
       try {
@@ -431,7 +457,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       )
       client = c
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {

@@ -75,7 +75,22 @@ export interface RaceEntry {
   place: number | null
   /** Race time in ms from this pilot's start, once finished. */
   timeMs: number | null
+  /** Timed race: the clock ran out before this pilot got through every gate. */
+  failed: boolean
+  /** Ms since this pilot's clock started (they left the ground), null before that. */
+  elapsedMs: number | null
 }
+
+/** Online race rooms: a timed room has a clock to beat, a ranked one is scored by place; the difficulty sizes the pylons (and the clock). */
+export type RaceRoomMode = 'timed' | 'ranked'
+export type RaceRoomDifficulty = 'easy' | 'normal' | 'hard'
+export interface RaceSetup {
+  mode: RaceRoomMode
+  difficulty: RaceRoomDifficulty
+}
+export const RACE_ROOM_MODES: readonly RaceRoomMode[] = ['timed', 'ranked']
+export const RACE_ROOM_DIFFICULTIES: readonly RaceRoomDifficulty[] = ['easy', 'normal', 'hard']
+export const DEFAULT_RACE_SETUP: RaceSetup = { mode: 'ranked', difficulty: 'normal' }
 
 export interface CombatEntry {
   id: PlayerId
@@ -116,7 +131,7 @@ export const DOGFIGHT_KILL_TARGET = 10
 export const GUN_DAMAGE = 12
 
 export type ClientMessage =
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; token?: string }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; token?: string }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
   /** Dogfight: launch a missile (guided when the server says this pilot has a lock). */
@@ -146,7 +161,7 @@ export type ServerMessage =
   | { t: 'collision'; a: PlayerId; b: PlayerId }
   | { t: 'leaderboard'; entries: LeaderboardEntry[] }
   /** Race: how far each pilot has got through the gates, and the finishing order. */
-  | { t: 'race'; round: number; gates: number; entries: RaceEntry[] }
+  | { t: 'race'; round: number; gates: number; setup: RaceSetup; entries: RaceEntry[] }
   /** Dogfight: health, kills and deaths of everyone, the kills that win, and who has won (null while the match runs). */
   | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[] }
   /** Dogfight: a burst hit `target`; `killed` when it was their last health. */
@@ -229,6 +244,14 @@ function parseJson(raw: string, maxBytes: number): Obj | null {
 }
 
 /** Validate a frame from a client. Returns null for anything malformed. */
+/** A race room's mode and difficulty, or null when they are not valid. */
+export function parseRaceSetup(x: unknown): RaceSetup | null {
+  if (!isObj(x)) return null
+  const mode = (RACE_ROOM_MODES as readonly unknown[]).includes(x.mode) ? (x.mode as RaceRoomMode) : null
+  const difficulty = (RACE_ROOM_DIFFICULTIES as readonly unknown[]).includes(x.difficulty) ? (x.difficulty as RaceRoomDifficulty) : null
+  return mode && difficulty ? { mode, difficulty } : null
+}
+
 export function parseClientMessage(raw: string): ClientMessage | null {
   const x = parseJson(raw, MAX_MESSAGE_BYTES)
   if (!x) return null
@@ -239,7 +262,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const mode = x.mode === undefined ? undefined : (SKY_MODES as readonly unknown[]).includes(x.mode) ? (x.mode as SkyMode) : null
       if (mode === null) return null
       if (x.token !== undefined && (typeof x.token !== 'string' || x.token.length > MAX_TOKEN_CHARS)) return null
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
+      const race = x.race === undefined ? undefined : parseRaceSetup(x.race)
+      if (race === null) return null
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
     }
     case 'fire':
       return { t: 'fire' }
@@ -311,12 +336,20 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       return entries ? { t: 'leaderboard', entries } : null
     }
     case 'race': {
+      // `failed`, `elapsedMs` and `setup` are newer than the race itself: a server that does not send them is still understood.
       const entries = list(x.entries, MAX_PLAYERS, (e) =>
-        isObj(e) && playerId(e.id) && int(e.gate, 0, 1000) && (e.place === null || int(e.place, 1, MAX_PLAYERS)) && (e.timeMs === null || num(e.timeMs, 0, 1e9))
-          ? { id: e.id, gate: e.gate, place: e.place as number | null, timeMs: e.timeMs as number | null }
+        isObj(e) &&
+        playerId(e.id) &&
+        int(e.gate, 0, 1000) &&
+        (e.place === null || int(e.place, 1, MAX_PLAYERS)) &&
+        (e.timeMs === null || num(e.timeMs, 0, 1e9)) &&
+        (e.failed === undefined || typeof e.failed === 'boolean') &&
+        (e.elapsedMs === undefined || e.elapsedMs === null || num(e.elapsedMs, 0, 1e9))
+          ? { id: e.id, gate: e.gate, place: e.place as number | null, timeMs: e.timeMs as number | null, failed: e.failed === true, elapsedMs: (e.elapsedMs as number | null | undefined) ?? null }
           : null,
       )
-      return entries && int(x.round, 0, 1e9) && int(x.gates, 0, 1000) ? { t: 'race', round: x.round, gates: x.gates, entries } : null
+      const setup = x.setup === undefined ? DEFAULT_RACE_SETUP : parseRaceSetup(x.setup)
+      return entries && setup && int(x.round, 0, 1e9) && int(x.gates, 0, 1000) ? { t: 'race', round: x.round, gates: x.gates, setup, entries } : null
     }
     case 'combat': {
       const entries = list(x.entries, MAX_PLAYERS, (e) =>

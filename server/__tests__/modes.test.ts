@@ -41,7 +41,7 @@ function server(mode: 'race' | 'dogfight' | 'free') {
   return new SkyServer({ now: () => clock, mode, verifyToken: verify })
 }
 
-function join(s: SkyServer, name: string, aircraftId: 'f22' | 'trainer' = 'f22', token: string | null = `tok-${name}`) {
+function join(s: SkyServer, name: string, aircraftId: 'f22' | 'f18' | 'trainer' = 'f22', token: string | null = `tok-${name}`) {
   const f = new Fake((c) => s.connect(c, `10.0.0.${name.length}`))
   f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId, ...(token ? { token } : {}) })
   return f
@@ -145,7 +145,7 @@ describe('race', () => {
   it('flying the gates in order finishes first place; a second pilot is second', () => {
     const s = server('race')
     const a = join(s, 'Ace')
-    const b = join(s, 'Bandit', 'trainer')
+    const b = join(s, 'Bandit', 'f18')
     clock += 4000
     const gates = renoRace('trainer', 'central', 3).race!.gates
     const y = getAirport('central').elevation + 80

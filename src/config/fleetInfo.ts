@@ -49,6 +49,8 @@ export interface FleetRecord {
   /** The model was made with its landing gear up: simple legs are drawn under it, lifted by `lift` metres. */
   noGear?: boolean
   lift?: number
+  /** With noGear: how far above the model's lowest point the drawn legs reach up into the airframe (m); they must not show above it. */
+  legTop?: number
   specs: [string, string][]
   source: string
   credit: { title: string; author: string; url: string; licence: string }

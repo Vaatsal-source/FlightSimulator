@@ -205,7 +205,7 @@ function PauseMenu() {
   const openOverlay = useGameStore((s) => s.openOverlay)
   const quitToMenu = useGameStore((s) => s.quitToMenu)
   const goToModeSelect = useGameStore((s) => s.goToModeSelect)
-  const goToCommercial = useGameStore((s) => s.goToCommercial)
+  const goToCareer = useGameStore((s) => s.goToCareer)
   const goToFlightSchool = useGameStore((s) => s.goToFlightSchool)
   const goToMultiplayer = useGameStore((s) => s.goToMultiplayer)
   const mode = useGameStore((s) => s.mode)
@@ -219,7 +219,7 @@ function PauseMenu() {
         useMultiplayerStore.getState().leaveSky()
         goToMultiplayer()
       }
-    } else if (mode === 'job') goToCommercial()
+    } else if (mode === 'job') goToCareer()
     else if (LESSON_MODES.includes(mode)) goToFlightSchool()
     else goToModeSelect()
   }
@@ -263,6 +263,7 @@ function Results() {
   const restartFlight = useGameStore((s) => s.restartFlight)
   const goToModeSelect = useGameStore((s) => s.goToModeSelect)
   const goToFlightSchool = useGameStore((s) => s.goToFlightSchool)
+  const goToCareer = useGameStore((s) => s.goToCareer)
   const quitToMenu = useGameStore((s) => s.quitToMenu)
   if (!result) return null
   const best = bestScores[result.mode]
@@ -317,6 +318,10 @@ function Results() {
           {isLesson ? (
             <button type="button" className="btn" onClick={goToFlightSchool}>
               Flight School
+            </button>
+          ) : result.mode === 'job' ? (
+            <button type="button" className="btn" onClick={goToCareer}>
+              Back to Career
             </button>
           ) : (
             <button type="button" className="btn" onClick={goToModeSelect}>
@@ -604,7 +609,11 @@ export function GameUI() {
   // The dogfight (online or against the AI) is about the fight: no airport tasks.
   const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && (s.status === 'inSky' || s.status === 'reconnecting'))
   // Career missions are flown by hand: no autopilot panel.
-  const inMission = useGameStore((s) => s.mode === 'job' && !!s.job?.mission)
+  // Career missions and races, and every online mode (free flight, races, dogfights): flown by hand.
+  const inMission = useGameStore((s) => s.mode === 'job' && (!!s.job?.mission || !!s.job?.race))
+  // The online race is about the pylons: no airport tasks (ground operations, ATC, jobs).
+  const inOnlineRace = useMultiplayerStore((s) => s.mode === 'race' && (s.status === 'inSky' || s.status === 'reconnecting'))
+  const onlineSky = useMultiplayerStore((s) => s.status === 'inSky' || s.status === 'reconnecting')
   const online = useMultiplayerStore(
     (s) => s.status === 'inSky' || s.status === 'reconnecting' || s.connectionLost,
   )
@@ -625,18 +634,18 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
-          {showHud && !inDogfight && !inMission && <AutopilotPanel />}
+          {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotPanel />}
           {showInstruments && <InstrumentPanel />}
-          <GroundOpsPanel />
+          {!inOnlineRace && <GroundOpsPanel />}
           <GliderVario />
           {!terrainReady && (
             <div className="terrain-loading" role="status">
               Loading terrain…
             </div>
           )}
-          {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && <FreeJobs />}
+          {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && !inOnlineRace && <FreeJobs />}
           {online && <MultiplayerHud />}
-          <AtcController />
+          {!inOnlineRace && <AtcController />}
           {inDogfight && <DogfightRadar />}
           {inDogfight && <LockWarning />}
           {inDogfight && <BattleVerdict />}

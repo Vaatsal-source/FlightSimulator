@@ -23,7 +23,7 @@ import { PgStore } from './pgStore'
 import { installDnsFallback } from './dnsFallback'
 import { SkyServer, type ClientHandle, type Connection } from './SkyServer'
 import { neonVerifier, type Authenticate } from './neonAuth'
-import { parseClientMessage, type SkyMode } from '../src/net/protocol'
+import { DEFAULT_RACE_SETUP, parseClientMessage, type RaceSetup, type SkyMode } from '../src/net/protocol'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '')
@@ -91,10 +91,25 @@ export class SkyHub {
       race: new SkyServer({ mode: 'race', verifyToken: verify, tokenRefused, nameReserved }),
       dogfight: new SkyServer({ mode: 'dogfight', verifyToken: verify, tokenRefused, nameReserved }),
     }
+    this.makeRaceRoom = (race) => new SkyServer({ mode: 'race', race, verifyToken: verify, tokenRefused, nameReserved })
+  }
+
+  /** The other race rooms (a mode and a difficulty each), made when the first pilot asks for one; the default room is skies.race. */
+  private readonly raceRooms = new Map<string, SkyServer>()
+  private readonly makeRaceRoom: (race: RaceSetup) => SkyServer
+
+  private raceSky(race: RaceSetup | undefined): SkyServer {
+    if (!race || (race.mode === DEFAULT_RACE_SETUP.mode && race.difficulty === DEFAULT_RACE_SETUP.difficulty)) return this.skies.race
+    const key = `${race.mode}:${race.difficulty}`
+    let room = this.raceRooms.get(key)
+    if (!room) this.raceRooms.set(key, (room = this.makeRaceRoom(race)))
+    return room
   }
 
   get playerCount(): number {
-    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount
+    let rooms = 0
+    for (const r of this.raceRooms.values()) rooms += r.playerCount
+    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount + rooms
   }
 
   connect(conn: Connection, ip: string): ClientHandle {
@@ -121,7 +136,7 @@ export class SkyHub {
               }
             }
             // A frame that is not a hello still goes to a sky, which answers or counts it as a bad message.
-            target = this.skies[mode].connect(conn, ip)
+            target = (mode === 'race' ? this.raceSky(msg?.t === 'hello' ? msg.race : undefined) : this.skies[mode]).connect(conn, ip)
           }
           target.onMessage(raw)
         })
@@ -140,6 +155,7 @@ export class SkyHub {
 
   tick(): void {
     for (const sky of Object.values(this.skies)) sky.tick()
+    for (const sky of this.raceRooms.values()) sky.tick()
   }
 }
 

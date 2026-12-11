@@ -20,6 +20,13 @@ function isTextInput(target: EventTarget | null): boolean {
   )
 }
 
+/** Career missions and races, and every online mode: the autopilot keys do nothing either. */
+function flownByHand(): boolean {
+  const g = useGameStore.getState()
+  const mp = useMultiplayerStore.getState()
+  return (g.mode === 'job' && (!!g.job?.mission || !!g.job?.race)) || mp.status === 'inSky' || mp.status === 'reconnecting'
+}
+
 /** In a dogfight (online or against the AI) the autopilot, auto take-off, fly-to and autoland keys do nothing: you fly it yourself. */
 function inDogfight(): boolean {
   const mp = useMultiplayerStore.getState()
@@ -64,7 +71,7 @@ export function handleHotkey(code: string): boolean {
     else fireMissile()
   }
   else if (code === 'KeyO') dropFlares()
-  else if (/^(Digit|Numpad)[0789]$/.test(code) && inDogfight()) return true
+  else if (/^(Digit|Numpad)[0789]$/.test(code) && (inDogfight() || flownByHand())) return true
   else if (code === 'Digit0' || code === 'Numpad0') useAutopilotStore.getState().requestAssist()
   else if (code === 'Digit9' || code === 'Numpad9') useAutopilotStore.getState().requestAutoland()
   else if (code === 'Digit8' || code === 'Numpad8') useAutopilotStore.getState().requestTakeoff()

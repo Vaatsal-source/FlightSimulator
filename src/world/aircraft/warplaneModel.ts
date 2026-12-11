@@ -8,7 +8,10 @@
 import {
   AdditiveBlending,
   Box3,
+  Color,
+  CanvasTexture,
   Matrix4,
+  Texture,
   BoxGeometry,
   ConeGeometry,
   CylinderGeometry,
@@ -21,7 +24,7 @@ import {
   type Object3D,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { getAircraft, type AircraftId } from '../../config/aircraftCatalog'
+import { FIGHTER_IDS, getAircraft, type AircraftId } from '../../config/aircraftCatalog'
 import type { CameraMode } from '../../game/types'
 import type { AircraftRenderState } from '../../simulation/types'
 import type { AircraftRig } from './rigTypes'
@@ -30,9 +33,78 @@ import { fleetRecord } from '../../config/fleetInfo'
 /** Above this many triangles the body does not cast its own shadow. */
 const SHADOW_TRIANGLES = 50000
 
+/**
+ * The world-space box of the triangles a baked piece really uses. The pieces (gear legs, propeller discs) share their vertex buffer with
+ * the whole airframe and only differ in their index list, so Box3.expandByObject would measure the entire aircraft.
+ */
+function pieceBox(o: Object3D, box: Box3): void {
+  o.updateWorldMatrix(true, true)
+  const v = new Vector3()
+  o.traverse((c) => {
+    const m = c as Mesh
+    if (!m.isMesh) return
+    const idx = m.geometry.index
+    const pos = m.geometry.attributes.position
+    if (!idx) return box.expandByObject(m)
+    for (let i = 0; i < idx.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, idx.getX(i)).applyMatrix4(m.matrixWorld))
+  })
+}
+
 const cache = new Map<string, Promise<Object3D | null>>()
 
-function load(file: string): Promise<Object3D | null> {
+/** A copy of the texture with its colour taken out (luma only), so the fighters read as grey airframes whatever the bake's paint. */
+function greyTexture(tex: Texture, done: Map<Texture, Texture>): Texture {
+  const hit = done.get(tex)
+  if (hit) return hit
+  const img = tex.image as CanvasImageSource & { width: number; height: number }
+  const w = img.width, h = img.height
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx || !w || !h) return tex
+  ctx.drawImage(img, 0, 0)
+  const px = ctx.getImageData(0, 0, w, h)
+  const d = px.data
+  for (let i = 0; i < d.length; i += 4) {
+    const l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11
+    d[i] = d[i + 1] = d[i + 2] = l
+  }
+  ctx.putImageData(px, 0, 0)
+  const out = new CanvasTexture(canvas)
+  out.flipY = tex.flipY
+  out.colorSpace = tex.colorSpace
+  out.wrapS = tex.wrapS
+  out.wrapT = tex.wrapT
+  out.anisotropy = 16
+  out.needsUpdate = true
+  done.set(tex, out)
+  return out
+}
+
+/** Fighters: every material greyed (texture and flat colour), the paint of the bake is not kept. */
+function greyFighter(scene: Object3D): void {
+  const done = new Map<Texture, Texture>()
+  scene.traverse((o) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh) return
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    for (const m of mats as Material[]) {
+      const s = m as MeshStandardMaterial
+      if (!s.color) continue
+      if (s.map) {
+        s.map = greyTexture(s.map, done)
+        if (s.emissiveMap) s.emissiveMap = s.map
+      }
+      // Keep the material's brightness, lose its hue (a light grey airframe, darker on the dark parts).
+      const l = (s.color.r * 0.3 + s.color.g * 0.59 + s.color.b * 0.11) * 0.9 + 0.08
+      s.color.copy(new Color(l, l, l * 1.02))
+      s.needsUpdate = true
+    }
+  })
+}
+
+function load(file: string, grey = false): Promise<Object3D | null> {
   let p = cache.get(file)
   if (!p) {
     p = new GLTFLoader()
@@ -56,6 +128,7 @@ function load(file: string): Promise<Object3D | null> {
             }
           }
         })
+        if (grey) greyFighter(gltf.scene)
         return gltf.scene as Object3D
       })
       .catch(() => null)
@@ -70,9 +143,11 @@ const FLAME_COLOUR = 0xffa040
 const NOZZLES: Partial<Record<AircraftId, { z: number; y: number; xs: number[] }>> = {
   rafale: { z: 6.3, y: -0.5, xs: [-0.5, 0.5] },
   // The extra fleet's twins: the engines of the Su-27 sit well apart, the Typhoon's and the MiG-29's close together.
-  su27: { z: 9.2, y: 0.1, xs: [-1.45, 1.45] },
-  typhoon: { z: 7.4, y: 0.2, xs: [-0.55, 0.55] },
-  mig29: { z: 7.6, y: -0.1, xs: [-0.95, 0.95] },
+  su27: { z: 9.2, y: -1.15, xs: [-1.1, 1.1] },
+  typhoon: { z: 7.4, y: -0.8, xs: [-0.55, 0.55] },
+  mig29: { z: 7.6, y: -0.9, xs: [-0.85, 0.85] },
+  // The MiG-23's single nozzle sits low in the tail.
+  mig23: { z: 7.8, y: -0.8, xs: [0] },
 }
 
 export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
@@ -81,8 +156,10 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
   const root = new Group()
   root.name = `warplane-${id}`
   const body = new Group()
-  // The Rafale's wheels were half sunk into the runway: its whole drawing (body and gear) stands this much higher than the physics ground.
-  if (id === 'rafale') body.position.y = 0.4
+  // The physics treats gear.y as the wheel's contact point, but the models are baked with their wheel bottoms one wheel radius below it
+  // (the bake's groundY measures to the hub's ground): the whole drawing (body and gear) stands one radius higher so the tyres rest on
+  // the ground instead of sinking into it. The floatplane's floats are meant to sit below the waterline, so it stays.
+  if (id !== 'seaplane') body.position.y = g.gear.wheelRadius
   root.add(body)
   const disposables: { dispose(): void }[] = []
 
@@ -93,12 +170,12 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
     const inv = new Matrix4().copy(body.matrixWorld).invert()
     const parts: Record<string, Object3D[]> = {}
     model.traverse((o) => {
-      const m = /^gear_(nose|ml|mr)/.exec(o.name)
+      const m = /^gear_([a-z0-9]+)_\d+/.exec(o.name)
       if (m && !(o.parent && /^gear_/.test(o.parent.name))) (parts[m[1]] ??= []).push(o)
     })
     for (const list of Object.values(parts)) {
       const box = new Box3()
-      for (const o of list) box.expandByObject(o)
+      for (const o of list) pieceBox(o, box)
       // Hinge: the top of the leg, in the body's frame.
       const hinge = new Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).applyMatrix4(inv)
       const leg = new Group()
@@ -106,6 +183,29 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
       body.add(leg)
       for (const o of list) leg.attach(o)
       legs.push(leg)
+    }
+  }
+
+  /** The turboprops' propeller discs (meshes prop_<n>_*, see scripts/prepare-fleet.mjs): each spins about its own hub on the aircraft's long axis. */
+  const props: Group[] = []
+  function gatherProps(model: Object3D): void {
+    root.updateMatrixWorld(true)
+    const inv = new Matrix4().copy(body.matrixWorld).invert()
+    const parts: Record<string, Object3D[]> = {}
+    model.traverse((o) => {
+      const m = /^prop_(\d+)_\d+/.exec(o.name)
+      if (m && !(o.parent && /^prop_/.test(o.parent.name))) (parts[m[1]] ??= []).push(o)
+    })
+    for (const list of Object.values(parts)) {
+      const box = new Box3()
+      for (const o of list) pieceBox(o, box)
+      // The hub: the middle of the disc, in the body's frame.
+      const hub = new Vector3((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2).applyMatrix4(inv)
+      const pivot = new Group()
+      pivot.position.copy(hub)
+      body.add(pivot)
+      for (const o of list) pivot.attach(o)
+      props.push(pivot)
     }
   }
 
@@ -156,11 +256,13 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
     wheelGeo.rotateZ(Math.PI / 2)
     disposables.push(strut, tyre, legGeo, wheelGeo)
     // The belly: the wheel bottoms are at gear.y - wheelRadius, and the belly `lift` above them.
-    const top = g.gear.nose.y - g.gear.wheelRadius + lift + 0.1
+    const top = g.gear.nose.y - g.gear.wheelRadius + lift + (fleetRecord(id)?.legTop ?? 1) // up inside the airframe: the model's lowest point (a pylon, a fin) is lower than its belly, so the strut reaches up to the belly
     for (const p of [g.gear.nose, g.gear.mainLeft, g.gear.mainRight]) {
       const leg = new Group()
-      leg.position.set(p.x, top, p.z)
-      const drop = p.y - top
+      // The nose leg meets the belly further up: the fuselage tapers towards the nose.
+      const legTop = p === g.gear.nose ? top + 0.6 : top
+      leg.position.set(p.x, legTop, p.z)
+      const drop = p.y - legTop
       const rod = new Mesh(legGeo, strut)
       rod.scale.y = -drop
       rod.position.y = drop / 2
@@ -173,7 +275,7 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
   }
 
   let disposed = false
-  void load(`${id}.glb`).then((scene) => {
+  void load(`${id}.glb`, FIGHTER_IDS.includes(id)).then((scene) => {
     if (!scene || disposed) return
     const model = scene.clone(true)
     let tris = 0
@@ -206,6 +308,7 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
     }
     body.add(model)
     gatherGear(model)
+    gatherProps(model)
   })
 
   // Afterburner flames: a cone per engine at the tail, lit only while the afterburner burns.
@@ -244,6 +347,12 @@ export function createWarplane(id: AircraftId, shadows: boolean): AircraftRig {
       for (const leg of legs) {
         leg.visible = down > 0.03
         leg.scale.y = Math.max(0.03, down)
+      }
+      if (props.length > 0) {
+        // Turboprops: the discs turn with the engines' fan speed (n1) and stand still with the engine off; the visual rate saturates so it does not strobe.
+        const omega = rs.n1 > 0.03 ? rs.n1 * 130 : 0
+        const visOmega = 60 * Math.tanh(omega / 60)
+        if (!rs.frozen) for (const pv of props) pv.rotation.z += visOmega * Math.min(dt, 0.1)
       }
       if (propParts.length > 0) {
         // Same as the trainer: the visual spin rate saturates so it does not strobe, and the blades fade towards a blur.

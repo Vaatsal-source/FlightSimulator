@@ -20,12 +20,12 @@ describe('hangar', () => {
   it('shows all 31 aircraft and selecting persists in the store', () => {
     useGameStore.setState({ screen: 'modeSelect' })
     render(<GameUI />)
-    for (const a of AIRCRAFT) expect(screen.getByTestId(`aircraft-card-${a.id}`)).toBeTruthy()
+    for (const a of AIRCRAFT.filter((x) => x.id !== 'trainer')) expect(screen.getByTestId(`aircraft-card-${a.id}`)).toBeTruthy()
     expect(AIRCRAFT).toHaveLength(31)
     fireEvent.click(screen.getByRole('button', { name: 'Select A350-900' }))
     expect(state().aircraftId).toBe('a350')
     expect(screen.getByTestId('aircraft-card-a350').getAttribute('data-selected')).toBe('true')
-    expect(screen.getByTestId('aircraft-card-trainer').getAttribute('data-selected')).toBe('false')
+    expect(screen.queryByTestId('aircraft-card-trainer')).toBeNull()
     expect(JSON.stringify(Object.values(localStorage))).toContain('a350')
   })
 
@@ -33,7 +33,7 @@ describe('hangar', () => {
     useGameStore.setState({ screen: 'modeSelect' })
     render(<GameUI />)
     const detail = () => screen.getByTestId('aircraft-detail')
-    expect(detail().textContent).toContain('FS-1 Trainer')
+    expect(detail().textContent).toContain('A320-200')
     expect(detail().textContent).not.toContain('F-22')
     fireEvent.click(screen.getByRole('button', { name: 'Select F-22 Raptor' }))
     expect(detail().textContent).toContain('F-22 Raptor')
@@ -74,7 +74,7 @@ describe('map preview', () => {
   })
 
   it('does not warn the trainer', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
+    useGameStore.setState({ screen: 'modeSelect', aircraftId: 'trainer' })
     render(<GameUI />)
     expect(screen.queryByTestId('runway-warning-FSCF')).toBeNull()
   })

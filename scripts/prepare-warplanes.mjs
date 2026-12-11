@@ -18,24 +18,24 @@ const OUT = 'public/models/aircraft/'
 const MODELS = {
   // gear: how the landing gear is found so the game can retract it. `names` are whole meshes called gear_l.. / nose_gear..; `regions` are
   // boxes in the finished model's frame (x lateral, y up, z aft; the CG is the origin), tested on each triangle's centre.
-  f18: { dir: 'mcdonnell_douglas_fa-18c_hornet', length: 17.07, groundY: 2.2, tris: 60000, texture: 1024, gear: { names: { nose: /^nose_gear/, ml: /^gear_l/, mr: /^gear_r/ } } },
+  f18: { dir: 'mcdonnell_douglas_fa-18c_hornet', length: 17.07, groundY: 2.2, tris: 90000, texture: 2048, gear: { names: { nose: /^nose_gear/, ml: /^gear_l/, mr: /^gear_r/ } } },
   mig23: {
-    dir: 'mig-23_mld', length: 16.71, groundY: 2.3, tris: 60000, texture: 2048,
+    dir: 'mig-23_mld', length: 16.71, groundY: 2.3, tris: 90000, texture: 2048,
     gear: { regions: { nose: [-0.6, 0.6, -2.4, -0.8, -4.9, -2.8], ml: [-1.6, -0.15, -2.4, -1.1, 0.8, 2.3], mr: [0.15, 1.6, -2.4, -1.1, 0.8, 2.3] } },
   },
   f35: {
-    dir: 'f-35_lightning_modern_stealth_fighter_jet', length: 15.67, groundY: 2.1, tris: 60000, texture: 1024,
+    dir: 'f-35_lightning_modern_stealth_fighter_jet', length: 15.67, groundY: 2.1, tris: 90000, texture: 2048,
     gear: { regions: { nose: [-0.6, 0.6, -2.2, -0.95, -6.2, -3.8], ml: [-2.2, -0.7, -2.2, -0.95, -0.4, 2.4], mr: [0.7, 2.2, -2.2, -0.95, -0.4, 2.4] } },
   },
   // groundY 1.5, not 2.0: the model has no landing gear (warplaneModel.ts adds it), so its lowest point (a belly pylon) rides 0.5 m above the wheels' ground.
   // flip: the automatic nose/tail detection picks the wrong end of this model (its fin is at the end that is wrongly taken for the nose).
-  rafale: { dir: 'dassault_rafale', length: 15.27, groundY: 1.5, tris: 60000, texture: 4096, flip: true },
+  rafale: { dir: 'dassault_rafale', length: 15.27, groundY: 1.5, tris: 90000, texture: 4096, flip: true },
   // The light aircraft: the floatplane (floats fixed, no gear to fold) and the glider (its one wheel stays down).
-  seaplane: { src: 'assets-src/props/', dir: 'seaplane_cessna_172', length: 8.3, groundY: 1.9, tris: 25000, texture: 1024 },
-  glider: { src: 'assets-src/props/', dir: 'ballerina_-_glider', length: 7.0, groundY: 1.0, tris: 20000, texture: 1024 },
-  perlan: { src: 'assets-src/props/', dir: 'perlan_2_glider', length: 9.8, groundY: 1.4, tris: 20000, texture: 1024 },
+  seaplane: { src: 'assets-src/props/', dir: 'seaplane_cessna_172', length: 8.3, groundY: 1.9, tris: 40000, texture: 2048 },
+  glider: { src: 'assets-src/props/', dir: 'ballerina_-_glider', length: 7.0, groundY: 1.0, tris: 30000, texture: 2048 },
+  perlan: { src: 'assets-src/props/', dir: 'perlan_2_glider', length: 9.8, groundY: 1.4, tris: 30000, texture: 2048 },
   c17: {
-    dir: 'c-17_globemaster_iii', length: 53.04, groundY: 5.2, tris: 90000, texture: 1024,
+    dir: 'c-17_globemaster_iii', length: 53.04, groundY: 5.2, tris: 135000, texture: 2048,
     gear: { regions: { nose: [-1.6, 1.6, -5.3, -2.6, -26.5, -17.0], ml: [-6.4, -1.4, -5.3, -3.15, -12.0, -1.5], mr: [1.4, 6.4, -5.3, -3.15, -12.0, -1.5] } },
   },
 }

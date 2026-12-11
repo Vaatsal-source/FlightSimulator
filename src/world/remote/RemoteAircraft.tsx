@@ -38,7 +38,7 @@ function remoteRenderState(aircraftId: AircraftId): AircraftRenderState {
  * Screen-constant name tag drawn from a small canvas. In a dogfight it also carries the aircraft's integrity
  * as a bar under the name (green to red); `health` is null outside a dogfight and the bar is left out.
  */
-function useNameTag(name: string) {
+export function useNameTag(name: string) {
   const tag = useMemo(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 256
@@ -83,7 +83,7 @@ function useNameTag(name: string) {
       }
       texture.needsUpdate = true
     }
-    return { sprite, texture, material, draw }
+    return { sprite, texture, material, draw, drawnName: '' }
   }, [name])
   useEffect(
     () => () => {

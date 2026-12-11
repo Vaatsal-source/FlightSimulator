@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { leagueTop, type LeagueRow } from '../career/api'
 import { useCareerStore } from '../career/careerStore'
 import { AIRCRAFT_NEEDS, licenceGap, missingLicences } from '../career/certifications'
-import { getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
+import { FIGHTER_IDS, getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
 import { AIRPORTS, getAirport, HOME_AIRPORT_ID } from '../config/airports'
-import { leagueEvents, RACE_AIRCRAFT, renoRace, rallyRace } from '../game/races'
+import { clock, leagueEvents, RACE_AIRCRAFT, RACE_DIFFICULTIES, RACE_MODES, renoRace, rallyRace, type RaceDifficulty, type RaceMode } from '../game/races'
 import type { RaceKind } from '../career/types'
 import { useGameStore } from '../state/gameStore'
 
@@ -43,6 +43,8 @@ export function RacesPanel() {
   const [kind, setKind] = useState<RaceKind>('reno')
   const [aircraftId, setAircraftId] = useState<AircraftId>('trainer')
   const [fromId, setFromId] = useState<string>(HOME_AIRPORT_ID)
+  const [raceMode, setRaceMode] = useState<RaceMode>('timed')
+  const [difficulty, setDifficulty] = useState<RaceDifficulty>('normal')
 
   const choices = RACE_AIRCRAFT[kind]
   const aircraft = choices.includes(aircraftId) ? aircraftId : choices[0]
@@ -52,9 +54,11 @@ export function RacesPanel() {
   }, [aircraft])
   const base = bases.some((b) => b.id === fromId) ? fromId : (bases.find((b) => b.id === HOME_AIRPORT_ID) ?? bases[0]).id
   const missing = missingLicences(progress, AIRCRAFT_NEEDS[aircraft] ?? [])
-  const job = kind === 'reno' ? renoRace(aircraft, base) : rallyRace(aircraft, base)
+  const job = kind === 'reno' ? renoRace(aircraft, base, 3, undefined, false, { mode: raceMode, difficulty }) : rallyRace(aircraft, base, undefined, false, 6, { mode: raceMode, difficulty })
   const best = progress.bests[`race:${job.race!.key}`]
-  const events = useMemo(() => leagueEvents(), [])
+  const [leagueAircraft, setLeagueAircraft] = useState<AircraftId>('f22')
+  const events = useMemo(() => leagueEvents(Date.now(), leagueAircraft), [leagueAircraft])
+  const leagueMissing = missingLicences(progress, AIRCRAFT_NEEDS[leagueAircraft] ?? [])
 
   const fly = (j: typeof job, ac: AircraftId) => {
     selectAircraft(ac)
@@ -73,6 +77,25 @@ export function RacesPanel() {
             Rally race
           </button>
         </div>
+        <div className="career-tabs" role="group" aria-label="Race mode">
+          {RACE_MODES.map((m) => (
+            <button key={m} type="button" className={`btn ${raceMode === m ? 'primary' : ''}`} aria-pressed={raceMode === m} onClick={() => setRaceMode(m)}>
+              {m === 'timed' ? 'Timed' : 'Ranked'}
+            </button>
+          ))}
+        </div>
+        <div className="career-tabs" role="group" aria-label="Difficulty">
+          {RACE_DIFFICULTIES.map((d) => (
+            <button key={d} type="button" className={`btn ${difficulty === d ? 'primary' : ''}`} aria-pressed={difficulty === d} onClick={() => setDifficulty(d)}>
+              {d[0].toUpperCase() + d.slice(1)}
+            </button>
+          ))}
+        </div>
+        <p className="note">
+          {raceMode === 'timed'
+            ? `Timed: fly through every pylon before the clock runs out (${clock(job.race!.timeLimit ?? 0)}).`
+            : `Ranked: race ${job.race!.rivals.length} AI rivals through the same pylons. You must finish first to win.`}
+        </p>
         <div className="mission-pick">
           <label className="auth-field">
             Aircraft
@@ -97,7 +120,7 @@ export function RacesPanel() {
         </div>
         <p className="note">{job.race!.briefing}</p>
         <p className="note">
-          Par time {Math.floor(job.race!.parTime / 60)}:{String(job.race!.parTime % 60).padStart(2, '0')}
+          Par time {clock(job.race!.parTime)}
           {best ? ` · your best score ${best}` : ''}
         </p>
         {missing.length > 0 && <p className="auth-error">Needs: {missing.map((c) => c.name).join(', ')}</p>}
@@ -113,7 +136,18 @@ export function RacesPanel() {
 
       <div className="panel">
         <h3>Challenge League · this week</h3>
-        <p className="note">Same course and aircraft for everyone. {user ? 'Your best time goes on the board.' : 'Sign in to post your time.'}</p>
+        <p className="note">Same course for everyone, with a board for each aircraft. {user ? 'Your best time goes on the board.' : 'Sign in to post your time.'}</p>
+        <label className="auth-field">
+          Fighter
+          <select value={leagueAircraft} onChange={(e) => setLeagueAircraft(e.target.value as AircraftId)}>
+            {FIGHTER_IDS.map((id) => (
+              <option key={id} value={id}>
+                {getAircraft(id).name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {leagueMissing.length > 0 && <p className="auth-error">Needs: {leagueMissing.map((c) => c.name).join(', ')}</p>}
       </div>
       <ul className="career-list">
         {events.map((e) => (
@@ -121,8 +155,8 @@ export function RacesPanel() {
             <h3>{e.name}</h3>
             <p className="note">{e.blurb}</p>
             <Board event={e.key} />
-            <button type="button" className="btn primary" onClick={() => fly(e.job, 'trainer')}>
-              Fly it
+            <button type="button" className="btn primary" disabled={leagueMissing.length > 0} onClick={() => fly(e.job, leagueAircraft)}>
+              {leagueMissing.length ? 'Locked' : 'Fly it'}
             </button>
           </li>
         ))}

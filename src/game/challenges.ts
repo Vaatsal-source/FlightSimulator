@@ -8,7 +8,8 @@ import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import { getAirport, type AirportDef } from '../config/airports'
 import type { Job } from './jobs'
 import type { MissionStage } from './missions'
-import { raceScore, type RaceGate } from './races'
+import { clock, raceScore, type RaceGate } from './races'
+import { racePlace, rivalFinishTime, rivalState } from './raceRivals'
 import { maritimeRoutes, shipPositionAt } from './maritime'
 import type { AircraftState } from '../simulation/types'
 import {
@@ -776,43 +777,70 @@ class MissionChallenge extends BaseChallenge {
   }
 }
 
-/** A timed race: fly through every gate in order. No landing needed. */
+/**
+ * A race: fly through every gate in order. Timed races also have a fixed time to do it in (the clock is the job's time limit); ranked races
+ * are flown against AI rivals, and only coming first wins. No landing needed.
+ */
 class RaceChallenge extends BaseChallenge {
   private idx = 0
   private pos = { x: 0, z: 0 }
   private readonly gates: RaceGate[]
+  private readonly start: { x: number; z: number }
 
   constructor(private readonly job: Job) {
     super('job', job.timeLimit)
     this.gates = job.race!.gates
-    this.pos = { x: getAirport(job.fromId).center.x, z: getAirport(job.fromId).center.z }
+    this.start = { x: getAirport(job.fromId).center.x, z: getAirport(job.fromId).center.z }
+    this.pos = { ...this.start }
+  }
+
+  private distToGate(): number {
+    const g = this.gates[Math.min(this.idx, this.gates.length - 1)]
+    return Math.hypot(this.pos.x - g.x, this.pos.z - g.z)
+  }
+
+  private rivalStates() {
+    const plan = this.job.race!
+    return plan.rivals.map((r) => rivalState(plan, this.start, r, this.elapsed))
   }
 
   protected evaluate(state: AircraftState): void {
     const { x, z } = state.position
     this.pos = { x, z }
+    const plan = this.job.race!
+    // A rival across the line first has won the race.
+    for (const r of plan.rivals) {
+      if (this.elapsed >= rivalFinishTime(plan, this.start, r)) {
+        this.fail('Race lost', `${r.name} crossed the finish line first`)
+        return
+      }
+    }
     const g = this.gates[this.idx]
     if (state.onGround || Math.hypot(x - g.x, z - g.z) > g.radius || state.heightAboveGround > g.maxAgl) return
     this.idx++
     if (this.idx < this.gates.length) return
-    const plan = this.job.race!
     const score = raceScore(this.elapsed, plan.parTime)
-    this.succeed(score >= 850 ? 'Race won' : 'Race finished', plan.title, score, [
+    const stats: ResultStat[] = [
       { label: 'Race time', value: this.elapsed, kind: 'time' },
       { label: 'Par time', value: plan.parTime, kind: 'time' },
       { label: 'Gates', value: this.gates.length, kind: 'count' },
-    ])
+    ]
+    if (plan.rivals.length) stats.push({ label: 'Place', value: 1, kind: 'count' })
+    this.succeed(plan.rivals.length ? 'Race won' : score >= 850 ? 'Race won' : 'Race finished', plan.title, score, stats)
   }
 
   protected describe(): Description {
     const plan = this.job.race!
     const g = this.gates[Math.min(this.idx, this.gates.length - 1)]
-    const km = Math.round(Math.hypot(this.pos.x - g.x, this.pos.z - g.z) / 100) / 10
+    const km = Math.round(this.distToGate() / 100) / 10
     const perLap = this.gates.length / plan.laps
     const lap = Math.min(plan.laps, Math.floor(this.idx / perLap) + 1)
+    const par = `Par time ${clock(plan.parTime)}`
+    const standing = plan.rivals.length ? `Place ${racePlace(this.idx, this.distToGate(), this.rivalStates())} of ${plan.rivals.length + 1}. ` : ''
+    const left = plan.timeLimit !== null ? `${clock(Math.max(0, plan.timeLimit - this.elapsed))} left. ` : ''
     return {
       objective: plan.kind === 'reno' ? `Pylon ${(this.idx % perLap) + 1} of ${perLap}, lap ${lap} of ${plan.laps}` : `Checkpoint ${this.idx + 1} of ${this.gates.length}`,
-      detail: `${km} km to go, fly under ${g.maxAgl} m. Par time ${Math.floor(plan.parTime / 60)}:${String(plan.parTime % 60).padStart(2, '0')}`,
+      detail: `${standing}${left}${km} km to go, fly under ${g.maxAgl} m. ${par}`,
       fraction: this.idx / this.gates.length,
       target: { x: g.x, z: g.z, radius: g.radius },
     }

@@ -23,13 +23,15 @@ import {
   type CombatEntry,
   type PoseData,
   type RaceEntry,
+  DEFAULT_RACE_SETUP,
+  type RaceSetup,
   type RosterEntry,
   type ServerMessage,
   type SkyMode,
 } from '../src/net/protocol'
 import { isFighter } from '../src/config/aircraftCatalog'
 import { getAirport } from '../src/config/airports'
-import { renoRace, RACE_AIRCRAFT } from '../src/game/races'
+import { renoRace, RACE_AIRCRAFT, type RaceGate } from '../src/game/races'
 import { rotateVec } from '../src/simulation/math'
 import type { AircraftId } from '../src/config/aircraftCatalog'
 import type { Vec3 } from '../src/simulation/types'
@@ -64,6 +66,8 @@ export interface SkyServerOptions {
   maxBadMessages?: number
   /** Which sky this is: free flight (default), the Reno race or the dogfight. */
   mode?: SkyMode
+  /** A race sky's mode (timed or ranked) and difficulty. */
+  race?: RaceSetup
   /** Name behind a sign-in token, or null when it is not valid. Race and dogfight skies need one. */
   verifyToken?: (token: string) => string | null
   /** True when a sign-in token is valid but its pilot name belongs to another account (the pilot is refused). */
@@ -130,6 +134,7 @@ interface Player {
   badMessages: number
   /** Race: gates passed this round, when this pilot's clock started, their place and time once finished. */
   gate: number
+  failed: boolean
   raceStartAt: number | null
   place: number | null
   timeMs: number | null
@@ -183,7 +188,10 @@ export class SkyServer {
   private readonly verifyToken: ((token: string) => string | null) | null
   private readonly tokenRefused: ((token: string) => boolean) | null
   private readonly nameReserved: ((name: string) => boolean) | null
-  private readonly gates = renoRace('trainer', 'central', 3).race!.gates
+  private readonly raceSetup: RaceSetup
+  private readonly gates: RaceGate[]
+  /** Timed rooms: how long (ms) each aircraft type has to fly every gate, from its own pilot's first lift-off. */
+  private readonly limits = new Map<string, number>()
   private readonly gateGround = getAirport('central').elevation
   private raceRound = 1
   private firstFinishAt: number | null = null
@@ -193,6 +201,8 @@ export class SkyServer {
 
   constructor(opts: SkyServerOptions = {}) {
     this.mode = opts.mode ?? 'free'
+    this.raceSetup = opts.race ?? DEFAULT_RACE_SETUP
+    this.gates = renoRace('trainer', 'central', 3, undefined, false, { mode: this.raceSetup.mode, difficulty: this.raceSetup.difficulty }).race!.gates
     this.verifyToken = opts.verifyToken ?? null
     this.tokenRefused = opts.tokenRefused ?? null
     this.nameReserved = opts.nameReserved ?? null
@@ -238,6 +248,7 @@ export class SkyServer {
       badWindowStart: 0,
       badMessages: 0,
       gate: 0,
+      failed: false,
       raceStartAt: null,
       place: null,
       timeMs: null,
@@ -520,25 +531,45 @@ export class SkyServer {
 
   private restartRacer(p: Player): void {
     p.gate = 0
+    p.failed = false
     p.raceStartAt = null
     p.place = null
     p.timeMs = null
   }
 
-  private raceEntries(): RaceEntry[] {
-    return this.players.map((p) => ({ id: p.id, gate: p.gate, place: p.place, timeMs: p.timeMs }))
+  private raceEntries(now: number): RaceEntry[] {
+    return this.players.map((p) => ({ id: p.id, gate: p.gate, place: p.place, timeMs: p.timeMs, failed: p.failed, elapsedMs: p.raceStartAt === null ? null : Math.round(now - p.raceStartAt) }))
   }
 
-  private sendRace(): void {
-    this.broadcast({ t: 'race', round: this.raceRound, gates: this.gates.length, entries: this.raceEntries() })
+  private sendRace(now: number): void {
+    this.broadcast({ t: 'race', round: this.raceRound, gates: this.gates.length, setup: this.raceSetup, entries: this.raceEntries(now) })
+  }
+
+  /** Timed rooms: the clock a pilot's aircraft has to beat (ms), from the same plan the client shows. */
+  private limitMs(aircraftId: string): number | null {
+    if (this.raceSetup.mode !== 'timed') return null
+    let ms = this.limits.get(aircraftId)
+    if (ms === undefined) {
+      const plan = renoRace(aircraftId as AircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: this.raceSetup.difficulty }).race!
+      ms = (plan.timeLimit ?? 0) * 1000
+      this.limits.set(aircraftId, ms)
+    }
+    return ms
   }
 
   /** Each live pilot flies the gates in order; the first through the last is first, and the round restarts when all are done or the tail runs out. */
   private raceTick(now: number): void {
     let changed = false
     for (const p of this.players) {
-      if (p.place !== null || !this.isLive(p, now)) continue
+      if (p.place !== null || p.failed || !this.isLive(p, now)) continue
       if (p.raceStartAt === null && !p.pose.onGround) p.raceStartAt = now
+      // A timed room: out of time before the last gate.
+      const limit = this.limitMs(p.aircraftId)
+      if (limit !== null && p.raceStartAt !== null && now - p.raceStartAt > limit) {
+        p.failed = true
+        changed = true
+        continue
+      }
       const g = this.gates[p.gate]
       if (!g || p.pose.onGround) continue
       const at = this.estimate(p, now)
@@ -552,7 +583,7 @@ export class SkyServer {
       }
     }
     const racing = this.players.length > 0
-    const everyoneDone = racing && this.players.every((p) => p.place !== null)
+    const everyoneDone = racing && this.players.every((p) => p.place !== null || p.failed)
     const tailOver = this.firstFinishAt !== null && now - this.firstFinishAt > RACE_TAIL_MS
     if ((everyoneDone || tailOver) && this.roundOverAt === null) {
       // Show the final standings for a while before the next round.
@@ -566,7 +597,7 @@ export class SkyServer {
       for (const p of this.players) this.restartRacer(p)
       changed = true
     }
-    if (changed || this.tickCount % SERVER_TICK_HZ === 0) this.sendRace()
+    if (changed || this.tickCount % SERVER_TICK_HZ === 0) this.sendRace(now)
   }
 
   // ---- Dogfight -------------------------------------------------------------

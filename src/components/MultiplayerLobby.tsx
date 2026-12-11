@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { AIRCRAFT_IDS, getAircraft, isFighter, type AircraftId } from '../config/aircraftCatalog'
 import { useCareerStore } from '../career/careerStore'
-import { RACE_AIRCRAFT } from '../game/races'
+import { RACE_AIRCRAFT, clock, renoRace } from '../game/races'
+import { RACE_ROOM_DIFFICULTIES, RACE_ROOM_MODES } from '../net/protocol'
 import { DIFFICULTIES } from '../net/soloDogfight'
 import { DOGFIGHT_MAPS, mapForWorld, type DogfightMap } from '../game/dogfightMaps'
 import { AIRPORTS } from '../config/airports'
@@ -48,6 +49,9 @@ export function MultiplayerLobby() {
   const repairOnKill = useMultiplayerStore((s) => s.repairOnKill)
   const setRepairOnKill = useMultiplayerStore((s) => s.setRepairOnKill)
   const startSolo = useMultiplayerStore((s) => s.startSoloDogfight)
+  const raceSetup = useMultiplayerStore((s) => s.raceSetup)
+  const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
+  const timeLimit = renoRace(aircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: raceSetup.difficulty }).race!.timeLimit ?? 0
   const needsAccount = mode !== 'free' && !solo
   // The map is the world this page is running.
   const map: DogfightMap | undefined = solo ? mapForWorld(WORLD_ID) : undefined
@@ -102,7 +106,25 @@ export function MultiplayerLobby() {
       </div>
 
       <form className="panel mp-lobby" role="region" aria-label="Multiplayer" onSubmit={onJoin} noValidate>
-        {mode === 'race' && <p className="mp-intro">The Reno air race: four pylons round Central, three laps, flown low. First through the last pylon wins the round. Your finish counts for your career.</p>}
+        {mode === 'race' && <p className="mp-intro">The Reno air race: four pylons round Central, three laps, flown low. Your finish counts for your career. {raceSetup.mode === 'timed' ? `Timed: fly through every pylon before the clock runs out (${clock(timeLimit)} in this aircraft).` : 'Ranked: first through the last pylon wins the round, scored by finishing place against the other pilots.'}</p>}
+        {mode === 'race' && (
+          <>
+            <div className="career-tabs" role="group" aria-label="Race mode">
+              {RACE_ROOM_MODES.map((m) => (
+                <button key={m} type="button" className={`btn ${raceSetup.mode === m ? 'primary' : ''}`} aria-pressed={raceSetup.mode === m} disabled={busy} onClick={() => setRaceSetup({ ...raceSetup, mode: m })}>
+                  {m === 'timed' ? 'Timed' : 'Ranked'}
+                </button>
+              ))}
+            </div>
+            <div className="career-tabs" role="group" aria-label="Difficulty">
+              {RACE_ROOM_DIFFICULTIES.map((d) => (
+                <button key={d} type="button" className={`btn ${raceSetup.difficulty === d ? 'primary' : ''}`} aria-pressed={raceSetup.difficulty === d} disabled={busy} onClick={() => setRaceSetup({ ...raceSetup, difficulty: d })}>
+                  {d[0].toUpperCase() + d.slice(1)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
         {mode === 'dogfight' && !solo && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
         {mode === 'free' && <p className="mp-intro">

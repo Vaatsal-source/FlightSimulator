@@ -46,6 +46,7 @@ import { FixedTimestep } from '../simulation/FixedTimestep'
 import { interpolatePose } from '../simulation/interpolate'
 import type { AircraftRenderState, AircraftState, ControlInputs, FlightModel, SpawnState, TerrainSampler } from '../simulation/types'
 import { clearDialed, resetAutopilot, useAutopilotStore } from '../state/autopilotStore'
+import { inMultiplayer } from '../state/multiplayerStore'
 import { useGroundStore } from '../state/groundStore'
 import { publishTelemetry, resetTelemetry, type NavInfo } from '../state/telemetry'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -484,7 +485,7 @@ export class FlightSession {
     if (race) {
       const finished = result.outcome === 'success'
       const career = useCareerStore.getState()
-      career.race({ kind: race.kind, key: race.key, aircraft: this.aircraftId, finished, place: null, score: finished ? result.score : 0 })
+      career.race({ kind: race.kind, key: race.key, aircraft: this.aircraftId, finished, place: finished && race.rivals.length ? 1 : null, score: finished ? result.score : 0 })
       if (finished && race.league) void career.submitLeague(race.key, leagueScore(result.timeSec, race.parTime))
     }
     const plan = this.job?.mission
@@ -710,9 +711,9 @@ export class FlightSession {
     if (next) useAutopilotStore.setState({ targets: next })
   }
 
-  /** Career missions are flown by hand: no autopilot, auto take-off, fly-to or autoland. */
+  /** Career missions and races, and every online mode, are flown by hand: no autopilot, auto take-off, fly-to or autoland. */
   get automationBlocked(): boolean {
-    return this.mode === 'job' && this.job?.mission !== undefined && this.job?.mission !== null
+    return (this.mode === 'job' && (!!this.job?.mission || !!this.job?.race)) || inMultiplayer()
   }
 
   /** In a career mission every press of an autopilot key or button is swallowed, with a word to say why. */
@@ -731,7 +732,7 @@ export class FlightSession {
     this.assistRequestsSeen = store.assistRequests
     this.autolandRequestsSeen = store.autolandRequests
     this.carrierRequestsSeen = store.carrierRequests
-    if (pressed) useAutopilotStore.setState({ ap: false, athr: false, message: 'The autopilot is off in career missions: fly it by hand' })
+    if (pressed) useAutopilotStore.setState({ ap: false, athr: false, message: 'The autopilot is off in career missions, races and online: fly it by hand' })
   }
 
   /** A press of the landing-assist key: engage it on the runway ahead, or cancel it. */

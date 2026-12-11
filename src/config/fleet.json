@@ -1,6 +1,7 @@
 [
  {
   "id": "su27",
+      "legTop": 1.0,
   "file": "sukhoi_su-27_flanker.glb",
   "cls": "fighter",
   "template": "f22",
@@ -27,7 +28,7 @@
   "roll": 220,
   "minRunway": 1300,
   "wheelRadius": 0.45,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "specs": [
    [
@@ -73,6 +74,7 @@
  },
  {
   "id": "typhoon",
+      "legTop": 1.0,
   "file": "eurofighter_typhoon_ef-2000.glb",
   "cls": "fighter",
   "template": "f18",
@@ -99,7 +101,7 @@
   "roll": 220,
   "minRunway": 1000,
   "wheelRadius": 0.4,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "specs": [
    [
@@ -145,6 +147,10 @@
  },
  {
   "id": "mig29",
+      "legTop": 0.9,
+      "noGear": true,
+      "lift": 0.8,
+      "drop": ["_Tire_","_rim_","suspantion","_Hrom_"],
   "file": "mig-29_fulcrum_fighter_jet.glb",
   "cls": "fighter",
   "template": "f18",
@@ -171,7 +177,7 @@
   "roll": 240,
   "minRunway": 1000,
   "wheelRadius": 0.4,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "specs": [
    [
@@ -215,6 +221,9 @@
  },
  {
   "id": "f16",
+      "legTop": 0.9,
+      "noGear": true,
+      "lift": 0.8,
   "file": "f-16_fighting_falcon__gameready.glb",
   "cls": "fighter",
   "template": "f18",
@@ -241,7 +250,7 @@
   "roll": 260,
   "minRunway": 1100,
   "wheelRadius": 0.35,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 1536,
   "specs": [
    [
@@ -290,6 +299,7 @@
  },
  {
   "id": "f117",
+      "legTop": 0.4,
   "file": "f-117_with_gbu-27_lgb.glb",
   "cls": "fighter",
   "template": "f22",
@@ -321,7 +331,7 @@
   },
   "minRunway": 1500,
   "wheelRadius": 0.4,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "specs": [
    [
@@ -367,6 +377,7 @@
  },
  {
   "id": "mirage2000",
+      "legTop": 1.0,
   "file": "mirage_2000-5f_with_samp_type_25.glb",
   "cls": "fighter",
   "template": "f18",
@@ -393,7 +404,7 @@
   "roll": 230,
   "minRunway": 1100,
   "wheelRadius": 0.4,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "specs": [
    [
@@ -439,6 +450,8 @@
  },
  {
   "id": "c130",
+      "props": [[4.9,0.23,-7.4,-6.5,2.15],[-4.98,0.27,-7.4,-6.5,2.15],[10.13,0.42,-7.4,-6.5,2.15],[-10.14,0.47,-7.4,-6.5,2.15]],
+      "gear": {"boxes":{"nose":[[-1.0,1.0,-16.0,-11.0]],"ml":[[-2.9,-1.1,-4.4,-1.1]],"mr":[[1.1,2.9,-4.4,-1.1]]}},
   "file": "lockheed_c-130_hercules.glb",
   "cls": "transport",
   "template": "c17",
@@ -465,7 +478,7 @@
   "roll": 0,
   "minRunway": 1200,
   "wheelRadius": 0.5,
-  "tris": 90000,
+  "tris": 135000,
   "texture": 2048,
   "wingY": 2.0,
   "gearTransit": 9,
@@ -511,6 +524,7 @@
  },
  {
   "id": "c5",
+      "gear": {"names":"landing gear","noseZ":-26},
   "file": "galaxy.glb",
   "cls": "transport",
   "template": "c17",
@@ -537,7 +551,7 @@
   "roll": 0,
   "minRunway": 2600,
   "wheelRadius": 0.7,
-  "tris": 90000,
+  "tris": 135000,
   "texture": 2048,
   "wingY": 2.6,
   "gearTransit": 14,
@@ -583,6 +597,7 @@
  },
  {
   "id": "il76",
+      "gear": {"boxes":{"nose":[[-1.9,1.4,-17.4,-15.5]],"ml":[[-4.9,-1.1,-6.0,-1.0]],"mr":[[1.1,4.9,-6.0,-1.0]]}},
   "file": "ilyushin_il-76.glb",
   "cls": "transport",
   "template": "c17",
@@ -609,7 +624,7 @@
   "roll": 0,
   "minRunway": 1700,
   "wheelRadius": 0.6,
-  "tris": 90000,
+  "tris": 135000,
   "texture": 2048,
   "wingY": 2.2,
   "gearTransit": 10,
@@ -655,7 +670,10 @@
  },
  {
   "id": "a321",
+      "gear": {"boxes":{"nose":[[-0.9,0.9,-21,-17.4,3.6]],"ml":[[-5.5,-2.9,-2.7,-0.8,3.6]],"mr":[[2.9,5.5,-2.7,-0.8,3.6]]}},
   "file": "airbus_a321.glb",
+      "opaque": "^(Lisanne_Caulk2|material_5|material_14)$",
+      "doubleSided": true,
   "cls": "airliner",
   "template": "a320",
   "aero": "a320",
@@ -681,7 +699,7 @@
   "roll": 0,
   "minRunway": 2200,
   "wheelRadius": 0.58,
-  "tris": 80000,
+  "tris": 120000,
   "texture": 2048,
   "specs": [
    [
@@ -725,6 +743,7 @@
  },
  {
   "id": "a321neo",
+      "gear": {"areaMax":3,"boxes":{"nose":[[-0.9,0.9,-18.6,-16.6]],"ml":[[-3.9,-2.1,-1.7,0.5]],"mr":[[2.1,3.9,-1.7,0.5]]}},
   "file": "airbus_a321-271nx.glb",
   "cls": "airliner",
   "template": "a320",
@@ -751,7 +770,7 @@
   "roll": 0,
   "minRunway": 2200,
   "wheelRadius": 0.58,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "specs": [
    [
@@ -795,6 +814,7 @@
  },
  {
   "id": "b737",
+      "gear": {"boxes":{"nose":[[-1.1,1.1,-18.2,-16.2]],"ml":[[-4.3,-1.8,-2.5,-0.5]],"mr":[[1.8,4.3,-2.5,-0.5]]}},
   "file": "boeing_737-800.glb",
   "cls": "airliner",
   "template": "a320",
@@ -821,7 +841,7 @@
   "roll": 0,
   "minRunway": 2000,
   "wheelRadius": 0.55,
-  "tris": 80000,
+  "tris": 120000,
   "texture": 2048,
   "specs": [
    [
@@ -865,6 +885,7 @@
  },
  {
   "id": "crj900",
+      "gear": {"boxes":{"nose":[[-0.8,0.8,-17.6,-15.8]],"ml":[[-3.9,-1.4,-0.4,1.6]],"mr":[[1.4,3.9,-0.4,1.6]]}},
   "file": "airplane_crj-900_cityjet.glb",
   "cls": "airliner",
   "template": "a320",
@@ -891,7 +912,7 @@
   "roll": 0,
   "minRunway": 1900,
   "wheelRadius": 0.45,
-  "tris": 30000,
+  "tris": 45000,
   "texture": 2048,
   "specs": [
    [
@@ -935,6 +956,8 @@
  },
  {
   "id": "atr72",
+      "props": [[4.04,0.46,-3.75,-3.0,2.1],[-4.07,0.47,-3.75,-3.0,2.1]],
+      "gear": {"boxes":{"nose":[[-1.0,1.0,-11.2,-9.2]],"ml":[[-2.9,-1.1,-0.9,0.9]],"mr":[[1.1,2.9,-0.9,0.9]]}},
   "file": "voepass_atr_72-500_free_3d_model.glb",
   "cls": "turboprop",
   "template": "a320",
@@ -961,7 +984,7 @@
   "roll": 0,
   "minRunway": 1300,
   "wheelRadius": 0.4,
-  "tris": 60000,
+  "tris": 90000,
   "texture": 2048,
   "wingY": 1.4,
   "gearTransit": 6,
@@ -1008,6 +1031,7 @@
  },
  {
   "id": "a330",
+      "gear": {"boxes":{"nose":[[-0.9,0.9,-28.4,-26.0]],"ml":[[-5.6,-3.4,-3.8,0.1]],"mr":[[3.4,5.6,-3.8,0.1]]}},
   "file": "airbus_a330.glb",
   "cls": "heavy",
   "template": "a350",
@@ -1034,7 +1058,7 @@
   "roll": 0,
   "minRunway": 2500,
   "wheelRadius": 0.7,
-  "tris": 80000,
+  "tris": 120000,
   "texture": 2048,
   "specs": [
    [
@@ -1078,6 +1102,7 @@
  },
  {
   "id": "a380",
+      "gear": {"areaMax":3,"boxes":{"nose":[[-1.2,1.2,-35,-32.6]],"ml":[[-4.0,-1.5,-6.9,-1.5]],"mr":[[1.5,4.0,-6.9,-1.5]],"ml2":[[-7.0,-4.5,-11.4,-7.4]],"mr2":[[4.5,7.0,-11.4,-7.4]]}},
   "file": "airbus_a380.glb",
   "cls": "heavy",
   "template": "a350",
@@ -1104,7 +1129,7 @@
   "roll": 0,
   "minRunway": 3000,
   "wheelRadius": 0.7,
-  "tris": 80000,
+  "tris": 120000,
   "texture": 2048,
   "gearTransit": 12,
   "specs": [
@@ -1149,6 +1174,7 @@
  },
  {
   "id": "b747",
+      "gear": {"boxes":{"nose":[[-1.1,1.1,-30.7,-28.7]],"ml":[[-3.0,-0.5,-4.4,-0.7]],"mr":[[0.5,3.0,-4.4,-0.7]],"ml2":[[-6.3,-3.9,-7.6,-4.1]],"mr2":[[3.9,6.3,-7.6,-4.1]]}},
   "file": "boeing_747_400_malaysia.glb",
   "cls": "heavy",
   "template": "a350",
@@ -1175,7 +1201,7 @@
   "roll": 0,
   "minRunway": 3000,
   "wheelRadius": 0.7,
-  "tris": 80000,
+  "tris": 120000,
   "texture": 2048,
   "gearTransit": 12,
   "specs": [

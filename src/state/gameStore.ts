@@ -235,7 +235,7 @@ export const useGameStore = create<GameState>()(
       airportId: HOME_AIRPORT_ID,
       runwayEnd: runwayEnds(getAirport(HOME_AIRPORT_ID))[0].designator,
 
-      aircraftId: 'trainer',
+      aircraftId: 'a320',
       job: null,
       selectAircraft: (aircraftId) =>
         set((s) => {

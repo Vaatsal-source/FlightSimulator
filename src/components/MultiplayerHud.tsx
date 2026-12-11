@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getAircraft } from '../config/aircraftCatalog'
 import { useGameStore } from '../state/gameStore'
 import { holdEject, useMultiplayerStore } from '../state/multiplayerStore'
+import { clock, renoRace } from '../game/races'
 import { formatTime } from './format'
 import './Multiplayer.css'
 
@@ -190,6 +191,8 @@ export function ModeHud() {
   const myId = useMultiplayerStore((s) => s.myId)
   const roster = useMultiplayerStore((s) => s.roster)
   const race = useMultiplayerStore((s) => s.race)
+  const raceSetup = useMultiplayerStore((s) => s.raceSetup)
+  const aircraftId = useGameStore((s) => s.aircraftId)
   const combat = useMultiplayerStore((s) => s.combat)
   const lastHit = useMultiplayerStore((s) => s.lastHit)
   const view = useMultiplayerStore((s) => s.soloView)
@@ -212,20 +215,35 @@ export function ModeHud() {
 
   if (mode === 'race') {
     const rows = [...(race?.entries ?? [])].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || b.gate - a.gate)
+    const setup = race?.setup ?? raceSetup
+    const timed = setup.mode === 'timed'
+    const me = rows.find((r) => r.id === myId)
+    // Timed rooms: the clock of this pilot's aircraft, counting down from their lift-off.
+    const limit = timed ? (renoRace(aircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: setup.difficulty }).race!.timeLimit ?? 0) : 0
+    const left = me?.elapsedMs == null ? limit : Math.max(0, limit - me.elapsedMs / 1000)
     return (
       <section className="panel mp-panel mp-chip" aria-label="Race standings">
         <div className="mp-chip-row">
-          <strong>Reno race</strong>
+          <strong>
+            Reno race · {timed ? 'Timed' : 'Ranked'} · {setup.difficulty}
+          </strong>
           <span className="mp-chip-mult">round {race?.round ?? 1}</span>
         </div>
+        {me && !me.place && !me.failed && (
+          <p className="mp-panel-note">
+            Next: pylon {(me.gate % 4) + 1} of 4, lap {Math.min(3, Math.floor(me.gate / 4) + 1)} of 3. Look for the tall yellow column.
+          </p>
+        )}
+        {timed && me && !me.place && !me.failed && <p className="mp-panel-note">Time left {clock(left)}</p>}
+        {timed && me?.failed && <p className="mp-panel-note">Out of time. The next round starts soon.</p>}
         <ol className="mp-mini">
           {rows.map((r) => (
             <li key={r.id} className={r.id === myId ? 'me' : undefined}>
-              {name(r.id)} {r.place ? `· P${r.place} ${(Math.round((r.timeMs ?? 0) / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
+              {name(r.id)} {r.failed ? '· out of time' : r.place ? `· P${r.place} ${(Math.round((r.timeMs ?? 0) / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
             </li>
           ))}
         </ol>
-        <p className="mp-panel-note">Fly the four pylons low, three laps.</p>
+        <p className="mp-panel-note">Fly the four pylons low, three laps.{timed ? ' Finish before the clock runs out.' : ' Come first to win the round.'}</p>
       </section>
     )
   }

@@ -2,6 +2,7 @@ import { MaritimeTraffic } from './traffic/MaritimeTraffic'
 import { QUALITY_PROFILES } from '../config/quality'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { RemoteAircraft } from './remote/RemoteAircraft'
+import { RaceCourseView } from './race/RaceCourse'
 import { AircraftModel } from './aircraft/AircraftModel'
 import { Airports } from './airport/Airports'
 import { AirportProps } from './airport/AirportProps'
@@ -111,6 +112,7 @@ function WorldContent({
       {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}
+      <RaceCourseView terrain={terrain} shadows={profile.shadows} />
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { AIRCRAFT, getAircraft, isMilitary, type AircraftId, type AircraftInfo } from '../config/aircraftCatalog'
+import { getAircraft, type AircraftId, type AircraftInfo } from '../config/aircraftCatalog'
 import { fleetRecord } from '../config/fleetInfo'
 import { useGameStore } from '../state/gameStore'
 
@@ -88,20 +88,33 @@ function AircraftDetail({ a }: { a: AircraftInfo }) {
   )
 }
 
+/** The hangar's sections, in the order they are shown. Fighters and heavy military aircraft are the Warzone side; the rest is civil. */
+const HANGAR_GROUPS: { title: string; military: boolean; ids: AircraftId[] }[] = [
+  { title: 'Fighter aircraft', military: true, ids: ['f22', 'f18', 'f35', 'rafale', 'mig23', 'su27', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000'] },
+  { title: 'Heavy military aircraft', military: true, ids: ['c17', 'c130', 'c5', 'il76'] },
+  { title: 'Civil aviation', military: false, ids: ['a220', 'a320', 'a321', 'a321neo', 'a330', 'a350', 'a380', 'b737', 'b747', 'atr72'] },
+  { title: 'Gliders', military: true, ids: ['glider', 'perlan'] },
+  { title: 'Seaplanes', military: true, ids: ['seaplane'] },
+  { title: 'Jets', military: false, ids: ['global8000', 'crj900'] },
+]
+
+/** Aircraft no longer offered in the hangar (their code stays: the flight school and the races still fly the trainer). */
+const HIDDEN_FROM_HANGAR: readonly AircraftId[] = ['trainer']
+
 /** Aircraft picker ("hangar"): one tile per type and the selected one's details; the choice persists in the game store. */
 export function Hangar({ military = true, civil = true }: { military?: boolean; civil?: boolean } = {}) {
   const aircraftId = useGameStore((s) => s.aircraftId)
   const selectAircraft = useGameStore((s) => s.selectAircraft)
-  const groups = [
-    { title: 'Commercial and light aircraft', show: civil, list: AIRCRAFT.filter((a) => !isMilitary(a.id)) },
-    { title: 'Military aircraft', show: military, list: AIRCRAFT.filter((a) => isMilitary(a.id)) },
-  ].filter((g) => g.show)
+  const groups = HANGAR_GROUPS.filter((g) => (g.military ? military : civil)).map((g) => ({
+    title: g.title,
+    list: g.ids.filter((id) => !HIDDEN_FROM_HANGAR.includes(id)).map((id) => getAircraft(id)),
+  }))
   return (
     <section className="panel hangar" aria-label="Hangar">
       <h3>Aircraft</h3>
       {groups.map((g) => (
         <div key={g.title} role="group" aria-label={g.title}>
-          {groups.length > 1 && <h4 className="aircraft-group">{g.title}</h4>}
+          <h4 className="aircraft-group">{g.title}</h4>
           <div className="aircraft-grid">
             {g.list.map((a) => (
               <AircraftTile key={a.id} a={a} selected={a.id === aircraftId} onSelect={() => selectAircraft(a.id)} />

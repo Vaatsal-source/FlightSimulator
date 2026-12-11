@@ -67,9 +67,9 @@ describe('main menu', () => {
     expect(screen.getByRole('button', { name: 'Career' })).toBeTruthy()
     click('Commercial Flight')
     expect(state().screen).toBe('modeSelect')
-    // Commercial and military aircraft are grouped separately.
-    expect(screen.getByRole('group', { name: 'Commercial and light aircraft' })).toBeTruthy()
-    expect(screen.getByRole('group', { name: 'Military aircraft' })).toBeTruthy()
+    // The hangar is grouped by type.
+    expect(screen.getByRole('group', { name: 'Fighter aircraft' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Jets' })).toBeTruthy()
   })
 
   it('time-of-day chips update the setting', () => {

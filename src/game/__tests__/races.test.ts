@@ -101,3 +101,47 @@ describe('weather and ships', () => {
     }
   })
 })
+
+describe('race modes and difficulty', () => {
+  it('a timed race has a fixed clock that gets shorter with the difficulty, and no rivals', () => {
+    const easy = renoRace('trainer', 'central', 3, undefined, false, { mode: 'timed', difficulty: 'easy' }).race!
+    const hard = renoRace('trainer', 'central', 3, undefined, false, { mode: 'timed', difficulty: 'hard' }).race!
+    expect(easy.rivals).toHaveLength(0)
+    expect(easy.timeLimit!).toBeGreaterThan(hard.timeLimit!)
+    expect(easy.gates[0].radius).toBeGreaterThan(hard.gates[0].radius)
+    expect(easy.gates[0].maxAgl).toBeGreaterThan(hard.gates[0].maxAgl)
+  })
+
+  it('a ranked race has two or three AI rivals and no fixed clock', () => {
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      const plan = rallyRace('f18', 'central', undefined, false, 6, { mode: 'ranked', difficulty }).race!
+      expect(plan.timeLimit).toBeNull()
+      expect(plan.rivals.length).toBeGreaterThanOrEqual(2)
+      expect(plan.rivals.length).toBeLessThanOrEqual(3)
+      expect(plan.rivals.every((r) => r.aircraftId !== 'f18')).toBe(true)
+    }
+  })
+
+  it('league events keep their plain, unlimited form', () => {
+    for (const e of leagueEvents()) {
+      expect(e.job.race!.timeLimit).toBeNull()
+      expect(e.job.race!.rivals).toHaveLength(0)
+    }
+  })
+
+  it('a timed race fails when the clock runs out', () => {
+    const job = renoRace('trainer', 'central', 1, undefined, false, { mode: 'timed', difficulty: 'hard' })
+    const c = createChallenge('job', undefined, undefined, 'trainer', job)
+    for (let t = 0; t < job.race!.timeLimit! + 2 && !c.result; t += 1) c.update(makeState(), 1)
+    expect(c.result?.outcome).toBe('failure')
+    expect(c.result?.headline).toBe('Out of time')
+  })
+
+  it('in a ranked race a rival that finishes first wins it', () => {
+    const job = renoRace('trainer', 'central', 1, undefined, false, { mode: 'ranked', difficulty: 'hard' })
+    const c = createChallenge('job', undefined, undefined, 'trainer', job)
+    for (let t = 0; t < 3000 && !c.result; t += 1) c.update(makeState(), 1)
+    expect(c.result?.outcome).toBe('failure')
+    expect(c.result?.headline).toBe('Race lost')
+  })
+})
