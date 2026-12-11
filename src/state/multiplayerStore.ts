@@ -26,7 +26,7 @@ import {
   type InFlightMissile,
 } from '../net/protocol'
 import { RemotePoses, createRemotePose } from '../net/remotePoses'
-import { DIFFICULTIES, SOLO_MODES, SoloDogfight, type Difficulty, type SoloEvent, type SoloMode, type SoloView } from '../net/soloDogfight'
+import { DIFFICULTIES, SOLO_MODES, SQUAD_MAX, SQUAD_MIN, SoloDogfight, SoloSquad, type Difficulty, type SoloEvent, type SoloGame, type SoloMode, type SoloView } from '../net/soloDogfight'
 import { emitCombat } from './combatFx'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { onCarrierDeck } from '../config/carrier'
@@ -87,6 +87,9 @@ export interface MultiplayerState {
   setSoloMode(m: SoloMode): void
   /** Easy mode only: repair the player's aircraft in full after every kill. Remembered between visits. */
   repairOnKill: boolean
+  /** Squadron battles: how many bandits fight at once. */
+  squadSize: number
+  setSquadSize(n: number): void
   setRepairOnKill(on: boolean): void
   /** Single-player dogfight: the lock, the ammunition and the score (about ten times a second). */
   soloView: SoloView | null
@@ -129,6 +132,7 @@ export const remotePoses = new RemotePoses()
 const NAME_KEY = 'flysim-mp-name'
 const DIFFICULTY_KEY = 'flysim-dogfight-difficulty'
 const RACE_SETUP_KEY = 'flysim-race-setup'
+const SQUAD_KEY = 'flysim-squad-size'
 
 function loadRaceSetup(): RaceSetup {
   try {
@@ -407,6 +411,23 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         // storage blocked
       }
     },
+    squadSize: (() => {
+      try {
+        const n = Number(globalThis.localStorage?.getItem(SQUAD_KEY))
+        return Number.isFinite(n) && n >= SQUAD_MIN && n <= SQUAD_MAX ? Math.round(n) : 3
+      } catch {
+        return 3
+      }
+    })(),
+    setSquadSize: (n) => {
+      const size = Math.max(SQUAD_MIN, Math.min(SQUAD_MAX, Math.round(n)))
+      set({ squadSize: size })
+      try {
+        globalThis.localStorage?.setItem(SQUAD_KEY, String(size))
+      } catch {
+        // storage blocked
+      }
+    },
     repairOnKill: (() => { try { return globalThis.localStorage?.getItem(REPAIR_KEY) === '1' } catch { return false } })(),
     setRepairOnKill: (on) => {
       set({ repairOnKill: on })
@@ -548,25 +569,33 @@ export function sendRespawn(): void {
 const SOLO_ME = 'me'
 const SOLO_AI = 'ai'
 const SOLO_FIGHTERS: AircraftId[] = [...FIGHTER_IDS]
-let solo: SoloDogfight | null = null
+let solo: SoloGame | null = null
+let soloBandits = 1
 let soloTimer: ReturnType<typeof setInterval> | null = null
 let soloTick = 0
 const SOLO_STEP_MS = 50
 /** How far the enemy's radar lock has to build (0 to 1) before you are warned: shared with the HUD's lock warning. */
 export const LOCK_WARN = 0.3
 
+/** The id of the n-th bandit in the roster and the poses (the first keeps the single-bandit id). */
+const banditId = (i: number): string => (i === 0 ? SOLO_AI : `${SOLO_AI}${i + 1}`)
+
 /** Push the match state to the HUD. */
 function publishSolo(): void {
   if (!solo) return
+  const bandits = solo.bandits()
   useMultiplayerStore.setState({
     soloView: solo.view(),
     combat: {
-      // A duel ends at the first kill (target 1); Multi-Fight has no target (0): the battle goes on until you are shot down.
-      target: solo.mode === 'multi' ? 0 : 1,
+      // A duel ends at the first kill (target 1); Multi-Fight has no target (0): the battle goes on until you are shot down; a squadron
+      // battle is won by shooting down every bandit in it.
+      target: solo.mode === 'multi' ? 0 : solo.mode === 'squad' ? soloBandits : 1,
       winner: solo.winner === 'player' ? SOLO_ME : solo.winner === 'ai' ? SOLO_AI : null,
       entries: [
         { id: SOLO_ME, kills: solo.playerKills, deaths: solo.aiKills, health: solo.playerHealth },
-        { id: SOLO_AI, kills: solo.aiKills, deaths: solo.playerKills, health: solo.aiHealth },
+        ...(bandits.length === 1
+          ? [{ id: SOLO_AI, kills: solo.aiKills, deaths: solo.playerKills, health: solo.aiHealth }]
+          : bandits.map((b, i) => ({ id: banditId(i), kills: i === 0 ? solo!.aiKills : 0, deaths: b.alive ? 0 : 1, health: b.health }))),
       ],
     },
   })
@@ -756,7 +785,15 @@ function startSolo(aircraftId: AircraftId): void {
   const here = useGameStore.getState()
   const mine = getAirport(here.airportId)
   const base = pickAiBase({ playerAirportId: here.airportId, from: mine.center, rng: Math.random })
-  const game = new SoloDogfight({ groundAt: (x, z) => terrain.heightAt(x, z), terrain, rng: Math.random, aircraft: aiAircraft, difficulty: useMultiplayerStore.getState().difficulty, mode: useMultiplayerStore.getState().soloMode, autoRestart: false, repairOnKill: useMultiplayerStore.getState().difficulty === 'easy' && useMultiplayerStore.getState().soloMode === 'multi' && useMultiplayerStore.getState().repairOnKill, onDeck: (x, z) => onCarrierDeck(x, z, 20), base: base ?? undefined })
+  const st = useMultiplayerStore.getState()
+  const common = { groundAt: (x: number, z: number) => terrain.heightAt(x, z), terrain, rng: Math.random, difficulty: st.difficulty, autoRestart: false, onDeck: (x: number, z: number) => onCarrierDeck(x, z, 20), base: base ?? undefined }
+  const squad = st.soloMode === 'squad'
+  // A squadron: the pilot's chosen number of bandits, each in a different fighter where there are enough of them.
+  const squadAircraft = squad ? [...others].sort(() => Math.random() - 0.5) : [aiAircraft]
+  const game: SoloGame = squad
+    ? new SoloSquad({ ...common, count: st.squadSize, aircraft: squadAircraft, repairOnKill: st.repairOnKill })
+    : new SoloDogfight({ ...common, aircraft: aiAircraft, mode: st.soloMode, repairOnKill: st.difficulty === 'easy' && st.soloMode === 'multi' && st.repairOnKill })
+  soloBandits = squad ? game.bandits().length : 1
   solo = game
   welcomed = true
   useMultiplayerStore.setState({
@@ -770,7 +807,7 @@ function startSolo(aircraftId: AircraftId): void {
     errorMessage: null,
     roster: [
       { id: SOLO_ME, name: 'You', aircraftId },
-      { id: SOLO_AI, name: 'AI Bandit', aircraftId: aiAircraft },
+      ...game.bandits().map((b, i) => ({ id: banditId(i), name: soloBandits > 1 ? `Bandit ${i + 1}` : 'AI Bandit', aircraftId: b.aircraft })),
     ],
   })
   publishSolo()
@@ -781,7 +818,7 @@ function startSolo(aircraftId: AircraftId): void {
     if (gs.paused || gs.screen !== 'flight') return
     const events = game.step(SOLO_STEP_MS / 1000)
     const t = now()
-    remotePoses.ingest({ t: 'snapshot', time: t, players: [{ id: SOLO_AI, ...game.aiPose() }] }, t)
+    remotePoses.ingest({ t: 'snapshot', time: t, players: game.bandits().map((b, i) => ({ id: banditId(i), ...b.pose })) }, t)
     if (events.length) soloEvents(events)
     else if (soloTick % 5 === 0) publishSolo()
     // The missile warning beeps about twice a second while one is chasing you; short of that, the lock tone

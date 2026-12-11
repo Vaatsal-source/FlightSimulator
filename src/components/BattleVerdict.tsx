@@ -52,8 +52,12 @@ export function BattleVerdict() {
   const line = multi
     ? `You were shot down after destroying ${kills} bandit${kills === 1 ? '' : 's'}.`
     : won
-      ? 'You shot down the bandit.'
-      : 'You were shot down.'
+      ? target > 1
+        ? `You shot down all ${target} bandits.`
+        : 'You shot down the bandit.'
+      : target > 1
+        ? `You were shot down after destroying ${kills} of ${target} bandits.`
+        : 'You were shot down.'
   return (
     <div className="screen screen-center scrim battle-verdict-scrim" role="dialog" aria-modal="true" aria-label="Battle result">
       <div className={`panel menu-panel battle-verdict ${multi ? 'over' : won ? 'won' : 'lost'}`}>

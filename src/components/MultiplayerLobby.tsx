@@ -5,7 +5,7 @@ import { afRankFor } from '../career/airforce'
 import { AirForceBadge } from './AirForceBadge'
 import { RACE_AIRCRAFT, clock, renoRace } from '../game/races'
 import { RACE_ROOM_DIFFICULTIES, RACE_ROOM_MODES } from '../net/protocol'
-import { DIFFICULTIES } from '../net/soloDogfight'
+import { DIFFICULTIES, SQUAD_MAX, SQUAD_MIN } from '../net/soloDogfight'
 import { DOGFIGHT_MAPS, mapForWorld, type DogfightMap } from '../game/dogfightMaps'
 import { AIRPORTS } from '../config/airports'
 import { IS_MAIN_WORLD, WORLD_ID } from '../config/worldId'
@@ -49,6 +49,8 @@ export function MultiplayerLobby() {
   const soloMode = useMultiplayerStore((s) => s.soloMode)
   const setSoloMode = useMultiplayerStore((s) => s.setSoloMode)
   const repairOnKill = useMultiplayerStore((s) => s.repairOnKill)
+  const squadSize = useMultiplayerStore((s) => s.squadSize)
+  const setSquadSize = useMultiplayerStore((s) => s.setSquadSize)
   const setRepairOnKill = useMultiplayerStore((s) => s.setRepairOnKill)
   const startSolo = useMultiplayerStore((s) => s.startSoloDogfight)
   const raceSetup = useMultiplayerStore((s) => s.raceSetup)
@@ -162,13 +164,31 @@ export function MultiplayerLobby() {
             <div className="field" role="radiogroup" aria-label="Battle">
               <span className="field-label">Battle</span>
               <div className="mp-difficulty">
-                {([['duel', 'Duel'], ['multi', 'Multi-Fight']] as const).map(([m, label]) => (
+                {([['duel', 'Duel'], ['multi', 'Multi-Fight'], ['squad', 'Squadron']] as const).map(([m, label]) => (
                   <button key={m} type="button" role="radio" aria-checked={soloMode === m} className={`btn ${soloMode === m ? 'primary' : ''}`} disabled={busy} onClick={() => setSoloMode(m)}>
                     {label}
                   </button>
                 ))}
               </div>
-              <span className="note">{soloMode === 'duel' ? 'One bandit. The battle ends at the first kill, yours or its.' : 'A new bandit takes the place of each one you shoot down, and the battle goes on until you are shot down.'}</span>
+              {soloMode === 'squad' && (
+                <div className="mp-squad" role="group" aria-label="Number of bandits">
+                  <span className="field-label">Bandits at once</span>
+                  <div className="mp-difficulty">
+                    {Array.from({ length: SQUAD_MAX - SQUAD_MIN + 1 }, (_, i) => SQUAD_MIN + i).map((n) => (
+                      <button key={n} type="button" className={`btn ${squadSize === n ? 'primary' : ''}`} aria-pressed={squadSize === n} disabled={busy} onClick={() => setSquadSize(n)}>
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <span className="note">
+                {soloMode === 'duel'
+                  ? 'One bandit. The battle ends at the first kill, yours or its.'
+                  : soloMode === 'multi'
+                    ? 'A new bandit takes the place of each one you shoot down, and the battle goes on until you are shot down.'
+                    : `${squadSize} bandits attack at once. You win by shooting down all of them; you lose if you are shot down first.`}
+              </span>
             </div>
           )}
           {solo && (
@@ -181,8 +201,8 @@ export function MultiplayerLobby() {
                   </button>
                 ))}
               </div>
-              {/* A duel ends at the first kill, so there is nothing to repair after one: only Multi-Fight has the option. */}
-              {difficulty === 'easy' && soloMode === 'multi' && (
+              {/* A duel ends at the first kill, so there is nothing to repair after one. Multi-Fight offers the repair on easy only; a squadron offers it on every difficulty. */}
+              {(soloMode === 'squad' || (difficulty === 'easy' && soloMode === 'multi')) && (
                 <label className="mp-repair">
                   <input type="checkbox" checked={repairOnKill} disabled={busy} onChange={(e) => setRepairOnKill(e.target.checked)} />
                   Repair my aircraft fully after every kill

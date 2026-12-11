@@ -258,7 +258,7 @@ export function ModeHud() {
     <section className="panel mp-panel mp-chip" aria-label="Dogfight">
       <div className="mp-chip-row">
         <strong>Dogfight</strong>
-        <span className="mp-chip-mult">{combat?.target === 0 ? 'Multi-Fight' : combat?.target === 1 ? 'first kill wins' : `first to ${combat?.target ?? 10}`}</span>
+        <span className="mp-chip-mult">{combat?.target === 0 ? 'Multi-Fight' : combat?.target === 1 ? 'first kill wins' : solo ? `squadron of ${combat?.target}` : `first to ${combat?.target ?? 10}`}</span>
       </div>
       <div className={`mp-integrity ${critical ? 'critical' : ''}`}>
         <span>Aircraft integrity</span>
@@ -293,7 +293,11 @@ export function ModeHud() {
         <p className="mp-grade good">
           {combat.target === 0
             ? `Battle over: ${mine?.kills ?? 0} bandit${mine?.kills === 1 ? '' : 's'} destroyed${view && solo ? `. Your final score: ${view.score}` : ''}`
-            : `${name(combat.winner)} wins the match${view && solo ? `. Your final score: ${view.score}` : ''}`}
+            : solo && combat.target > 1
+              ? combat.winner === myId
+                ? `Squadron destroyed: all ${combat.target} bandits down${view ? `. Your final score: ${view.score}` : ''}`
+                : `You were shot down after destroying ${mine?.kills ?? 0} of ${combat.target} bandits${view ? `. Your final score: ${view.score}` : ''}`
+              : `${name(combat.winner)} wins the match${view && solo ? `. Your final score: ${view.score}` : ''}`}
         </p>
       )}
       {shown && <p className="mp-grade">{shown}</p>}

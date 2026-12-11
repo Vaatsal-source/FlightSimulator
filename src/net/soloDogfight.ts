@@ -107,8 +107,12 @@ export const SKILLS: Record<Difficulty, Skill> = {
 
 export type Weapon = 'gun' | 'missile'
 
-export type SoloMode = 'duel' | 'multi'
-export const SOLO_MODES: readonly SoloMode[] = ['duel', 'multi']
+/** Duel: one bandit, first kill ends it. Multi-Fight: new bandits keep coming. Squadron: the pilot picks how many bandits fight at once; the battle ends when all are down or the pilot is. */
+export type SoloMode = 'duel' | 'multi' | 'squad'
+export const SOLO_MODES: readonly SoloMode[] = ['duel', 'multi', 'squad']
+/** How many bandits a squadron battle can have. */
+export const SQUAD_MIN = 2
+export const SQUAD_MAX = 6
 
 export type SoloEvent =
   | { type: 'hit'; by: 'player' | 'ai'; health: number; killed: boolean; weapon: Weapon }
@@ -169,6 +173,37 @@ export interface SoloView {
   score: number
 }
 
+/** One bandit in the air: what the 3D view and the HUD need. */
+export interface BanditView {
+  aircraft: AircraftId
+  pose: PoseData
+  health: number
+  alive: boolean
+}
+
+/** What the store needs of a single-player battle: one bandit (SoloDogfight) or a squadron of them (SoloSquad). */
+export interface SoloGame {
+  readonly mode: SoloMode
+  readonly difficulty: Difficulty
+  playerHealth: number
+  readonly aiHealth: number
+  readonly playerKills: number
+  readonly aiKills: number
+  readonly winner: 'player' | 'ai' | null
+  readonly score: number
+  setPlayer(p: PlayerPose): void
+  respawnPlayer(): void
+  aiPose(): PoseData
+  bandits(): BanditView[]
+  step(dt: number): SoloEvent[]
+  fireGuns(): SoloEvent[]
+  fireMissile(): SoloEvent[]
+  dropFlares(): SoloEvent[]
+  eject(): SoloEvent[]
+  playerCrashed(): void
+  view(): SoloView
+}
+
 export interface PlayerPose {
   position: Vec3
   orientation: Quat
@@ -198,6 +233,8 @@ export interface SoloOptions {
   repairOnKill?: boolean
   /** 'duel' (the default): the battle ends at the first kill. 'multi': Multi-Fight, new bandits keep coming until the player is shot down. */
   mode?: SoloMode
+  /** One of several bandits at once (squadron): which, so they do not all start on top of each other. */
+  slot?: number
   /** After a battle is over, start a new one by itself after a pause (the default). The game turns it off: the pilot is shown the verdict and leaves. */
   autoRestart?: boolean
 }
@@ -255,7 +292,7 @@ export function orientationFor(forward: Vec3, bank: number): Quat {
   return { x: q.x / l, y: q.y / l, z: q.z / l, w: q.w / l }
 }
 
-export class SoloDogfight {
+export class SoloDogfight implements SoloGame {
   playerHealth = 100
   aiHealth = 100
   playerKills = 0
@@ -349,6 +386,35 @@ export class SoloDogfight {
     this.missiles = this.missiles.filter((m) => m.target !== 'player')
   }
 
+  /**
+   * A squadron's bandits wear the player down together: when the shared health reaches zero but none of them landed the last hit on its
+   * own, this one is credited with it (the kill, the explosion and the end of the match).
+   */
+  finishPlayer(): SoloEvent[] {
+    this.playerHealth = Math.max(this.playerHealth, 0.5)
+    return this.damagePlayer(1e6, 'gun')
+  }
+
+  /** This bandit, for the battle's list of aircraft. */
+  bandits(): BanditView[] {
+    return [{ aircraft: this.opts.aircraft, pose: this.aiPose(), health: this.aiHealth, alive: this.aiDown <= 0 }]
+  }
+
+  /** Copy the player's missile and flare magazines from another bandit's game (a squadron shares one player). */
+  syncWeaponsFrom(o: SoloDogfight): void {
+    this.playerMissiles = o.playerMissiles
+    this.playerFlares = o.playerFlares
+    this.missileWait = o.missileWait
+    this.flareWait = o.flareWait
+    this.flareGap = o.flareGap
+    this.playerMissileRegen = o.playerMissileRegen
+  }
+
+  /** How much of this bandit's radar lock the player has on it (0..1) and whether it can be targeted now. */
+  get lockOn(): { lock: number; live: boolean } {
+    return { lock: this.lock, live: this.aiDown <= 0 && !this.winner && this.placed }
+  }
+
   /** The AI's pose, in the same form the server sends. */
   aiPose(): PoseData {
     const ph = this.phase === 'air' ? this.phys : null
@@ -389,12 +455,19 @@ export class SoloDogfight {
     this.phys = null
   }
 
+  /** Where this bandit of a squadron stands: sideways and further back (m), by its slot. Slot 0 (a lone bandit) stands where it always did. */
+  private slotOffset(): [number, number] {
+    const n = this.opts.slot ?? 0
+    return [(n % 2 === 0 ? 1 : -1) * Math.ceil(n / 2) * 70, n * 60]
+  }
+
   /** Park the AI on the player's runway, behind them, facing the way they face. */
   private park(p: PlayerPose): void {
     const f = forwardOf(p.orientation)
     const dir = norm({ x: f.x, y: 0, z: f.z })
-    const x = p.position.x - dir.x * 500
-    const z = p.position.z - dir.z * 500
+    const [lat, back] = this.slotOffset()
+    const x = p.position.x - dir.x * (500 + back) + dir.z * lat
+    const z = p.position.z - dir.z * (500 + back) - dir.x * lat
     this.pos = { x, y: this.opts.groundAt(x, z) + AI_GROUND_HEIGHT, z }
     this.dir = dir
     this.speed = 0
@@ -407,7 +480,11 @@ export class SoloDogfight {
   private parkAtBase(b: { x: number; z: number; headingDeg: number }): void {
     const h = (b.headingDeg * Math.PI) / 180
     this.dir = { x: Math.sin(h), y: 0, z: -Math.cos(h) }
-    this.pos = { x: b.x, y: this.opts.groundAt(b.x, b.z) + AI_GROUND_HEIGHT, z: b.z }
+    // A squadron lines up side by side and a little staggered, not all on one spot.
+    const [lat, back] = this.slotOffset()
+    const x = b.x + this.dir.z * lat * -1 - this.dir.x * back
+    const z = b.z + this.dir.x * lat - this.dir.z * back
+    this.pos = { x, y: this.opts.groundAt(x, z) + AI_GROUND_HEIGHT, z }
     this.speed = 0
     this.bank = 0
     this.placed = true
@@ -856,5 +933,197 @@ export class SoloDogfight {
       kept.push(m)
     }
     this.missiles = kept
+  }
+}
+
+/** Options for a squadron: the single-bandit options, how many bandits and which aircraft each flies. */
+export interface SquadOptions extends Omit<SoloOptions, 'aircraft' | 'mode' | 'slot'> {
+  count: number
+  aircraft: AircraftId[]
+}
+
+/**
+ * A battle against several bandits at once: the pilot chooses how many (SQUAD_MIN to SQUAD_MAX). Each bandit is its own one-bandit
+ * duel game, all of them against the one player, and this class is what makes them one battle: the player has one aircraft with one
+ * health bar and one magazine of missiles and flares, and the battle ends when every bandit is down (a win) or the player is (a loss).
+ * With `repairOnKill` the aircraft is repaired in full after every kill, on any difficulty.
+ */
+export class SoloSquad implements SoloGame {
+  playerHealth = 100
+  winner: 'player' | 'ai' | null = null
+  private crashed = false
+  private readonly fights: SoloDogfight[]
+
+  constructor(private readonly opts: SquadOptions) {
+    const n = Math.max(SQUAD_MIN, Math.min(SQUAD_MAX, Math.round(opts.count)))
+    this.fights = Array.from({ length: n }, (_, i) => {
+      const { count: _count, aircraft, ...rest } = opts
+      void _count
+      return new SoloDogfight({ ...rest, aircraft: aircraft[i % aircraft.length], mode: 'duel', repairOnKill: false, autoRestart: false, slot: i })
+    })
+  }
+
+  get mode(): SoloMode {
+    return 'squad'
+  }
+  get difficulty(): Difficulty {
+    return this.opts.difficulty ?? 'normal'
+  }
+  get count(): number {
+    return this.fights.length
+  }
+  get playerKills(): number {
+    return this.fights.reduce((a, f) => a + f.playerKills, 0)
+  }
+  get aiKills(): number {
+    return this.fights.reduce((a, f) => a + f.aiKills, 0)
+  }
+  get score(): number {
+    return this.fights.reduce((a, f) => a + f.score, 0)
+  }
+  /** The health of the nearest-to-dead bandit still flying (the single bar of the single-bandit HUD). */
+  get aiHealth(): number {
+    const live = this.fights.filter((f) => f.aiAlive && !f.winner)
+    return live.length ? Math.min(...live.map((f) => f.aiHealth)) : 0
+  }
+
+  setPlayer(p: PlayerPose): void {
+    for (const f of this.fights) f.setPlayer(p)
+  }
+
+  respawnPlayer(): void {
+    this.playerHealth = 100
+    this.crashed = false
+    for (const f of this.fights) f.respawnPlayer()
+  }
+
+  aiPose(): PoseData {
+    return this.fights[0].aiPose()
+  }
+
+  bandits(): BanditView[] {
+    return this.fights.map((f) => f.bandits()[0])
+  }
+
+  /** One battle's events from many games: the per-bandit "match over" and "new bandit" are not the battle's; one gun-fire sound is enough. */
+  private merge(batches: SoloEvent[][]): SoloEvent[] {
+    const out: SoloEvent[] = []
+    let gun = false
+    let flare = false
+    for (const e of batches.flat()) {
+      if (e.type === 'matchEnd' || e.type === 'newMatch' || e.type === 'banditSpawn' || e.type === 'repaired') continue
+      if (e.type === 'gunFire') {
+        if (gun) continue
+        gun = true
+      }
+      if (e.type === 'flare' && e.by === 'player') {
+        if (flare) continue
+        flare = true
+      }
+      out.push(e)
+    }
+    return out
+  }
+
+  /**
+   * After any call: the player's one health bar takes what every game took off it, a kill repairs it when asked, and the battle ends when
+   * the player is down or the last bandit is.
+   */
+  private settle(before: number, events: SoloEvent[]): SoloEvent[] {
+    let h = before - this.fights.reduce((a, f) => a + (before - f.playerHealth), 0)
+    h = Math.max(0, Math.min(100, h))
+    const killed = events.some((e) => e.type === 'hit' && e.by === 'player' && e.killed)
+    const out = [...events]
+    if (killed && this.opts.repairOnKill && h > 0 && h < 100) {
+      h = 100
+      out.push({ type: 'repaired' })
+    }
+    this.playerHealth = h
+    for (const f of this.fights) f.playerHealth = h
+    // Worn down by several bandits at once, with nobody's own shot the last one: the nearest one gets the credit.
+    if (h <= 0 && !this.winner && !this.crashed && !this.playerEjected && !this.fights.some((f) => f.winner === 'ai')) {
+      for (const f of this.fights) f.playerHealth = 1
+      out.push(...this.merge([this.fights[0].finishPlayer()]))
+      for (const f of this.fights) f.playerHealth = 0
+    }
+    if (!this.winner) {
+      if (this.fights.some((f) => f.winner === 'ai') || (h <= 0 && this.fights.some((f) => f.aiKills > 0))) {
+        this.winner = 'ai'
+        out.push({ type: 'matchEnd', winner: 'ai' })
+      } else if (this.fights.every((f) => f.winner === 'player')) {
+        this.winner = 'player'
+        out.push({ type: 'matchEnd', winner: 'player' })
+      }
+    }
+    return out
+  }
+
+  step(dt: number): SoloEvent[] {
+    const before = this.playerHealth
+    for (const f of this.fights) f.playerHealth = before
+    return this.settle(before, this.merge(this.fights.map((f) => f.step(dt))))
+  }
+
+  fireGuns(): SoloEvent[] {
+    const before = this.playerHealth
+    return this.settle(before, this.merge(this.fights.map((f) => f.fireGuns())))
+  }
+
+  /** The missile goes after the bandit the pilot has the best lock on (else the first one still flying); the others' magazines follow. */
+  fireMissile(): SoloEvent[] {
+    const before = this.playerHealth
+    let best = this.fights[0]
+    let bestLock = -1
+    for (const f of this.fights) {
+      const { lock, live } = f.lockOn
+      if (live && lock > bestLock) {
+        best = f
+        bestLock = lock
+      }
+    }
+    const events = best.fireMissile()
+    for (const f of this.fights) if (f !== best) f.syncWeaponsFrom(best)
+    return this.settle(before, this.merge([events]))
+  }
+
+  dropFlares(): SoloEvent[] {
+    const before = this.playerHealth
+    const lead = this.fights.find((f) => !f.winner) ?? this.fights[0]
+    const events = this.merge(this.fights.map((f) => f.dropFlares()))
+    for (const f of this.fights) if (f !== lead) f.syncWeaponsFrom(lead)
+    return this.settle(before, events)
+  }
+
+  eject(): SoloEvent[] {
+    const before = this.playerHealth
+    return this.settle(before, this.merge(this.fights.map((f) => f.eject())))
+  }
+
+  playerCrashed(): void {
+    for (const f of this.fights) f.playerCrashed()
+    this.crashed = true
+    this.playerHealth = 0
+  }
+
+  get playerEjected(): boolean {
+    return this.fights[0].playerEjected
+  }
+
+  /** The battle's weapons in the air: every bandit's missiles (their ids kept apart), the player's flares. */
+  view(): SoloView {
+    const views = this.fights.map((f) => f.view())
+    const lead = views[0]
+    return {
+      missiles: views.flatMap((v, i) => v.missiles.map((m) => ({ ...m, id: m.id + i * 1_000_000 }))),
+      flares: lead.flares,
+      lock: Math.max(...views.map((v) => v.lock)),
+      tracked: Math.max(...views.map((v) => v.tracked)),
+      inbound: views.some((v) => v.inbound),
+      missiles_left: lead.missiles_left,
+      flares_left: lead.flares_left,
+      missileWait: lead.missileWait,
+      flareWait: lead.flareWait,
+      score: this.score,
+    }
   }
 }

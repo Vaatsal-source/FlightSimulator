@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GUN_DAMAGE } from '../protocol'
-import { DIFFICULTIES, forwardOf, orientationFor, SCORE_EXPLOSION_PENALTY, SKILLS, SoloDogfight, type PlayerPose, type SoloEvent } from '../soloDogfight'
+import { DIFFICULTIES, forwardOf, orientationFor, SCORE_EXPLOSION_PENALTY, SKILLS, SoloDogfight, SoloSquad, SQUAD_MAX, SQUAD_MIN, type PlayerPose, type SoloEvent } from '../soloDogfight'
 
 let seed = 7
 const rng = () => {
@@ -586,5 +586,79 @@ describe('after the battle', () => {
     expect(p.damagePlayer(1000, 'gun').some((e) => e.type === 'matchEnd')).toBe(true)
     for (let t = 0; t < 60; t += 0.5) expect(g.step(0.5).some((e) => e.type === 'newMatch')).toBe(false)
     expect(g.winner).toBe('ai')
+  })
+})
+
+describe('a squadron battle', () => {
+  const squad = (over: Partial<ConstructorParameters<typeof SoloSquad>[0]> = {}) =>
+    new SoloSquad({ groundAt: () => 0, rng, aircraft: ['f18', 'f35', 'mig29'], count: 3, difficulty: 'easy', ...over })
+
+  it('has the number of bandits the pilot chose, kept inside the allowed range', () => {
+    expect(squad({ count: 4 }).bandits()).toHaveLength(4)
+    expect(squad({ count: 1 }).bandits()).toHaveLength(SQUAD_MIN)
+    expect(squad({ count: 99 }).bandits()).toHaveLength(SQUAD_MAX)
+    expect(squad().mode).toBe('squad')
+  })
+
+  it('puts the bandits in different places, not on top of each other', () => {
+    const g = squad({ count: 3 })
+    g.setPlayer(player())
+    g.step(0.05)
+    const p = g.bandits().map((b) => b.pose.p)
+    for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) expect(Math.hypot(p[i].x - p[j].x, p[i].y - p[j].y, p[i].z - p[j].z)).toBeGreaterThan(50)
+  })
+
+  it('has one health bar for the player, worn down by all the bandits together', () => {
+    const g = squad({ count: 3, difficulty: 'hard', rng: () => 0 })
+    g.setPlayer(player())
+    let killed = false
+    for (let t = 0; t < 600 && !g.winner; t += 0.05) {
+      g.setPlayer(player({ position: { x: 0, y: 3000, z: -250 * (t % 20) } }))
+      for (const e of g.step(0.05)) if (e.type === 'hit' && e.killed) killed = true
+      expect(g.playerHealth).toBeGreaterThanOrEqual(0)
+      expect(g.playerHealth).toBeLessThanOrEqual(100)
+    }
+    expect(killed).toBe(true)
+    expect(g.winner).toBe('ai')
+    expect(g.aiKills).toBe(1)
+  })
+
+  it('is won only when every bandit is down, and reports one end of battle', () => {
+    const g = squad({ count: 2 })
+    g.setPlayer(player())
+    g.step(0.05)
+    // Shoot the bandits down one at a time: put each in the line of fire by flying onto it.
+    const ends: SoloEvent[] = []
+    for (let k = 0; k < 2; k++) {
+      for (let guard = 0; guard < 4000 && g.playerKills <= k; guard++) {
+        const b = g.bandits().find((x) => x.alive)!
+        const to = { x: b.pose.p.x, y: b.pose.p.y, z: b.pose.p.z + 60 }
+        g.setPlayer(player({ position: to, orientation: orientationFor({ x: 0, y: 0, z: -1 }, 0), velocity: { x: 0, y: 0, z: -250 } }))
+        ends.push(...g.step(0.05), ...g.fireGuns())
+      }
+    }
+    expect(g.playerKills).toBe(2)
+    expect(g.winner).toBe('player')
+    expect(ends.filter((e) => e.type === 'matchEnd')).toHaveLength(1)
+  })
+
+  it('repairs the aircraft after every kill when asked, and not otherwise', () => {
+    for (const repair of [true, false]) {
+      const g = squad({ count: 2, repairOnKill: repair, difficulty: 'hard' })
+      g.setPlayer(player())
+      g.step(0.05)
+      g.playerHealth = 40
+      let repaired = false
+      for (let guard = 0; guard < 4000 && g.playerKills < 1; guard++) {
+        const b = g.bandits().find((x) => x.alive)!
+        g.setPlayer(player({ position: { x: b.pose.p.x, y: b.pose.p.y, z: b.pose.p.z + 60 } }))
+        for (const e of [...g.step(0.05), ...g.fireGuns()]) if (e.type === 'repaired') repaired = true
+        if (g.playerHealth <= 0) break
+      }
+      if (g.playerKills >= 1 && g.playerHealth > 0) {
+        expect(repaired).toBe(repair)
+        if (repair) expect(g.playerHealth).toBe(100)
+      }
+    }
   })
 })
