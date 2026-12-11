@@ -36,7 +36,7 @@ import { MultiplayerHub } from './MultiplayerHub'
 import { CareerScreen } from './CareerScreen'
 import { OperatingManual } from './OperatingManual'
 import { ManoeuvreCatalogue } from './ManoeuvreCatalogue'
-import { useMultiplayerStore } from '../state/multiplayerStore'
+import { exitToDogfightMenu, useMultiplayerStore } from '../state/multiplayerStore'
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
 
@@ -204,6 +204,25 @@ function PauseMenu() {
   const restartFlight = useGameStore((s) => s.restartFlight)
   const openOverlay = useGameStore((s) => s.openOverlay)
   const quitToMenu = useGameStore((s) => s.quitToMenu)
+  const goToModeSelect = useGameStore((s) => s.goToModeSelect)
+  const goToCommercial = useGameStore((s) => s.goToCommercial)
+  const goToFlightSchool = useGameStore((s) => s.goToFlightSchool)
+  const goToMultiplayer = useGameStore((s) => s.goToMultiplayer)
+  const mode = useGameStore((s) => s.mode)
+  const mpStatus = useMultiplayerStore((s) => s.status)
+  const mpMode = useMultiplayerStore((s) => s.mode)
+  // Back returns to the select screen of whatever is being flown: dogfight / online lobby, Commercial, Flight School, or the mode list.
+  const back = () => {
+    if (mpStatus !== 'idle' && mpStatus !== 'error') {
+      if (mpMode === 'dogfight') exitToDogfightMenu()
+      else {
+        useMultiplayerStore.getState().leaveSky()
+        goToMultiplayer()
+      }
+    } else if (mode === 'job') goToCommercial()
+    else if (LESSON_MODES.includes(mode)) goToFlightSchool()
+    else goToModeSelect()
+  }
   return (
     <div className="screen screen-center scrim" role="dialog" aria-modal="true" aria-label="Paused">
       <div className="panel menu-panel">
@@ -223,6 +242,9 @@ function PauseMenu() {
           </button>
           <button type="button" className="btn" onClick={() => openOverlay('howItWorks')}>
             Operating Manual
+          </button>
+          <button type="button" className="btn" onClick={back}>
+            Back
           </button>
           <button type="button" className="btn danger" onClick={quitToMenu}>
             Main Menu
