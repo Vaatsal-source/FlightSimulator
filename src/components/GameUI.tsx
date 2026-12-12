@@ -7,15 +7,17 @@ import { useTelemetry } from '../state/telemetry'
 import { WIND_SETTINGS } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
-import { FreeJobs } from './FreeJobs'
+import { ForfeitTask, FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
 import { SocialToast } from './Social'
+import { CabinSwitches } from './GroundOpsPanel'
+import { cockpitSpecFor } from '../world/cockpit/cockpitSpec'
 import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
 import { switchWorld } from '../state/worldSwitch'
 import { watchArenaExit } from '../state/arenaExit'
-import { isMilitary } from '../config/aircraftCatalog'
+import { isFighter, isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
 import { FlightSchool } from './FlightSchool'
@@ -612,6 +614,7 @@ export function GameUI() {
   // The dogfight (online or against the AI) is about the fight: no airport tasks.
   const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && (s.status === 'inSky' || s.status === 'reconnecting'))
   // Career missions are flown by hand: no autopilot panel.
+  const aircraftId = useGameStore((s) => s.aircraftId)
   // Career missions and races, and every online mode (free flight, races, dogfights): flown by hand.
   const inMission = useGameStore((s) => s.mode === 'job' && (!!s.job?.mission || !!s.job?.race))
   // The online race is about the pylons: no airport tasks (ground operations, ATC, jobs).
@@ -637,6 +640,7 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
+          {showHud && cockpitSpecFor(aircraftId).style === 'airliner' && !isFighter(aircraftId) && <CabinSwitches />}
           {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotUnlessAtStand />}
           {showInstruments && <InstrumentPanel />}
           {!inOnlineRace && <GroundOpsPanel />}
@@ -646,6 +650,7 @@ export function GameUI() {
               Loading terrain…
             </div>
           )}
+          <ForfeitTask />
           {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && !inOnlineRace && <FreeJobs />}
           {online && <MultiplayerHud />}
           {!inOnlineRace && <AtcController />}

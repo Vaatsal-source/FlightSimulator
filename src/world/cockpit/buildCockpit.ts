@@ -38,10 +38,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { getAircraft, type AircraftId } from '../../config/aircraftCatalog'
 import type { Ctx, PanelState } from './canvasKit'
 import { cockpitSpecFor, TEXTURE_SIZE } from './cockpitSpec'
-import { airspeed, altimeter, attitude, drawSixPack, vsi } from './dialDraw'
+import { airspeed, altimeter, attitude, drawSixPack, drawStandbyLeft, drawStandbyRight, vsi } from './dialDraw'
 import { attachFighterModel, FIGHTER, type FighterModelHandle } from './fighterModel'
 import { drawDed, drawHud, drawMfd, drawMfdAttitude, drawMfdNav } from './fighterDraw'
-import { drawEicas, drawMcp, drawPfd } from './glassDraw'
+import { drawEicas, drawEngines, drawMcp, drawPfd } from './glassDraw'
 
 export interface CockpitControls {
   /** Applied stick and pedal commands, -1..1 (+pitch = pull back). */
@@ -485,7 +485,15 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
     mirrorScreen(panel, pfd, { w: 0.13, h: 0.13 }, [0, -0.215, 0.0455])
     for (let i = 0; i < 3; i++) box(panel, 0.03, 0.03, 0.006, i === 1 ? amber : green, [-0.1 + i * 0.1, -0.31, 0.044])
     box(panel, 0.37, 0.2, 0.004, trim, [0, -0.01, 0.0425]) // frame of the lower display
-    box(panel, 0.34, 0.17, 0.004, glareMat, [0, -0.01, 0.0452]) // the display itself, off
+    // The lower display shows the engine page (both engines: fan and core speed, exhaust temperature, fuel flow, oil, vibration, health).
+    addScreen(panel, TEXTURE_SIZE.eng, { w: 0.34, h: 0.17 }, [0, -0.01, 0.0452], drawEngines)
+    sheen(panel, 0.34, 0.17, [0, -0.01, 0.0464])
+    // Standby instruments either side below the main displays: airspeed and altimeter on the left, vertical speed and heading on the right.
+    for (const [sx, draw] of [[-1, drawStandbyLeft], [1, drawStandbyRight]] as const) {
+      bezel(panel, 0.32, 0.17, [sx * 0.46, -0.2, 0.045])
+      addScreen(panel, TEXTURE_SIZE.stby, { w: 0.3, h: 0.15 }, [sx * 0.46, -0.2, 0.0452], draw)
+      sheen(panel, 0.3, 0.15, [sx * 0.46, -0.2, 0.0464])
+    }
     // Slim glare-shield with the autopilot control strip on it.
     box(root, 2.2, 0.05, 0.28, glareMat, [cx, -0.1, -1.0])
     addScreen(root, TEXTURE_SIZE.mcp, { w: 0.62, h: 0.078 }, [cx, -0.065, -0.95], drawMcp, [-0.75, 0, 0])

@@ -4,19 +4,23 @@ import { CanvasTexture, Group, MeshStandardMaterial, SRGBColorSpace, type Mesh }
 import { useGroundStore, type GroundCommand } from '../../state/groundStore'
 import { getTelemetry } from '../../state/telemetry'
 
+type Snapshot = ReturnType<typeof getTelemetry>
+
 interface Button {
   label: string
   command: GroundCommand
-  /** Whether it is lit now, from the services' state. */
-  lit: (g: NonNullable<ReturnType<typeof getTelemetry>['ground']>) => boolean
+  /** Whether it is lit now. */
+  lit: (t: Snapshot) => boolean
+  /** Only at the stand (the pushback and the engine start belong to the gate procedure). */
+  standOnly?: boolean
 }
 
 const BUTTONS: Button[] = [
-  { label: 'BATT', command: { type: 'switch', name: 'battery' }, lit: (g) => !!g.services?.battery },
-  { label: 'BEACON', command: { type: 'switch', name: 'beacon' }, lit: (g) => !!g.services?.beacon },
-  { label: 'SEAT BELT', command: { type: 'switch', name: 'seatbelt' }, lit: (g) => !!g.services?.seatbelt },
-  { label: 'PUSH BACK', command: { type: 'pushback' }, lit: (g) => !!g.tug },
-  { label: 'ENG START', command: { type: 'engine' }, lit: (g) => g.phase === 'starting' || g.phase === 'taxi' },
+  { label: 'BATT', command: { type: 'switch', name: 'battery' }, lit: (t) => t.cabin.battery },
+  { label: 'BEACON', command: { type: 'switch', name: 'beacon' }, lit: (t) => t.cabin.beacon },
+  { label: 'SEAT BELT', command: { type: 'switch', name: 'seatbelt' }, lit: (t) => t.cabin.seatbelt },
+  { label: 'PUSH BACK', command: { type: 'pushback' }, lit: (t) => !!t.ground?.tug, standOnly: true },
+  { label: 'ENG START', command: { type: 'engine' }, lit: (t) => t.ground?.phase === 'starting' || t.ground?.phase === 'taxi', standOnly: true },
 ]
 
 const W = 0.095
@@ -49,8 +53,8 @@ function labelTexture(text: string): CanvasTexture {
 
 /**
  * The pre-start panel on the glare-shield of an airliner: the battery, beacon and seat-belt switches, the pushback request and the engine
- * start, each a button that can be clicked in the 3D cockpit. They do what the turnaround panel's buttons do, and only appear while the
- * aircraft is on its stand with a turnaround to do (a gate departure or arrival).
+ * start, each a button that can be clicked in the 3D cockpit. The first three work throughout the flight (take-off and landing leave them as
+ * they are); the last two only appear while the aircraft is on its stand with a turnaround to do (a gate departure or arrival).
  */
 export function CockpitSwitches({ cx }: { cx: number }) {
   const group = useRef<Group>(null)
@@ -66,14 +70,14 @@ export function CockpitSwitches({ cx }: { cx: number }) {
   )
 
   useFrame(() => {
-    const g = getTelemetry().ground
-    const g3 = group.current
-    if (!g3) return
-    const show = !!g && !!g.services && ['coldDark', 'pushback', 'starting', 'parked', 'parking'].includes(g.phase)
-    g3.visible = show
-    if (!show || !g) return
+    const t = getTelemetry()
+    const g = t.ground
+    // The battery, beacon and seat-belt switches are there for the whole flight; the pushback and the engine start only at the stand.
+    const atStand = !!g && !!g.services && ['coldDark', 'pushback', 'starting', 'parked', 'parking'].includes(g.phase)
     BUTTONS.forEach((b, i) => {
-      const on = b.lit(g)
+      const m = meshes.current[i]
+      if (m) m.visible = !b.standOnly || atStand
+      const on = b.lit(t)
       mats[i].emissive.setRGB(on ? 0.05 : 0, on ? 0.55 : 0, on ? 0.2 : 0)
       mats[i].emissiveIntensity = on ? 1.4 : 0
     })
@@ -82,7 +86,7 @@ export function CockpitSwitches({ cx }: { cx: number }) {
   const total = BUTTONS.length * W + (BUTTONS.length - 1) * GAP
   return (
     // On the glare-shield to the left of the autopilot strip, tilted up towards the pilot like it.
-    <group ref={group} position={[cx - 0.585, -0.058, -0.93]} rotation={[-0.75, 0, 0]} visible={false}>
+    <group ref={group} position={[cx - 0.585, -0.058, -0.93]} rotation={[-0.75, 0, 0]}>
       {BUTTONS.map((b, i) => (
         <mesh
           key={b.label}

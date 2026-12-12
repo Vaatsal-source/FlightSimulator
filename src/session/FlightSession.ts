@@ -175,6 +175,8 @@ export class FlightSession {
   /** The tug at the nose wheel: coming up to it, pushing, going away; the pushback is finished once it has pushed. */
   private tug: { stage: 'connecting' | 'pushing' | 'disconnecting'; t: number } | null = null
   private pushDone = false
+  /** The cockpit switches: kept for the whole flight (take-off and landing do not touch them), changed by the buttons in the cockpit or on the panel. */
+  private cabin = { battery: false, beacon: false, seatbelt: false }
   private traffic: GroundTraffic | null = null
   private readonly trafficScratch: TrafficPose = { visible: false, x: 0, z: 0, headingDeg: 0, lift: 0, pitchDeg: 0, speed: 0, model: 0, waiting: false, onRunway: false }
   private windSetting: WindSetting = 'calm'
@@ -350,6 +352,7 @@ export class FlightSession {
       this.traffic = new GroundTraffic(route)
       this.services = newTurnaround(this.aircraftId)
       this.groundOps = new GroundOps(route, getAircraft(this.aircraftId).takeoffFlaps, this.services !== null)
+      this.cabin = { battery: false, beacon: false, seatbelt: false }
       this.parkingBrake = true
       useGroundStore.getState().setRoute(route)
     } else if (mode === 'arrival') {
@@ -358,12 +361,16 @@ export class FlightSession {
       // Arrives loaded; the passengers come off at the gate.
       this.services = full ? new ServicesClass(this.aircraftId, full, 'retracted', { target: { pax: 0 }, switchesOn: true }) : null
       this.groundOps = new ArrivalOps(route, this.services !== null)
+      this.cabin = { battery: true, beacon: true, seatbelt: true }
       this.parkingBrake = false
       useGroundStore.getState().setRoute(route)
     } else {
       this.services = null
       this.groundOps = null
       this.parkingBrake = false
+      // Any other start: the switches are on if the engines already run (a take-off from the runway, a start in the air), else off.
+      const running = this.physics.state.engine.running
+      this.cabin = { battery: true, beacon: running, seatbelt: running }
       useGroundStore.getState().setRoute(null)
     }
     this.catapult = null
@@ -509,7 +516,8 @@ export class FlightSession {
       if (finished && race.league) void career.submitLeague(race.key, leagueScore(result.timeSec, race.parTime))
     }
     const plan = this.job?.mission
-    if (plan) {
+    // A forfeited free-flight task costs nothing.
+    if (plan && !(plan.free && result.outcome !== 'success')) {
       useCareerStore.getState().mission({
         kind: plan.kind,
         id: plan.id,
@@ -521,6 +529,11 @@ export class FlightSession {
       })
     }
     if (this.mode === 'job' && result.outcome === 'success') this.recorder.markJobDone()
+  }
+
+  /** Give up a free-flight task (the results screen follows; nothing is lost). */
+  forfeit(): void {
+    this.challenge.forfeit?.()
   }
 
   /** Hand the flight to the career (once) when it ends, is restarted or is left. */
@@ -1198,13 +1211,12 @@ export class FlightSession {
   /** The carrier's arresting wires: a touchdown in their zone is caught and stopped; a touchdown past them is a bolter. */
   private arrested = false
   private updateArrestingGear(dt: number): void {
-    if (!isCarrierId(this.place.airportId)) return
     const s = this.physics.state
     const v = s.velocity
-    if (s.onGround && !this.physics.previousState.onGround && onCarrierDeck(s.position.x, s.position.z)) {
-      const end = getRunwayEnd(this.place.airportId, this.place.runwayEnd)
-      const d = headingVector(end.headingDeg)
-      const along = (s.position.x - end.threshold.x) * d.x + (s.position.z - end.threshold.z) * d.z
+    // Whichever ship is under the wheels, not only the one the flight started on.
+    const ship = s.onGround && !this.physics.previousState.onGround ? carrierAt(s.position.x, s.position.z) : null
+    if (ship) {
+      const along = (s.position.x - ship.deckCenter.x) * ship.fwd.x + (s.position.z - ship.deckCenter.z) * ship.fwd.z + CARRIER_DECK.length / 2
       const speed = Math.hypot(v.x, v.z)
       if (speed > ARRESTING_GEAR.minSpeed && along > ARRESTING_GEAR.from && along < ARRESTING_GEAR.to) {
         this.arrested = true
@@ -1332,14 +1344,21 @@ export class FlightSession {
   /** The turnaround's clock and commands, and the fuel the engines burn. */
   private runServices(dt: number): void {
     const s = this.physics.state
+    const ctx = { parkingBrake: this.parkingBrake, engineRunning: s.engine.running, groundSpeed: s.groundSpeed }
+    // Commands from the panel and the cockpit buttons: the switches work in every mode and in the air; the rest is the turnaround's.
+    for (const cmd of useGroundStore.getState().drain()) {
+      if (cmd.type === 'switch') {
+        const on = cmd.on ?? !this.cabin[cmd.name]
+        if (cmd.name === 'battery' && !on && s.engine.running) {
+          if (this.groundOps instanceof GroundOps) this.groundOps.refuse('The battery stays on while the engines run.')
+        } else this.cabin = { ...this.cabin, [cmd.name]: on }
+      } else if (cmd.type === 'pushback') this.togglePushback()
+      else if (cmd.type === 'engine') this.toggleEngines()
+      else if (cmd.type === 'forfeit') this.forfeit()
+      else if (this.services) this.services.command(cmd, ctx)
+    }
     if (this.services) {
-      const ctx = { parkingBrake: this.parkingBrake, engineRunning: s.engine.running, groundSpeed: s.groundSpeed }
-      for (const cmd of useGroundStore.getState().drain()) {
-        // The pushback and the engine start can be asked for from the panel or the cockpit; the rest is the turnaround's.
-        if (cmd.type === 'pushback') this.togglePushback()
-        else if (cmd.type === 'engine') this.toggleEngines()
-        else this.services.command(cmd, ctx)
-      }
+      this.services.setSwitches(this.cabin)
       if (this.services.update(dt, ctx)) this.loadDirty = true
       if (!this.services.view.ready) this.parkingBrake = true
     }
@@ -1468,7 +1487,10 @@ export class FlightSession {
             servicesDone: this.services ? this.services.view.ready && this.services.view.loading.pax === 0 : undefined,
           }))
       : null
-    if (this.gateArrival && this.groundOps) {
+    if ((this.mode === 'gate' || this.mode === 'arrival') && this.groundOps) {
+      const v = this.groundOps.view
+      this.challenge.setGate?.({ phase: v.phase, deplaned: false, checklistDone: v.checklist.length > 0 && v.checklist.every((c) => c.done) })
+    } else if (this.gateArrival && this.groundOps) {
       // The mission watches the arrival at the stand.
       this.challenge.setGate?.({ phase: this.groundOps.view.phase, deplaned: this.services ? this.services.view.ready && this.services.view.loading.pax === 0 : true })
     }
@@ -1516,6 +1538,7 @@ export class FlightSession {
       loading: this.loadingView(),
       wind: { fromDeg: this.windNow.fromDeg, speed: this.windNow.speed },
       updraft: this.updraftNow,
+      cabin: { ...this.cabin },
       ground,
     })
   }

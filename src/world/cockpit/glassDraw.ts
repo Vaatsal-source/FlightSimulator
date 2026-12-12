@@ -359,3 +359,66 @@ export function drawMcp(ctx: Ctx, w: number, h: number, s: PanelState): void {
   ctx.fillStyle = s.ap.athr ? COL.green : '#1b2230'
   ctx.fillRect(740, 62, 22, 14)
 }
+
+/** What an engine shows at this fan speed (the simulation has one fan speed for all engines, so they read alike). */
+function engineFigures(t: PanelState['t']) {
+  const run = t.engineRunning
+  const spool = clamp((t.n1 - 0.2) / 0.8, 0, 1)
+  const n1 = run ? t.n1 * 100 : 0
+  const n2 = run ? 56 + 42 * spool : t.engineStart * 22
+  const egt = run ? 380 + 560 * Math.pow(spool, 1.2) : 40 + t.engineStart * 380
+  const ff = run ? 330 + 2700 * Math.pow(clamp(t.n1, 0, 1.05), 1.8) : 0
+  const oilP = run ? 28 + 30 * t.n1 : t.engineStart * 20
+  const oilT = run ? 55 + 60 * t.n1 : 30
+  const vib = run ? 0.4 + 1.2 * Math.max(0, t.n1 - 0.2) : 0
+  const health = clamp(100 - 60 * clamp((egt - 900) / 60, 0, 1), 0, 100)
+  const status = t.crashed ? 'FAIL' : run ? 'NORM' : t.engineStart > 0 ? 'START' : 'OFF'
+  return { n1, n2, egt, ff, oilP, oilT, vib, health, status }
+}
+
+function bar(ctx: Ctx, x: number, y: number, w: number, h: number, frac: number, color: string): void {
+  ctx.fillStyle = '#1b2230'
+  ctx.fillRect(x, y, w, h)
+  ctx.fillStyle = color
+  ctx.fillRect(x, y, w * clamp(frac, 0, 1), h)
+}
+
+/** The lower ECAM's engine page: for each engine the fan and core speed, exhaust temperature, fuel flow, oil, vibration and health. */
+export function drawEngines(ctx: Ctx, w: number, h: number, s: PanelState): void {
+  const { t } = s
+  ctx.fillStyle = COL.bg
+  ctx.fillRect(0, 0, w, h)
+  txt(ctx, 'ENGINE', 10, 12, { size: 15, color: COL.cyan })
+  const kt = s.units === 'imperial'
+  const ias = kt ? t.airspeed * 1.94384 : t.airspeed * 3.6
+  txt(ctx, `${kt ? 'IAS' : 'KM/H'} ${Math.round(ias)}  M ${t.mach.toFixed(2)}  THR ${Math.round(t.throttle * 100)}%`, w - 10, 12, { size: 15, color: COL.white, align: 'right' })
+  const n = Math.max(1, Math.min(4, s.engines))
+  const colW = (w - 20) / n
+  const rows = ['N1', 'N2', 'EGT', 'FF', 'OIL P', 'OIL T', 'VIB', 'HLTH']
+  const f = engineFigures(t)
+  for (let i = 0; i < n; i++) {
+    const x0 = 10 + i * colW
+    const colour = f.status === 'NORM' ? COL.green : f.status === 'START' ? COL.amber : f.status === 'FAIL' ? COL.red : COL.dim
+    txt(ctx, n === 1 ? 'ENG' : `ENG ${i + 1}`, x0, 36, { size: 17, color: COL.white })
+    txt(ctx, f.status, x0 + colW - 8, 36, { size: 15, color: colour, align: 'right' })
+    const vals: [string, number, string][] = [
+      [f.n1.toFixed(1), f.n1 / 105, f.n1 > 100 ? COL.red : COL.green],
+      [f.n2.toFixed(1), f.n2 / 105, COL.green],
+      [`${Math.round(f.egt)}`, f.egt / 1000, f.egt > 900 ? COL.red : f.egt > 850 ? COL.amber : COL.green],
+      [`${Math.round(f.ff)}`, f.ff / 3200, COL.green],
+      [`${Math.round(f.oilP)}`, f.oilP / 70, f.oilP < 12 && t.engineRunning ? COL.red : COL.green],
+      [`${Math.round(f.oilT)}`, f.oilT / 160, COL.green],
+      [f.vib.toFixed(1), f.vib / 4, f.vib > 2.5 ? COL.amber : COL.green],
+      [`${Math.round(f.health)}%`, f.health / 100, f.health < 50 ? COL.red : f.health < 90 ? COL.amber : COL.green],
+    ]
+    rows.forEach((label, r) => {
+      const y = 62 + r * 20
+      txt(ctx, label, x0, y, { size: 13, color: COL.dim })
+      bar(ctx, x0 + 50, y - 6, colW - 50 - 70, 11, vals[r][1], vals[r][2])
+      txt(ctx, vals[r][0], x0 + colW - 8, y, { size: 14, color: vals[r][2], align: 'right' })
+    })
+  }
+  const fob = t.loading?.fuelKg
+  txt(ctx, fob === undefined ? 'FOB --' : `FOB ${Math.round(fob)} KG`, 10, h - 12, { size: 15, color: COL.white })
+  txt(ctx, `TAS ${Math.round(ias * (1 + t.altitude / 30000))}   G ${t.gForce.toFixed(1)}`, w - 10, h - 12, { size: 15, color: COL.white, align: 'right' })
+}

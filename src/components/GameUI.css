@@ -642,3 +642,4 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .dogfight-board .board-table th:first-child, .dogfight-board .board-table td:first-child { padding-left: 8px; }
 .dogfight-board .pilot-avatar { margin-right: 6px; vertical-align: middle; }
 .dogfight-board .board-rank .rank-badge { flex: none; }
+.forfeit-task { position: absolute; right: 12px; top: 96px; z-index: 6; pointer-events: auto; border-color: rgba(255, 110, 110, 0.5); }

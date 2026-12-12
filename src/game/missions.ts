@@ -32,6 +32,8 @@ export interface MissionPlan {
   urgency: number
   /** A gate-to-gate flight: it starts cold and dark at the stand (gate departure) and ends parked at the destination gate (gate arrival). */
   gate?: boolean
+  /** A free-flight task: no time limit, less XP, and it can be forfeited. */
+  free?: boolean
   /** Recon: radar sites watching the route, and the height above the ground (m) to stay under to keep out of their sight. */
   radars?: { x: number; z: number; range: number }[]
   ceiling?: number
@@ -382,4 +384,19 @@ export function generateMissionBoard(aircraftId: AircraftId, fromId: string, see
     }
   }
   return out
+}
+
+/** A free-flight gate-to-gate task from this airport (no time limit; the same flight as the career mission), or null if it has no gates. */
+export function generateGateTask(aircraftId: AircraftId, fromId: string, seed: number): Job | null {
+  if (!missionKindsFor(aircraftId).includes('gatePassenger')) return null
+  const from = getAirport(fromId)
+  if (from.class !== 'international' && from.class !== 'regional') return null
+  let s = (seed * 2654435761 + 12345) >>> 0
+  const rng = () => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0
+    return (s >>> 8) / 16777216
+  }
+  const job = buildMission('gatePassenger', aircraftId, from, rng, seed)
+  if (!job || job.fromId !== fromId) return null
+  return { ...job, id: `free-${job.id}`, timeLimit: 86_400, mission: { ...job.mission!, id: `free-${job.mission!.id}`, free: true } }
 }

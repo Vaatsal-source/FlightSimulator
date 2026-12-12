@@ -124,3 +124,7 @@
 
 .go-switches { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .go-switches button.on { background: #1f7a44; border-color: #3ddc84; color: #fff; }
+
+.cabin-switches { position: fixed; top: 56px; left: 12px; display: flex; gap: 6px; pointer-events: auto; z-index: 5; }
+.cabin-switches button { padding: 4px 10px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #cfd6e4; background: rgba(12, 16, 24, 0.7); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; cursor: pointer; }
+.cabin-switches button.on { color: #fff; background: #1f7a44; border-color: #3ddc84; }

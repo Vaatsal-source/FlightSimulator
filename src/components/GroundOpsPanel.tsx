@@ -249,3 +249,19 @@ export function GroundOpsPanel() {
     </aside>
   )
 }
+
+/** The battery, beacon and seat-belt switches for the whole flight, for the chase and free views (the 3D cockpit has them on its glare-shield). */
+export function CabinSwitches() {
+  const t = useTelemetry()
+  const { battery, beacon, seatbelt } = t.cabin
+  const lit = { battery, beacon, seatbelt }
+  return (
+    <div className="cabin-switches" role="group" aria-label="Cabin switches">
+      {(['battery', 'beacon', 'seatbelt'] as const).map((n) => (
+        <button key={n} type="button" className={lit[n] ? 'on' : ''} aria-pressed={lit[n]} onClick={(e) => send({ type: 'switch', name: n }, e)}>
+          {SWITCH_LABEL[n]}
+        </button>
+      ))}
+    </div>
+  )
+}

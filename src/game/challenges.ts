@@ -41,7 +41,9 @@ export interface Challenge {
   /** A lesson's approach phase: the session's approach autothrust and flare assist work while true. */
   readonly approachAssists?: boolean
   /** The session tells a gate-to-gate mission how the arrival at the stand is going (the arrival ground phase, and whether the passengers are off). */
-  setGate?(gate: { phase: string; deplaned: boolean }): void
+  /** A free-flight task can be given up. */
+  forfeit?(): void
+  setGate?(gate: { phase: string; deplaned: boolean; checklistDone?: boolean }): void
   /** The session tells a strike run how the range is going: the target destroyed, or every munition spent without hitting it. */
   setStrike?(strike: { destroyed: boolean; outOfMunitions: boolean }): void
 }
@@ -157,6 +159,34 @@ abstract class BaseChallenge implements Challenge {
     if (this.lastX !== null) this.distance += Math.hypot(x - this.lastX, z - this.lastZ)
     this.lastX = x
     this.lastZ = z
+  }
+}
+
+/**
+ * Gate Departure and Gate Arrival: the ground panel's checklist is the goal, and the flight ends (a success) the moment its last item
+ * is ticked: lined up and ready on the runway for a departure, doors closed and passengers off for an arrival.
+ */
+class GateChallenge extends BaseChallenge {
+  private done = false
+
+  constructor(mode: GameMode) {
+    super(mode, null)
+  }
+
+  setGate(gate: { phase: string; deplaned: boolean; checklistDone?: boolean }): void {
+    this.done = gate.checklistDone === true
+  }
+
+  protected evaluate(): void {
+    if (!this.done) return
+    const dep = this.mode === 'gate'
+    this.succeed(dep ? 'Gate departure complete' : 'Gate arrival complete', dep ? 'Every item on the departure checklist is done, you are lined up and ready for take-off.' : 'Parked, doors open and the passengers are off.', 800, [])
+  }
+
+  protected describe(): Description {
+    return this.mode === 'gate'
+      ? { objective: 'Complete the departure checklist', detail: 'Follow the ground panel, from the stand to the runway', fraction: null }
+      : { objective: 'Complete the arrival checklist', detail: 'Vacate the runway, taxi to the gate, park and deplane', fraction: null }
   }
 }
 
@@ -588,7 +618,7 @@ class MissionChallenge extends BaseChallenge {
     private readonly job: Job,
     aircraftId: AircraftId,
   ) {
-    super('job', job.timeLimit)
+    super('job', job.mission?.free ? null : job.timeLimit)
     this.stages = job.mission!.stages
     this.anchor = getAirport(job.fromId)
     this.hardSink = getAircraftConfig(aircraftId).crash.hardLandingSinkRate
@@ -599,8 +629,13 @@ class MissionChallenge extends BaseChallenge {
     return this.stages[Math.min(this.idx, this.stages.length - 1)]
   }
 
-  setGate(gate: { phase: string; deplaned: boolean }): void {
+  setGate(gate: { phase: string; deplaned: boolean; checklistDone?: boolean }): void {
     this.gate = gate
+  }
+
+  /** Free-flight tasks only: give the task up (no penalty to the career). */
+  forfeit(): void {
+    if (!this.result) this.fail('Task forfeited', 'You gave the task up')
   }
 
   setStrike(strike: { destroyed: boolean; outOfMunitions: boolean }): void {
@@ -738,14 +773,14 @@ class MissionChallenge extends BaseChallenge {
     ride -= Math.max(0, this.worstSink - 0.8) * 180 * c
     ride -= Math.max(0, this.maxG - 1.6) * 150 * c
     ride -= Math.max(0, this.maxBank - 35) * 6 * c
-    const left = clamp(1 - this.elapsed / this.job.timeLimit, 0, 1)
+    const left = plan.free ? 0.5 : clamp(1 - this.elapsed / this.job.timeLimit, 0, 1)
     const score = ride * (1 - plan.urgency + plan.urgency * left)
     const s = finalScore(score)
     const headline = s >= 850 ? 'Mission complete, flown beautifully' : s >= 600 ? 'Mission complete' : 'Mission complete, but rough'
     this.succeed(headline, this.worstSink > this.hardSink ? 'A hard landing' : plan.title, score, [
       { label: 'Stages flown', value: this.stages.length, kind: 'count' },
       { label: 'Worst touchdown sink rate', value: -this.worstSink, kind: 'verticalSpeed' },
-      { label: 'Time left', value: Math.max(0, this.job.timeLimit - this.elapsed), kind: 'time' },
+      ...(plan.free ? [] : [{ label: 'Time left', value: Math.max(0, this.job.timeLimit - this.elapsed), kind: 'time' as const }]),
       { label: 'Max bank', value: this.maxBank, kind: 'degrees' },
     ])
   }
@@ -755,7 +790,7 @@ class MissionChallenge extends BaseChallenge {
     const t = stage.type === 'land' ? getAirport(stage.airportId).center : this.reachPoint(stage)
     const km = Math.round(Math.hypot(this.pos.x - t.x, this.pos.z - t.z) / 100) / 10
     const left = Math.max(0, Math.round(this.job.timeLimit - this.elapsed))
-    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`
+    const clock = this.job.mission!.free ? 'no time limit' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`
     const step = `Step ${Math.min(this.idx + 1, this.stages.length)} of ${this.stages.length}`
     if (this.loading > 0) return { objective: 'Loading, stay on the ground', detail: `${step}, ${clock}`, fraction: this.idx / this.stages.length }
     if (this.touchedDown && stage.type === 'land' && stage.gate) {
@@ -863,9 +898,10 @@ export function createChallenge(
       if (!job) throw new Error('A commercial job needs a job')
       if (job.race) return new RaceChallenge(job)
       return job.mission ? new MissionChallenge(job, aircraftId) : new JobChallenge(job, aircraftId)
-    case 'freeFlight':
     case 'gate':
     case 'arrival':
+      return new GateChallenge(mode)
+    case 'freeFlight':
       return new FreeFlightChallenge(mode)
     case 'takeoff':
       return new TakeoffChallenge(place, aircraftId)

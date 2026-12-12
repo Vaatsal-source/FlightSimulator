@@ -48,4 +48,6 @@ export const TEXTURE_SIZE = {
   gauges: { w: 1024, h: 680 },
   hud: { w: 512, h: 512 },
   mfd: { w: 256, h: 256 },
+  eng: { w: 512, h: 256 },
+  stby: { w: 640, h: 320 },
 } as const

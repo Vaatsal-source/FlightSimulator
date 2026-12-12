@@ -146,6 +146,9 @@ export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.
 }
 
 /** A mission result. A failure counts as a failure and earns nothing; a success earns its kind's XP scaled by the score. */
+/** Free-flight tasks use ids with this prefix: they pay less and are not remembered as completed. */
+export const FREE_TASK_PREFIX = 'free-'
+
 export function recordMission(
   prev: PlayerProgress,
   m: { kind: MissionKind; id: string; title: string; aircraft: AircraftId; score: number; success: boolean; night?: boolean },
@@ -158,7 +161,7 @@ export function recordMission(
     return finish(p, 0, { aircraft: m.aircraft, title: `${m.title} (failed)`, score: null }, now)
   }
   p.stats.missionsDone[m.kind] = (p.stats.missionsDone[m.kind] ?? 0) + 1
-  p.completedMissions[m.id] = now
+  if (!m.id.startsWith(FREE_TASK_PREFIX)) p.completedMissions[m.id] = now
   const key = `mission:${m.kind}`
   p.bests[key] = Math.max(p.bests[key] ?? 0, m.score)
   let xp = missionXp(m.kind, m.score)

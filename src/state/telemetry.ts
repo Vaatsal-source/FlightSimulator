@@ -77,6 +77,8 @@ export interface TelemetrySnapshot {
   wind: { fromDeg: number; speed: number }
   /** Gliders: the vertical speed of the air under the aircraft (m/s, + = rising): thermals and ridge lift. 0 for everything else. */
   updraft: number
+  /** The cockpit switches (airliners): they stay as the pilot left them through take-off and landing. */
+  cabin: { battery: boolean; beacon: boolean; seatbelt: boolean }
 }
 
 export interface LoadingView {
@@ -146,6 +148,7 @@ export const INITIAL_TELEMETRY: Readonly<TelemetrySnapshot> = deepFreeze({
   loading: null,
   wind: { fromDeg: 0, speed: 0 },
   updraft: 0,
+  cabin: { battery: false, beacon: false, seatbelt: false },
 })
 
 function deepFreeze<T extends object>(obj: T): T {

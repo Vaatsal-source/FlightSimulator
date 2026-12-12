@@ -8,7 +8,7 @@ import type { ServiceCommand } from '../game/gateServices'
 import type { TaxiRoute } from '../game/groundOps'
 
 /** What the turnaround panel and the cockpit switches ask for: a service, or the pushback and the engine start. */
-export type GroundCommand = ServiceCommand | { type: 'pushback' } | { type: 'engine' }
+export type GroundCommand = ServiceCommand | { type: 'pushback' } | { type: 'engine' } | { type: 'forfeit' }
 
 interface GroundState {
   route: TaxiRoute | null

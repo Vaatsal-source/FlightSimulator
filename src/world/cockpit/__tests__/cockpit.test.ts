@@ -156,7 +156,7 @@ describe('buildCockpit', () => {
       cockpit.root.traverse((o) => {
         if ((o as { isMesh?: boolean }).isMesh) meshes++
       })
-      expect(meshes, id).toBeLessThan(50)
+      expect(meshes, id).toBeLessThan(60)
       cockpit.dispose()
     }
   })

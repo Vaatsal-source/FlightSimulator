@@ -1,11 +1,12 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { Group, Mesh, MeshStandardMaterial, Quaternion } from 'three'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion } from 'three'
 import { getAircraft } from '../../config/aircraftCatalog'
 import { getAirport } from '../../config/airports'
 import { useGroundStore } from '../../state/groundStore'
 import { getTelemetry } from '../../state/telemetry'
 import type { AircraftRenderState } from '../../simulation/types'
+import { PARK_RADIUS } from '../../game/arrivalOps'
 import { vehicleGeometry } from './vehicleGeometry'
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
@@ -33,7 +34,20 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     stairsMesh.castShadow = true
     stairs.add(stairsMesh)
     stairs.visible = false
-    return { tug, stairs, stairsMesh, material, tugGeo, stairsGeo }
+    // The parking box: a painted square round the stand, the size of the area in which the aircraft counts as parked. Yellow, and green once the
+    // aircraft is inside it.
+    const edge = new BoxGeometry(2 * PARK_RADIUS + 0.4, 0.06, 0.4)
+    const paint = new MeshBasicMaterial({ color: 0xffd23f, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const box = new Group()
+    for (const [x, z, turn] of [[0, -PARK_RADIUS, 0], [0, PARK_RADIUS, 0], [-PARK_RADIUS, 0, Math.PI / 2], [PARK_RADIUS, 0, Math.PI / 2]] as const) {
+      const m = new Mesh(edge, paint)
+      m.position.set(x, 0, z)
+      m.rotation.y = turn
+      box.add(m)
+    }
+    box.position.set(route.stand.x, getAirport(route.airportId).elevation + 0.1, route.stand.z)
+    box.rotation.y = (-route.stand.headingDeg * Math.PI) / 180
+    return { tug, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint }
   }, [route])
 
   useEffect(
@@ -42,6 +56,8 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
       res.material.dispose()
       res.tugGeo.dispose()
       res.stairsGeo.dispose()
+      res.edge.dispose()
+      res.paint.dispose()
     },
     [res],
   )
@@ -50,6 +66,10 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     if (!res || !route) return
     const ground = getTelemetry().ground
     const ground0 = getAirport(route.airportId).elevation
+
+    // The parking box turns green when the aircraft is in it.
+    const rs0 = renderState
+    res.paint.color.set(Math.hypot(rs0.position.x - route.stand.x, rs0.position.z - route.stand.z) < PARK_RADIUS ? 0x35ff7a : 0xffd23f)
 
     // The stairs: backed up to the door as they come, straight back out as they go.
     const sv = ground?.services
@@ -99,6 +119,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
   if (!res) return null
   return (
     <>
+      <primitive object={res.box} />
       <primitive object={res.tug} />
       <primitive object={res.stairs} />
     </>

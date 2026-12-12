@@ -13,6 +13,14 @@ import type { FlightPlace } from './spawns'
 
 const RAD = Math.PI / 180
 
+function segmentDistance(a: Pt, b: Pt, p: Pt): number {
+  const abx = b.x - a.x
+  const abz = b.z - a.z
+  const l2 = abx * abx + abz * abz
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / l2)) : 0
+  return Math.hypot(p.x - (a.x + abx * t), p.z - (a.z + abz * t))
+}
+
 function headingOf(dx: number, dz: number): number {
   return ((Math.atan2(dx, -dz) / RAD) % 360 + 360) % 360
 }
@@ -76,8 +84,8 @@ const ORDER: readonly ArrivalPhase[] = ['final', 'rollout', 'vacating', 'taxiIn'
 const atLeast = (p: ArrivalPhase, q: ArrivalPhase): boolean => ORDER.indexOf(p) >= ORDER.indexOf(q)
 
 /** Stand-side limits for a good park (m, degrees, m/s). */
-const PARK_RADIUS = 6
-const PARK_HEADING = 12
+export const PARK_RADIUS = 12
+export const PARK_HEADING = 22
 const PARKING_RADIUS = 40
 const WAYPOINT_RADIUS = 28
 const TAXI_LIMIT = 8.5
@@ -135,8 +143,19 @@ export class ArrivalOps {
       this.atc = `${this.code()} Ground: taxi to the gate and stop on the line, keep under 15 knots. Follow the green lights.`
     }
     if (this._phase === 'taxiIn' || this._phase === 'parking') {
-      const next = route.points[Math.min(this.nextIndex, route.lineUpIndex)]
-      if (Math.hypot(next.x - i.x, next.z - i.z) < WAYPOINT_RADIUS && this.nextIndex < route.lineUpIndex) this.nextIndex++
+      // Progress follows the nearest stretch of the route, so cutting a corner (or taxiing straight to the stand) does not leave the guidance behind.
+      const here = { x: i.x, z: i.z }
+      let bestSeg = -1
+      let bestD = Infinity
+      for (let sg = Math.max(0, this.nextIndex - 1); sg < route.lineUpIndex; sg++) {
+        const d = segmentDistance(route.points[sg], route.points[sg + 1], here)
+        if (d < bestD - 1e-6) {
+          bestD = d
+          bestSeg = sg
+        }
+      }
+      if (bestSeg + 1 > this.nextIndex && bestD < 60) this.nextIndex = bestSeg + 1
+      while (this.nextIndex < route.lineUpIndex && Math.hypot(route.points[this.nextIndex].x - i.x, route.points[this.nextIndex].z - i.z) < WAYPOINT_RADIUS) this.nextIndex++
       if (i.groundSpeed > TAXI_LIMIT) this.warning = 'Slow down: taxi speed is 15 knots at most.'
       const toStand = Math.hypot(route.stand.x - i.x, route.stand.z - i.z)
       if (this._phase === 'taxiIn' && toStand < PARKING_RADIUS) {
@@ -150,6 +169,8 @@ export class ArrivalOps {
           this.atc = `${this.code()} Ground: parked. Switch off the beacon and the seat-belt sign, bring the jet bridge or the stairs to the door, open the doors and let the passengers off.`
         } else if (toStand < PARK_RADIUS && i.groundSpeed < 0.5 && headingOff >= PARK_HEADING) {
           this.warning = 'Not square to the stand: you can move again to straighten up.'
+        } else if (toStand >= PARK_RADIUS && i.groundSpeed < 0.5) {
+          this.warning = `You are ${Math.round(toStand)} m from the stand: release the brake, taxi on along the green lights and stop on the stand with the nose square to the terminal.`
         }
       }
     }

@@ -14,12 +14,16 @@ import {
   recordFlight,
   recordMission,
   recordRace,
+  FREE_TASK_PREFIX,
   sanitizeProgress,
   setAirline,
   type FlightSummary,
   type Outcome,
 } from './progress'
 import { currentAirline, isCivilMission } from './airlines'
+
+/** A free-flight task pays this share of the career mission's XP. */
+const FREE_TASK_XP = 0.35
 import type { Sortie } from './airforce'
 import { withCreatorLicences } from './creator'
 import { emptyProgress, type MissionKind, type PlayerProgress, type RaceKind } from './types'
@@ -265,7 +269,7 @@ export const useCareerStore = create<CareerState>()((set, get) => {
     mission: (m) => {
       const airline = isCivilMission(m.kind) ? currentAirline(get().progress) : null
       const bonus = airline && m.success ? airline.perks.score : 0
-      return commit(recordMission(get().progress, { ...m, score: Math.min(1000, m.score + bonus) }, Date.now(), 1 + (airline?.perks.xp ?? 0)), m.title)
+      return commit(recordMission(get().progress, { ...m, score: Math.min(1000, m.score + bonus) }, Date.now(), (1 + (airline?.perks.xp ?? 0)) * (m.id.startsWith(FREE_TASK_PREFIX) ? FREE_TASK_XP : 1)), m.title)
     },
     race: (r) => commit(recordRace(get().progress, r), r.kind === 'reno' ? 'Reno air race' : 'Air rally'),
     dogfight: (d) => commit(recordDogfight(get().progress, d), 'Dogfight'),

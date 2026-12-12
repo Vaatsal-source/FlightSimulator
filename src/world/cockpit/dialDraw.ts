@@ -217,3 +217,19 @@ export function drawSixPack(ctx: Ctx, w: number, h: number, s: PanelState): void
   const cells = [airspeed, attitude, altimeter, tach, heading, vsi]
   cells.forEach((draw, i) => draw(ctx, cw * (i % 3) + cw / 2, ch * Math.floor(i / 3) + ch / 2, s))
 }
+
+/** The standby instruments left of the lower ECAM: airspeed and altimeter, two round dials on one canvas. */
+export function drawStandbyLeft(ctx: Ctx, w: number, h: number, s: PanelState): void {
+  ctx.fillStyle = '#101216'
+  ctx.fillRect(0, 0, w, h)
+  airspeed(ctx, w * 0.25, h / 2, s)
+  altimeter(ctx, w * 0.75, h / 2, s)
+}
+
+/** The standby instruments right of it: vertical speed and heading. */
+export function drawStandbyRight(ctx: Ctx, w: number, h: number, s: PanelState): void {
+  ctx.fillStyle = '#101216'
+  ctx.fillRect(0, 0, w, h)
+  vsi(ctx, w * 0.25, h / 2, s)
+  heading(ctx, w * 0.75, h / 2, s)
+}

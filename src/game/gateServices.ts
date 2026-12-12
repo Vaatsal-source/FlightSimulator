@@ -113,6 +113,13 @@ export class GateServices {
     this.doorsOpen = bridge === 'docked'
   }
 
+  /** The cockpit switches are the flight's, not the turnaround's: the session says how they stand. */
+  setSwitches(c: { battery: boolean; beacon: boolean; seatbelt: boolean }): void {
+    this.battery = c.battery
+    this.beacon = c.beacon
+    this.seatbelt = c.seatbelt
+  }
+
   get currentLoading(): Loading {
     return { ...this.loading }
   }
