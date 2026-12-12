@@ -13,8 +13,13 @@ import { computeLoadSheet, defaultLoading, loadLimits, type LoadSheet, type Load
 
 export type BridgeState = 'retracted' | 'extending' | 'docked' | 'retracting'
 
+/** The cockpit switches of the departure procedure (and, after landing, the ones to put away again). */
+export type CockpitSwitch = 'battery' | 'beacon' | 'seatbelt'
+
 export type ServiceCommand =
   | { type: 'bridge' }
+  | { type: 'stairs' }
+  | { type: 'switch'; name: CockpitSwitch; on?: boolean }
   | { type: 'doors' }
   | { type: 'refuel' }
   | { type: 'passengers' }
@@ -24,6 +29,8 @@ export type ServiceCommand =
 
 /** Seconds for the bridge to extend or retract. */
 export const BRIDGE_SECONDS = 14
+/** Seconds for the boarding stairs to be driven up to the door or away. */
+export const STAIRS_SECONDS = 9
 /** Seconds to load a full tank or a full cabin. */
 export const SERVICE_SECONDS = 90
 
@@ -31,6 +38,20 @@ export interface ServicesView {
   bridge: BridgeState
   /** 0 retracted .. 1 docked. */
   bridgeProgress: number
+  /** The boarding stairs (a stairs truck), an alternative to the bridge: 'retracted' means away from the aircraft. */
+  stairs: BridgeState
+  stairsProgress: number
+  /** Which of the two is at the door now, or null. */
+  access: 'bridge' | 'stairs' | null
+  battery: boolean
+  beacon: boolean
+  seatbelt: boolean
+  /** Every passenger of the target is aboard, and none are still moving. */
+  boarded: boolean
+  /** Nobody is left aboard (deplaned). */
+  deplaned: boolean
+  /** The tanks are at the target, with no fuel truck at work. */
+  fuelled: boolean
   doorsOpen: boolean
   refuelling: boolean
   /** Passengers moving: 'boarding' towards a higher target, 'deplaning' towards a lower one. */
@@ -58,6 +79,11 @@ export interface ServiceContext {
 export class GateServices {
   private bridge: BridgeState
   private progress: number
+  private stairs: BridgeState = 'retracted'
+  private stairsProgress = 0
+  private battery = false
+  private beacon = false
+  private seatbelt = false
   private doorsOpen = false
   private refuelling = false
   private paxMoving = false
@@ -72,13 +98,16 @@ export class GateServices {
     private readonly aircraftId: AircraftId,
     initial: Loading,
     bridge: BridgeState = 'retracted',
+    opts: { target?: Partial<Loading>; switchesOn?: boolean } = {},
   ) {
     const limits = loadLimits(aircraftId)
     if (!limits) throw new Error(`${aircraftId} has no loadsheet`)
     this.limits = limits
     this.loading = { ...initial }
-    this.targetFuel = initial.fuelKg
-    this.targetPax = initial.pax
+    this.targetFuel = opts.target?.fuelKg ?? initial.fuelKg
+    this.targetPax = opts.target?.pax ?? initial.pax
+    // An arrival comes in with the beacon and the seat-belt sign on, and the battery of course.
+    this.battery = this.beacon = this.seatbelt = opts.switchesOn ?? false
     this.bridge = bridge
     this.progress = bridge === 'docked' ? 1 : 0
     this.doorsOpen = bridge === 'docked'
@@ -92,8 +121,13 @@ export class GateServices {
     return this.blockerText() === null
   }
 
+  private get accessDocked(): boolean {
+    return this.bridge === 'docked' || this.stairs === 'docked'
+  }
+
   private blockerText(): string | null {
     if (this.bridge !== 'retracted') return 'retract the jet bridge'
+    if (this.stairs !== 'retracted') return 'drive the stairs away'
     if (this.doorsOpen) return 'close the doors'
     if (this.refuelling) return 'finish refuelling'
     if (this.paxMoving) return 'finish boarding'
@@ -107,15 +141,30 @@ export class GateServices {
       case 'bridge':
         if (this.bridge === 'retracted' || this.bridge === 'retracting') {
           if (!parked) this.notice = 'Set the parking brake and shut the engines down before the bridge moves.'
+          else if (this.stairs !== 'retracted') this.notice = 'The stairs are at the door: drive them away first.'
           else this.bridge = 'extending'
         } else if (this.doorsOpen) this.notice = 'Close the doors before retracting the bridge.'
         else this.bridge = 'retracting'
         break
+      case 'stairs':
+        if (this.stairs === 'retracted' || this.stairs === 'retracting') {
+          if (!parked) this.notice = 'Set the parking brake and shut the engines down before the stairs move.'
+          else if (this.bridge !== 'retracted') this.notice = 'The jet bridge is at the door: retract it first, or use it.'
+          else this.stairs = 'extending'
+        } else if (this.doorsOpen) this.notice = 'Close the doors before the stairs leave.'
+        else this.stairs = 'retracting'
+        break
+      case 'switch': {
+        const on = c.on ?? !this[c.name]
+        if (c.name === 'battery' && !on && ctx.engineRunning) this.notice = 'The battery stays on while the engines run.'
+        else this[c.name] = on
+        break
+      }
       case 'doors':
         if (this.doorsOpen) {
           if (this.paxMoving) this.notice = 'Passengers are still moving: stop boarding first.'
           else this.doorsOpen = false
-        } else if (this.bridge !== 'docked') this.notice = 'No jet bridge at the door: extend it first.'
+        } else if (!this.accessDocked) this.notice = 'Nothing at the door: extend the jet bridge or bring the stairs first.'
         else this.doorsOpen = true
         break
       case 'refuel':
@@ -126,7 +175,7 @@ export class GateServices {
         break
       case 'passengers':
         if (this.paxMoving) this.paxMoving = false
-        else if (!this.doorsOpen) this.notice = 'The doors are shut: extend the bridge and open them first.'
+        else if (!this.doorsOpen) this.notice = 'The doors are shut: extend the bridge (or bring the stairs) and open them first.'
         else if (Math.round(this.loading.pax) === this.targetPax) this.notice = 'The cabin is already at the target: change it first.'
         else this.paxMoving = true
         break
@@ -156,6 +205,13 @@ export class GateServices {
     } else if (this.bridge === 'retracting') {
       this.progress = Math.max(0, this.progress - dt / BRIDGE_SECONDS)
       if (this.progress <= 0) this.bridge = 'retracted'
+    }
+    if (this.stairs === 'extending') {
+      this.stairsProgress = Math.min(1, this.stairsProgress + dt / STAIRS_SECONDS)
+      if (this.stairsProgress >= 1) this.stairs = 'docked'
+    } else if (this.stairs === 'retracting') {
+      this.stairsProgress = Math.max(0, this.stairsProgress - dt / STAIRS_SECONDS)
+      if (this.stairsProgress <= 0) this.stairs = 'retracted'
     }
     // Servicing stops if the aircraft is started or moved.
     if (this.refuelling && (ctx.engineRunning || ctx.groundSpeed > 0.5)) this.refuelling = false
@@ -192,6 +248,15 @@ export class GateServices {
     return {
       bridge: this.bridge,
       bridgeProgress: this.progress,
+      stairs: this.stairs,
+      stairsProgress: this.stairsProgress,
+      access: this.bridge === 'docked' ? 'bridge' : this.stairs === 'docked' ? 'stairs' : null,
+      battery: this.battery,
+      beacon: this.beacon,
+      seatbelt: this.seatbelt,
+      boarded: this.targetPax > 0 && Math.round(this.loading.pax) === this.targetPax && !this.paxMoving,
+      deplaned: Math.round(this.loading.pax) === 0 && !this.paxMoving,
+      fuelled: Math.abs(this.loading.fuelKg - this.targetFuel) < 1 && !this.refuelling,
       doorsOpen: this.doorsOpen,
       refuelling: this.refuelling,
       paxService: this.paxMoving ? direction : 'idle',
@@ -213,5 +278,6 @@ export function newTurnaround(aircraftId: AircraftId): GateServices | null {
   const full = defaultLoading(aircraftId)
   if (!full) return null
   // Arrives nearly empty: the player refuels and boards it.
-  return new GateServices(aircraftId, { fuelKg: Math.round(full.fuelKg * 0.35), pax: 0, aftShare: 0.5 })
+  // The tanks are a third full and the cabin empty: the targets are the design load, so there is fuel to take and passengers to board.
+  return new GateServices(aircraftId, { fuelKg: Math.round(full.fuelKg * 0.35), pax: 0, aftShare: 0.5 }, 'retracted', { target: { fuelKg: full.fuelKg, pax: full.pax } })
 }

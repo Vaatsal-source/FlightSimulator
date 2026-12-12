@@ -235,3 +235,28 @@ describe('air traffic control: the bonus is all there is', () => {
     expect(told.log.some((m) => m.from === 'system')).toBe(false)
   })
 })
+
+describe('air traffic control: landing requests are granted', () => {
+  it('clears a pilot who is already lined up on the final approach course at once', () => {
+    const p = onFinal(8000)
+    const s = rq(initialAtc(), 'inbound', air({ ...p, altitudeM: apt.elevation + 450, aglM: 450, headingDeg: end.headingDeg, wind: { fromDeg: end.headingDeg, speed: 3 } }))
+    expect(s.clearance).toBe('land')
+    expect(atcText(s).join(' ')).toContain('cleared to land')
+  })
+
+  it('does not hand out a runway end the aircraft is already past, and does not send it around for it', () => {
+    // Over the far end of the runway, flying on in the direction the first end is used: the other end is the one to land on.
+    const p = onFinal(-(end.runway.def.length + 2000))
+    const input = air({ ...p, headingDeg: end.headingDeg, wind: { fromDeg: end.headingDeg, speed: 8 } })
+    let s = rq(initialAtc(), 'inbound', input)
+    expect(s.assigned?.runway).not.toBe(end.designator)
+    s = tk(s, { ...input, simTime: 130 })
+    expect(atcText(s).join(' ')).not.toContain('go around')
+  })
+
+  it('does not call a go-around on a lined-up approach that is flown to the threshold', () => {
+    let s = rq(initialAtc(), 'inbound', air({ ...onFinal(9000), aglM: 500, altitudeM: apt.elevation + 500 }))
+    for (const out of [8000, 5000, 3000, 1500, 600]) s = tk(s, air({ ...onFinal(out), aglM: out * 0.05 + 20, altitudeM: apt.elevation + out * 0.05 + 20, simTime: 100 + (9000 - out) / 70, gearDown: true }))
+    expect(atcText(s).join(' ')).not.toContain('go around')
+  })
+})

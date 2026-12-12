@@ -42,7 +42,7 @@ export interface TaxiRoute {
   /** The runway end the route leads to (always on the primary runway). */
   end: RunwayEnd
   /** The jet bridge at the stand: where it is rooted, which way it reaches, how far, and how high its floor is. */
-  bridge: { base: Pt; dir: Pt; length: number; floorY: number; doorWorld: Pt }
+  bridge: { base: Pt; dir: Pt; length: number; floorY: number; doorWorld: Pt; side: Pt }
 }
 
 /** Left-hand front door of each airliner, in the body frame (x right, y up, z aft; metres from the CG). */
@@ -61,8 +61,13 @@ function doorFor(id: AircraftId): { x: number; y: number; z: number } {
 }
 /** Docked reach of the bridge, from the terminal pod to the door (m). */
 export const BRIDGE_LENGTH = 24
-/** The door sits this far inside the apron edge (m). */
-const DOOR_INSET = 10
+/** The nose stops this far short of the apron edge (m), and the bridge reaches this far sideways (along the terminal) from the door (m). */
+const NOSE_GAP = 9
+const BRIDGE_SIDE = 15
+/** The bridge's rotunda stands on the gate pod of the terminal, this far beyond the apron edge (m): the pod's apron face is at 15 m. */
+const BRIDGE_ROOT = 14.5
+/** From the cab's centre to the skin of the fuselage: half the cab and the bellows (m). */
+const CAB_REACH = 2.7
 
 const RAD = Math.PI / 180
 
@@ -100,16 +105,30 @@ export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320
 
   const taxiAcross = toLocal(primary.rect, layout.taxiway.cx, layout.taxiway.cz).across
   const apronAcross = toLocal(primary.rect, layout.apron.cx, layout.apron.cz).across
-  // Parked parallel to the taxiway, nose towards -along, left door to the terminal: the door sits just inside the apron edge.
+  // Parked nose-in: the nose points at the terminal and the left-hand door is at the front, so the jet bridge reaches it from the front-left and the
+  // pushback takes the aircraft straight back, away from the building, before the nose swings round to the taxiway. The nose stops a few metres
+  // short of the apron edge, and the bridge's rotunda stands on the terminal's gate pod.
   const door = DOORS[aircraftId] ?? doorFor(aircraftId)
   const apronFar = apronAcross + layout.apron.width / 2
-  const standAcross = apronFar - DOOR_INSET - Math.abs(door.x)
-  const standAlong = -0.22 * layout.apron.length
+  const noseReach = 0.53 * getAircraft(aircraftId).geometry.length
+  const standAcross = apronFar - NOSE_GAP - noseReach
+  // The terminal's gate pod for this stand is at gateAlong; the aircraft stands to one side of it, so that the bridge, which leaves the pod straight
+  // out from the building and swings round to the door, meets the left-hand door at an angle.
+  const gateAlong = -0.22 * layout.apron.length
+  const standAlong = gateAlong - (Math.abs(door.x) + BRIDGE_SIDE)
   const stand = at(standAlong, standAcross)
-  const standHeading = headingOf(-d.x, -d.z)
-  const doorAlong = standAlong + door.z // forward is -along, and door.z is negative
-  const doorAcross = standAcross + Math.abs(door.x)
+  const standHeading = headingOf(right.x, right.z)
+  const doorFwd = -door.z // metres ahead of the centre of gravity
+  const doorAlong = standAlong + Math.abs(door.x) // the left side faces +along
+  const doorAcross = standAcross + doorFwd
   const gearDrop = -getAircraft(aircraftId).geometry.gear.mainLeft.y
+  // The bridge runs from the rotunda on the gate pod diagonally to the cab, which stands square on to the fuselage with its bellows touching the skin
+  // at the door (the cab's centre is CAB_REACH metres out from the door).
+  const doorWorld = at(doorAlong, doorAcross)
+  const base = at(gateAlong, apronFar + BRIDGE_ROOT)
+  const cab = { x: doorWorld.x + d.x * CAB_REACH, z: doorWorld.z + d.z * CAB_REACH }
+  const bridgeLength = Math.hypot(cab.x - base.x, cab.z - base.z)
+  const bridgeDir = { x: (cab.x - base.x) / bridgeLength, z: (cab.z - base.z) / bridgeLength }
 
   // The connector nearest the threshold of the departure end.
   const len = primary.def.length
@@ -119,10 +138,12 @@ export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320
   const thresholdAlong = towardsEnd * (len / 2)
   const lineUpAlong = thresholdAlong - towardsEnd * LINEUP_ALONG
 
+  // Out from the stand straight back to the taxiway, then along it towards the connector.
+  const towardsConnector = connectorAlong >= standAlong ? 1 : -1
   const points: Pt[] = [
     stand,
-    at(standAlong - 40, standAcross),
-    at(standAlong - 40, taxiAcross),
+    at(standAlong, (standAcross + taxiAcross) / 2),
+    at(standAlong + towardsConnector * 40, taxiAcross),
     at(connectorAlong, taxiAcross),
     at(connectorAlong, holdAcross),
     at(connectorAlong, 0),
@@ -137,12 +158,14 @@ export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320
     lineUpIndex: 6,
     end,
     bridge: {
-      base: at(doorAlong, doorAcross + BRIDGE_LENGTH),
-      // From the terminal towards the aircraft: back towards the runway side.
-      dir: { x: -right.x, z: -right.z },
-      length: BRIDGE_LENGTH,
+      base,
+      // From the terminal towards the aircraft: diagonally back and towards the aircraft's left side.
+      dir: bridgeDir,
+      length: bridgeLength,
       floorY: gearDrop + door.y - 0.9,
-      doorWorld: at(doorAlong, doorAcross),
+      doorWorld,
+      // Which way the boarding stairs come in from: square on to the left side of the fuselage.
+      side: { x: -d.x, z: -d.z },
     },
   }
 }
@@ -211,8 +234,12 @@ export interface GroundInputs {
   servicesReady?: boolean
   servicesBlocker?: string | null
   loaded?: boolean
+  /** The whole turnaround as the services report it: the checklist follows it step by step. */
+  services?: ServicesView
   /** The tug is pushing the aircraft back. */
   pushing?: boolean
+  /** The tug has finished: the aircraft is off its stand, facing the taxiway. */
+  pushbackDone?: boolean
   /** The nearest other aircraft ahead on the taxiway, if any. */
   traffic?: { distance: number; hit: boolean } | null
   /** Another aircraft is lined up or rolling on the runway. */
@@ -238,6 +265,8 @@ export interface GroundView {
   cleared: boolean
   /** The turnaround at the stand (bridge, doors, fuel, passengers, loadsheet); null for aircraft without one. */
   services: ServicesView | null
+  /** The tug at the nose wheel: coming up to it, pushing, or leaving; null when there is none. */
+  tug: { stage: 'connecting' | 'pushing' | 'disconnecting'; progress: number } | null
 }
 
 /** Faster than this on the taxiway is flagged (m/s, about 16 kt). */
@@ -260,6 +289,13 @@ export class GroundOps {
   private stoppedAt: number | null = null
   private sawEngines = false
   private view_: GroundView
+  /** Steps of the departure that happen once and stay done: the bridge (or stairs) has come to the door, the doors have been opened, the tug has finished. */
+  private docked = false
+  private doorsOpened = false
+  private pushedBack = false
+  /** A refusal ("the passengers are not aboard") and the time until which it is shown. */
+  private refusal: { text: string; until: number } | null = null
+  private lastTime = 0
 
   constructor(
     private readonly route: TaxiRoute,
@@ -269,7 +305,7 @@ export class GroundOps {
     this.atc = this.say(
       'Tower',
       hasServices
-        ? 'cold and dark at the gate. Extend the bridge, refuel and board, close up, then press T for pushback and N to start the engines.'
+        ? 'cold and dark at the gate. Bring the jet bridge (or the stairs), open the doors, board the passengers and refuel, then close up. Switch on the battery, the beacon and the seat-belt sign, ask for the pushback (T), and only then start the engines (N).'
         : 'cold and dark. Press N to start the engines, K releases the parking brake.',
     )
     this.view_ = this.build(null)
@@ -332,10 +368,19 @@ export class GroundOps {
       this.nextIndex = Math.max(this.nextIndex, 1)
     }
 
+    this.lastTime = i.time
+    const sv = i.services
+    if (sv) {
+      if (sv.access) this.docked = true
+      if (this.docked && sv.doorsOpen) this.doorsOpened = true
+    }
+    if (i.pushbackDone) this.pushedBack = true
+
     this.warning = null
-    if (this._phase === 'coldDark' && this.hasServices && i.servicesBlocker) {
+    if (this._phase === 'coldDark' && this.hasServices && !sv && i.servicesBlocker) {
       this.warning = `Turnaround not finished: ${i.servicesBlocker}.`
     }
+    if (this.refusal && i.time < this.refusal.until) this.warning = this.refusal.text
     if (this._phase === 'taxi' || this._phase === 'holdShort') {
       // Progress follows the nearest stretch of the route, so cutting a corner does not leave the guidance behind.
       let bestSeg = -1
@@ -406,6 +451,45 @@ export class GroundOps {
     return this.view_
   }
 
+  /** The turnaround's steps in the order they are done at a real gate. */
+  private serviceSteps(sv: ServicesView): ChecklistItem[] {
+    return [
+      { id: 'access', label: sv.access === 'stairs' ? 'Stairs at the door' : 'Jet bridge (or stairs) at the door', done: this.docked },
+      { id: 'doorsOpen', label: 'Doors open', done: this.doorsOpened },
+      { id: 'boarded', label: 'Passengers boarded', done: sv.boarded },
+      { id: 'fuelled', label: 'Fuel loaded', done: sv.fuelled },
+      { id: 'doorsClosed', label: 'Doors closed', done: this.doorsOpened && !sv.doorsOpen },
+      { id: 'accessAway', label: 'Bridge retracted, stairs away', done: this.docked && sv.bridge === 'retracted' && sv.stairs === 'retracted' },
+      { id: 'switches', label: 'Battery, beacon and seat-belt sign on', done: sv.battery && sv.beacon && sv.seatbelt },
+    ]
+  }
+
+  /** What still has to be done before the pushback (stage 'pushback') or the engine start (stage 'engines'), in order; empty when it can go ahead. */
+  requirements(stage: 'pushback' | 'engines', sv: ServicesView | null): string[] {
+    if (!this.hasServices || !sv) return []
+    const need: string[] = []
+    if (!this.docked) need.push('bring the jet bridge or the stairs to the door')
+    if (!this.doorsOpened) need.push('open the doors')
+    if (!sv.boarded) need.push('board the passengers')
+    if (!sv.fuelled) need.push('refuel the aircraft')
+    if (sv.sheet.overweight) need.push('reduce the load: the aircraft is overweight')
+    else if (!sv.sheet.cgInLimits) need.push('rebalance the cabin: the centre of gravity is out of limits')
+    if (sv.doorsOpen) need.push('close the doors')
+    if (sv.bridge !== 'retracted' || sv.stairs !== 'retracted') need.push('retract the jet bridge or drive the stairs away')
+    if (!sv.battery) need.push('switch the battery on')
+    if (!sv.beacon) need.push('switch the beacon on')
+    if (!sv.seatbelt) need.push('switch the seat-belt sign on')
+    if (stage === 'engines' && !this.pushedBack) need.push('have the tug push the aircraft back from the stand')
+    return need
+  }
+
+  /** A refused action: shown as the warning for a few seconds. */
+  refuse(text: string): void {
+    this.refusal = { text, until: this.lastTime + 7 }
+    this.warning = text
+    this.view_ = { ...this.view_, warning: text }
+  }
+
   private build(i: GroundInputs | null): GroundView {
     const route = this.route
     const taxiing = this._phase === 'taxi' || this._phase === 'holdShort'
@@ -427,13 +511,17 @@ export class GroundOps {
       cleared: this.cleared,
       taxi,
       services: null,
+      tug: null,
       checklist: [
-        ...(this.hasServices
-          ? [
-              { id: 'loaded', label: 'Fuel and passengers aboard', done: this.sawEngines || (i?.loaded ?? false) },
-              { id: 'closed', label: 'Doors closed, bridge retracted', done: this.sawEngines || (i?.servicesReady ?? false) },
-            ]
-          : []),
+        ...(this.hasServices && i?.services
+          ? this.serviceSteps(i.services)
+          : this.hasServices
+            ? [
+                { id: 'loaded', label: 'Fuel and passengers aboard', done: i?.loaded ?? false },
+                { id: 'closed', label: 'Doors closed, bridge retracted', done: i?.servicesReady ?? false },
+              ]
+            : []),
+        ...(this.hasServices && i?.services ? [{ id: 'pushback', label: 'Pushed back from the stand', done: this.pushedBack }] : []),
         { id: 'engines', label: 'Engines running', done: this.sawEngines && (i?.engineRunning ?? false) },
         { id: 'brake', label: 'Parking brake released', done: this.sawEngines && i !== null && !i.parkingBrake },
         { id: 'flaps', label: 'Flaps set for take-off', done: i !== null && Math.abs(i.flaps - this.takeoffFlaps) < 0.05 },

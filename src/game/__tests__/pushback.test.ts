@@ -45,10 +45,12 @@ describe('pushback controller', () => {
     expect(p.distance).toBeLessThan(121)
   })
 
-  it('picks a leaving heading towards the taxiway, within 40 degrees of the stand heading', () => {
+  it('picks a leaving heading towards the taxiway, up to a quarter turn from the stand heading (nose-in stands)', () => {
     // Stand heading north (0); the taxiway point is ahead and to the east (a steep bearing).
     const t = pushbackTarget(0, { x: 0, z: 0 }, { x: 100, z: -10 })
-    expect(t).toBeCloseTo(40, 6)
+    expect(t).toBeCloseTo(84.289, 2)
+    // Further round than that is limited to 100 degrees.
+    expect(pushbackTarget(0, { x: 0, z: 0 }, { x: 100, z: 60 })).toBeCloseTo(100, 6)
     const straight = pushbackTarget(0, { x: 0, z: 0 }, { x: 0, z: -100 })
     expect(straight).toBeCloseTo(0, 6)
     const west = pushbackTarget(0, { x: 0, z: 0 }, { x: -20, z: -100 })

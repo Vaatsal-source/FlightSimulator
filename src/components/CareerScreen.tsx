@@ -6,6 +6,7 @@ import { MAX_LEVEL, levelProgress, rankFor, rankLevel, rankProgress, RANKS } fro
 import { Avatar } from './Avatar'
 import { RankBadge } from './RankBadge'
 import { AirForceBadge } from './AirForceBadge'
+import { FriendsPanel } from './Social'
 import { AF_RANKS, afProgress } from '../career/airforce'
 import { AIRLINES, airlineLevel, airlineRank, canJoin, currentAirline, describePerks } from '../career/airlines'
 import { useGameStore } from '../state/gameStore'
@@ -13,13 +14,14 @@ import { AuthChip } from './AuthPanel'
 import { RacesPanel } from './RacesPanel'
 import { MissionBoard } from './MissionBoard'
 
-type Tab = 'profile' | 'missions' | 'races' | 'airline' | 'airforce' | 'certs' | 'achievements' | 'logbook'
+type Tab = 'profile' | 'friends' | 'missions' | 'races' | 'airline' | 'airforce' | 'certs' | 'achievements' | 'logbook'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Profile' },
+  { id: 'friends', label: 'Friends' },
   { id: 'missions', label: 'Missions' },
   { id: 'races', label: 'Races & League' },
   { id: 'airline', label: 'Airline' },
-  { id: 'airforce', label: 'Air Force' },
+  { id: 'airforce', label: 'Military Rank' },
   { id: 'certs', label: 'Certifications' },
   { id: 'achievements', label: 'Achievements' },
   { id: 'logbook', label: 'Logbook' },
@@ -154,8 +156,17 @@ export function CareerScreen() {
             <div><strong>{fmt(s.dogfightKills)}</strong> dogfight kills</div>
             <div><strong>{fmt(s.aircraftFlown.length)}</strong> aircraft flown</div>
           </div>
+          <div className="panel">
+            <h3>Friends</h3>
+            <p className="note">Add pilots as friends, see when they are online, message them and invite them to multiplayer. Other pilots can open your profile from the leaderboards.</p>
+            <button type="button" className="btn primary" onClick={() => setTab('friends')}>
+              Open friends
+            </button>
+          </div>
         </div>
       )}
+
+      {tab === 'friends' && <FriendsPanel />}
 
       {tab === 'missions' && <MissionBoard />}
 
@@ -220,7 +231,7 @@ export function CareerScreen() {
             <div className="rank-hero">
               <AirForceBadge rank={af.rank} size={132} />
               <div className="rank-hero-text">
-                <span className="rank-eyebrow">Air Force rank · {af.rank.grade}</span>
+                <span className="rank-eyebrow">Military rank · {af.rank.grade}</span>
                 <h3 className="rank-name">{af.rank.name}</h3>
                 <p className="note">Earned only in dogfights: online and against the computer. Career XP and the career rank are separate.</p>
               </div>

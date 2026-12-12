@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
-import type { ServiceCommand, ServicesView } from '../game/gateServices'
+import type { GroundCommand } from '../state/groundStore'
+import type { CockpitSwitch, ServicesView } from '../game/gateServices'
 import { useGameStore } from '../state/gameStore'
 import { useGroundStore } from '../state/groundStore'
 import { useTelemetry } from '../state/telemetry'
@@ -27,7 +28,7 @@ const BRIDGE_LABEL = { retracted: 'Retracted', extending: 'Extending', docked: '
 
 const kg = (v: number): string => `${Math.round(v).toLocaleString('en-US')} kg`
 
-function send(command: ServiceCommand, e?: MouseEvent<HTMLElement>): void {
+function send(command: GroundCommand, e?: MouseEvent<HTMLElement>): void {
   useGroundStore.getState().send(command)
   // Keep the keyboard for flying: a focused button would swallow Space (brakes).
   e?.currentTarget.blur()
@@ -47,6 +48,15 @@ function Turnaround({ sv }: { sv: ServicesView }) {
         </span>
         <button type="button" disabled={bridgeBusy} onClick={(e) => send({ type: 'bridge' }, e)}>
           {sv.bridge === 'docked' || sv.bridge === 'extending' ? 'Retract' : 'Extend'}
+        </button>
+      </div>
+      <div className="go-line">
+        <span>
+          Stairs <b>{BRIDGE_LABEL[sv.stairs]}</b>
+          {sv.stairs === 'extending' || sv.stairs === 'retracting' ? ` ${Math.round(sv.stairsProgress * 100)}%` : ''}
+        </span>
+        <button type="button" disabled={sv.stairs === 'extending' || sv.stairs === 'retracting'} onClick={(e) => send({ type: 'stairs' }, e)}>
+          {sv.stairs === 'docked' || sv.stairs === 'extending' ? 'Drive away' : 'Bring stairs'}
         </button>
       </div>
       <div className="go-line">
@@ -138,6 +148,37 @@ function Turnaround({ sv }: { sv: ServicesView }) {
   )
 }
 
+const SWITCH_LABEL: Record<CockpitSwitch, string> = { battery: 'Battery', beacon: 'Beacon', seatbelt: 'Seat belts' }
+
+/** The cockpit switches, the tug and the engine start: what the pilot does in the cockpit before and after the turnaround. */
+function Procedure({ sv, phase, tug }: { sv: ServicesView; phase: string; tug: string | null }) {
+  const departing = phase === 'coldDark' || phase === 'pushback' || phase === 'starting'
+  return (
+    <section className="go-turn" data-testid="procedure" aria-label="Cockpit procedure">
+      <h3>Cockpit</h3>
+      <div className="go-switches" role="group" aria-label="Cockpit switches">
+        {(['battery', 'beacon', 'seatbelt'] as const).map((n) => (
+          <button key={n} type="button" className={sv[n] ? 'on' : ''} aria-pressed={sv[n]} onClick={(e) => send({ type: 'switch', name: n }, e)}>
+            {SWITCH_LABEL[n]} {sv[n] ? 'ON' : 'OFF'}
+          </button>
+        ))}
+      </div>
+      {departing && (
+        <div className="go-switches">
+          <button type="button" className={tug ? 'on' : ''} onClick={(e) => send({ type: 'pushback' }, e)}>
+            {tug ? 'Cancel pushback' : 'Request pushback'}
+          </button>
+          <button type="button" onClick={(e) => send({ type: 'engine' }, e)}>
+            Engine start
+          </button>
+        </div>
+      )}
+      {tug && <p className="go-notice">{tug}</p>}
+      {sv.notice && <p className="go-notice">{sv.notice}</p>}
+    </section>
+  )
+}
+
 /** Gate departure: the tower's latest call, the turnaround, the checklist, and taxi guidance. Shown only in that mode. */
 export function GroundOpsPanel() {
   const t = useTelemetry()
@@ -148,7 +189,7 @@ export function GroundOpsPanel() {
   const done = g.checklist.filter((c) => c.done).length
   const atStand = (g.phase === 'coldDark' || g.phase === 'parked') && g.services !== null
   return (
-    <aside className={`ground-ops${atStand ? ' interactive' : ''}`} data-testid="ground-ops" aria-label="Ground operations">
+    <aside className={`ground-ops${atStand || ((g.phase === 'pushback' || g.phase === 'starting') && g.services) ? ' interactive' : ''}`} data-testid="ground-ops" aria-label="Ground operations">
       <header className="go-head">
         <span className="go-phase" data-phase={g.phase}>
           {PHASE_LABEL[g.phase]}
@@ -168,6 +209,13 @@ export function GroundOpsPanel() {
       )}
 
       {atStand && g.services && <Turnaround sv={g.services} />}
+      {g.services && (atStand || g.phase === 'pushback' || g.phase === 'starting') && (
+        <Procedure
+          sv={g.services}
+          phase={g.phase}
+          tug={g.tug ? (g.tug.stage === 'connecting' ? 'The tug is coming up to the nose wheel…' : g.tug.stage === 'pushing' ? 'Pushing back: hands off the controls.' : 'The tug is disconnecting.') : null}
+        />
+      )}
 
       {g.phase === 'starting' && (
         <div className="go-start" aria-label="Engine start progress">
@@ -196,7 +244,7 @@ export function GroundOpsPanel() {
         ))}
       </ul>
       <footer className="go-keys">
-        <kbd>N</kbd> engines <kbd>K</kbd> parking brake <kbd>X</kbd> flaps {t.parkingBrake ? <em>PARKING BRAKE SET</em> : null}
+        <kbd>T</kbd> pushback <kbd>N</kbd> engines <kbd>K</kbd> parking brake <kbd>X</kbd> flaps {t.parkingBrake ? <em>PARKING BRAKE SET</em> : null}
       </footer>
     </aside>
   )

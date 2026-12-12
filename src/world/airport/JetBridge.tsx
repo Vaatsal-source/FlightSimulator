@@ -35,17 +35,9 @@ export function JetBridge() {
     const root = new Group()
     root.position.set(base.x, ground, base.z)
 
-    // Terminal pod behind the rotunda (away from the aircraft), and the rotunda itself.
+    // The terminal's gate pod stands behind the rotunda (drawn with the building), so only the rotunda is here.
     const podGroup = new Group()
-    const ang = Math.atan2(-dir.z, dir.x)
-    podGroup.rotation.y = ang
-    podGroup.position.set(0, 0, 0)
-    const podMesh = new Mesh(box(11, floorY + 4.6, 17), pod)
-    podMesh.position.set(-6.8, (floorY + 4.6) / 2, 0)
-    podMesh.castShadow = true
-    const glass = new Mesh(box(0.2, 2.2, 15), dark)
-    glass.position.set(-1.25, floorY + 1.8, 0)
-    podGroup.add(podMesh, glass)
+    root.add(podGroup)
     const rotundaGeo = new CylinderGeometry(2.3, 2.3, 3.2, 20)
     const rotunda = new Mesh(rotundaGeo, grey)
     rotunda.position.set(0, floorY + 1.6, 0)
@@ -101,7 +93,14 @@ export function JetBridge() {
       m.scale.set(s.length, 1, 1)
       m.position.set(s.centre, 0, 0)
     })
-    res.cab.position.set(pose.cabAt + 1.0, 0, 0)
+    // The cab's centre is at the end of the arm and it turns to stand square on to the fuselage as it docks: the bellows touch the skin.
+    res.cab.position.set(pose.cabAt, 0, 0)
+    const side = route!.bridge.side
+    let turn = Math.atan2(-side.z, side.x) - Math.atan2(-res.dir.z, res.dir.x)
+    while (turn > Math.PI) turn -= 2 * Math.PI
+    while (turn < -Math.PI) turn += 2 * Math.PI
+    const p = Math.max(0, Math.min(1, sv?.bridgeProgress ?? 0))
+    res.cab.rotation.y = turn * p * p * (3 - 2 * p)
     res.column.position.set(pose.cabAt - 0.2, -(res.floorY + 1.4) / 2 - 0.4, 0)
     res.bogie.position.set(pose.cabAt - 0.2, -(res.floorY + 1.4) + 0.2, 0)
     // Green once docked with the doors open, amber while moving.

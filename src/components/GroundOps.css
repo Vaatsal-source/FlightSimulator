@@ -121,3 +121,6 @@
 .go-sheet dd { margin: 0; font-weight: 600; }
 .go-sheet .bad { color: #ff7b6b; }
 .go-notice { margin: 6px 0 0; padding: 3px 7px; border-radius: 5px; background: rgba(255, 181, 46, 0.16); color: #ffc766; }
+
+.go-switches { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.go-switches button.on { background: #1f7a44; border-color: #3ddc84; color: #fff; }

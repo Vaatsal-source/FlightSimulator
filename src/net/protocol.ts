@@ -79,7 +79,15 @@ export interface RaceEntry {
   failed: boolean
   /** Ms since this pilot's clock started (they left the ground), null before that. */
   elapsedMs: number | null
+  /** Waiting room: this pilot has said they are ready. */
+  ready: boolean
+  /** Joined after the race began: sits this round out and flies in the next. */
+  sitOut: boolean
 }
+
+/** Where a race round is: waiting for every pilot to be ready, the count-down, or racing (the standings stay up after the finish). */
+export type RacePhase = 'waiting' | 'countdown' | 'racing'
+export const RACE_PHASES: readonly RacePhase[] = ['waiting', 'countdown', 'racing']
 
 /** Online race rooms: a timed room has a clock to beat, a ranked one is scored by place; the difficulty sizes the pylons (and the clock). */
 export type RaceRoomMode = 'timed' | 'ranked'
@@ -131,6 +139,7 @@ export const DOGFIGHT_KILL_TARGET = 10
 export const GUN_DAMAGE = 12
 
 export type ClientMessage =
+  | { t: 'ready'; ready: boolean }
   | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; token?: string }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
@@ -161,7 +170,7 @@ export type ServerMessage =
   | { t: 'collision'; a: PlayerId; b: PlayerId }
   | { t: 'leaderboard'; entries: LeaderboardEntry[] }
   /** Race: how far each pilot has got through the gates, and the finishing order. */
-  | { t: 'race'; round: number; gates: number; setup: RaceSetup; entries: RaceEntry[] }
+  | { t: 'race'; round: number; gates: number; setup: RaceSetup; phase: RacePhase; countdownMs: number | null; entries: RaceEntry[] }
   /** Dogfight: health, kills and deaths of everyone, the kills that win, and who has won (null while the match runs). */
   | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[] }
   /** Dogfight: a burst hit `target`; `killed` when it was their last health. */
@@ -266,6 +275,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (race === null) return null
       return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
     }
+    case 'ready':
+      return typeof x.ready === 'boolean' ? { t: 'ready', ready: x.ready } : null
     case 'fire':
       return { t: 'fire' }
     case 'missile':
@@ -345,11 +356,14 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         (e.timeMs === null || num(e.timeMs, 0, 1e9)) &&
         (e.failed === undefined || typeof e.failed === 'boolean') &&
         (e.elapsedMs === undefined || e.elapsedMs === null || num(e.elapsedMs, 0, 1e9))
-          ? { id: e.id, gate: e.gate, place: e.place as number | null, timeMs: e.timeMs as number | null, failed: e.failed === true, elapsedMs: (e.elapsedMs as number | null | undefined) ?? null }
+          ? { id: e.id, gate: e.gate, place: e.place as number | null, timeMs: e.timeMs as number | null, failed: e.failed === true, elapsedMs: (e.elapsedMs as number | null | undefined) ?? null, ready: e.ready === true, sitOut: e.sitOut === true }
           : null,
       )
       const setup = x.setup === undefined ? DEFAULT_RACE_SETUP : parseRaceSetup(x.setup)
-      return entries && setup && int(x.round, 0, 1e9) && int(x.gates, 0, 1000) ? { t: 'race', round: x.round, gates: x.gates, setup, entries } : null
+      // A server from before the waiting room sends no phase: it is always racing.
+      const phase = x.phase === undefined ? 'racing' : (RACE_PHASES as readonly unknown[]).includes(x.phase) ? (x.phase as RacePhase) : null
+      const countdownMs = x.countdownMs === undefined || x.countdownMs === null ? null : num(x.countdownMs, 0, 1e6) ? (x.countdownMs as number) : undefined
+      return entries && setup && phase && countdownMs !== undefined && int(x.round, 0, 1e9) && int(x.gates, 0, 1000) ? { t: 'race', round: x.round, gates: x.gates, setup, phase, countdownMs, entries } : null
     }
     case 'combat': {
       const entries = list(x.entries, MAX_PLAYERS, (e) =>

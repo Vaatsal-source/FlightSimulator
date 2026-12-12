@@ -55,11 +55,11 @@ export class Pushback {
 }
 
 /**
- * The heading to leave the stand on: towards the first taxiway waypoint, but
- * no more than 40 degrees off the stand heading.
+ * The heading to leave the stand on: towards the first taxiway waypoint (the nose swings from facing the terminal round to the taxiway,
+ * up to a quarter turn either way).
  */
 export function pushbackTarget(standHeadingDeg: number, from: { x: number; z: number }, to: { x: number; z: number }): number {
   const bearing = (Math.atan2(to.x - from.x, -(to.z - from.z)) * 180) / Math.PI
-  const off = Math.max(-40, Math.min(40, norm(bearing - standHeadingDeg)))
+  const off = Math.max(-100, Math.min(100, norm(bearing - standHeadingDeg)))
   return (((standHeadingDeg + off) % 360) + 360) % 360
 }

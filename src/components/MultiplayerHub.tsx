@@ -3,6 +3,7 @@ import { useCareerStore } from '../career/careerStore'
 import { useGameStore } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { AuthChip, AuthDialog } from './AuthPanel'
+import { DogfightLeaderboard } from './Social'
 
 interface Choice {
   id: 'free' | 'race' | 'dogfight'
@@ -26,6 +27,8 @@ export function MultiplayerHub() {
   const [signIn, setSignIn] = useState(false)
   /** The dogfight asks one more question: against other pilots online, or against the computer. */
   const [dogfight, setDogfight] = useState(false)
+  /** The online dogfight leaderboard, shown in place of the dogfight choices. */
+  const [board, setBoard] = useState(false)
 
   const choose = (c: Choice) => {
     if (c.id === 'dogfight') return setDogfight(true)
@@ -46,7 +49,9 @@ export function MultiplayerHub() {
           Back
         </button>
       </div>
-      {dogfight ? (
+      {board ? (
+        <DogfightLeaderboard onBack={() => setBoard(false)} />
+      ) : dogfight ? (
         <div className="fly-cards" aria-label="Dogfight">
           <button
             type="button"
@@ -58,7 +63,7 @@ export function MultiplayerHub() {
             }}
           >
             <h3>Single player</h3>
-            <p>Fight AI fighters: a duel to the first kill, or Multi-Fight with new bandits until you are shot down. No account or server needed.</p>
+            <p>Fight AI fighters: a duel to the first kill, Multi-Fight with new bandits until you are shot down, or a squadron of bandits at once. No account or server needed.</p>
             <span className="fly-go">Play</span>
           </button>
           <button
@@ -75,11 +80,16 @@ export function MultiplayerHub() {
             <p>Dogfight other pilots in a shared sky.</p>
             <span className="fly-go">{user ? 'Play' : 'Sign in to play'}</span>
           </button>
-          <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setDogfight(false)}>
-            <h3>Back</h3>
-            <p>Choose another multiplayer mode.</p>
-            <span className="fly-go">Back</span>
-          </button>
+          <div className="fly-card-stack">
+            <button type="button" className="fly-card" aria-label="Leaderboard" onClick={() => setBoard(true)}>
+              <h3>Leaderboard</h3>
+              <span className="fly-go">View</span>
+            </button>
+            <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setDogfight(false)}>
+              <h3>Back</h3>
+              <span className="fly-go">Back</span>
+            </button>
+          </div>
         </div>
       ) : (
       <div className="fly-cards" aria-label="Multiplayer modes">

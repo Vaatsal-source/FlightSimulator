@@ -116,6 +116,11 @@ export class MultiplayerClient {
     this.send({ t: 'flare' })
   }
 
+  /** Race waiting room: say whether this pilot is ready. */
+  sendReady(ready: boolean): void {
+    this.send({ t: 'ready', ready })
+  }
+
   sendRespawn(): void {
     this.send({ t: 'respawn' })
   }

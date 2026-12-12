@@ -47,13 +47,15 @@ export function planArrivalRoute(place: FlightPlace, aircraftId: AircraftId = 'a
   const exitAlong = len >= 2400 ? 0 : farAlong
   const holdAcross = primary.def.width / 2 + 38
 
-  const entryAlong = standLocal.along + 45
+  // Nose-in: along the taxiway to the stand's lead-in, then a turn towards the terminal and straight in.
+  const towardsExit = exitAlong >= standLocal.along ? 1 : -1
   const points: Pt[] = [
     at(exitAlong, 0),
     at(exitAlong, holdAcross),
     at(exitAlong, taxiAcross),
-    at(entryAlong, taxiAcross),
-    at(entryAlong, standLocal.across),
+    at(standLocal.along + towardsExit * 55, taxiAcross),
+    at(standLocal.along, taxiAcross),
+    at(standLocal.along, (taxiAcross + standLocal.across) / 2),
     stand,
   ]
   return {
@@ -87,6 +89,9 @@ export class ArrivalOps {
   private nextIndex = 1
   private touched = false
   private view_: GroundView
+  /** The bridge (or the stairs) has come to the door, and the doors have been opened, at some point. */
+  private docked = false
+  private doorsOpened = false
 
   constructor(
     private readonly route: TaxiRoute,
@@ -113,6 +118,10 @@ export class ArrivalOps {
     const route = this.route
     const rect = route.end.runway.rect
     this.warning = null
+    if (i.services) {
+      if (i.services.access) this.docked = true
+      if (this.docked && i.services.doorsOpen) this.doorsOpened = true
+    }
 
     if (this._phase === 'final' && i.onGround) {
       this._phase = 'rollout'
@@ -138,7 +147,7 @@ export class ArrivalOps {
       if (this._phase === 'parking') {
         if (toStand < PARK_RADIUS && headingOff < PARK_HEADING && i.groundSpeed < 0.5 && i.parkingBrake && !i.engineRunning && i.engineStart === 0) {
           this._phase = 'parked'
-          this.atc = `${this.code()} Ground: parked. Extend the jet bridge, open the doors and deplane.`
+          this.atc = `${this.code()} Ground: parked. Switch off the beacon and the seat-belt sign, bring the jet bridge or the stairs to the door, open the doors and let the passengers off.`
         } else if (toStand < PARK_RADIUS && i.groundSpeed < 0.5 && headingOff >= PARK_HEADING) {
           this.warning = 'Not square to the stand: you can move again to straighten up.'
         }
@@ -169,12 +178,23 @@ export class ArrivalOps {
       cleared: this.touched,
       taxi,
       services: null,
+      tug: null,
       checklist: [
         { id: 'landed', label: 'Landed', done: this.touched },
         { id: 'vacated', label: 'Runway vacated', done: atLeast(phase, 'taxiIn') },
         { id: 'taxied', label: 'Taxied to the gate', done: atLeast(phase, 'parking') },
         { id: 'parked', label: 'Parked: brake set, engines off', done: phase === 'parked' },
-        ...(this.hasServices ? [{ id: 'deplaned', label: 'Passengers off, bridge retracted', done: phase === 'parked' && (i?.servicesDone ?? false) }] : []),
+        ...(this.hasServices
+          ? i?.services
+            ? [
+                { id: 'switchesOff', label: 'Beacon and seat-belt sign off', done: phase === 'parked' && !i.services.beacon && !i.services.seatbelt },
+                { id: 'access', label: 'Jet bridge (or stairs) at the door', done: this.docked },
+                { id: 'doorsOpen', label: 'Doors open', done: this.doorsOpened },
+                { id: 'deplaned', label: 'Passengers off', done: this.doorsOpened && i.services.deplaned },
+                { id: 'cleared', label: 'Doors closed, bridge and stairs away', done: this.doorsOpened && i.services.deplaned && i.services.ready },
+              ]
+            : [{ id: 'deplaned', label: 'Passengers off, bridge retracted', done: phase === 'parked' && (i?.servicesDone ?? false) }]
+          : []),
       ],
     }
   }

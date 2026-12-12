@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { sanitizeProgress } from '../src/career/progress'
 import type { Authenticate } from './neonAuth'
 import { NameTakenError, type PlayerStore } from './store'
+import { chatWith, cleanInvite, dogfightBoard, overview, PresenceBook, profileOf, remove, respond, sendMessage, sendRequest } from './social'
 
 export interface ApiOptions {
   store: PlayerStore
@@ -62,6 +63,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 
 export function createApi(opts: ApiOptions): ApiHandler {
   const now = opts.now ?? Date.now
+  const presence = new PresenceBook(now)
   const userOf = async (req: IncomingMessage) => {
     const h = req.headers.authorization
     const token = typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7) : null
@@ -126,6 +128,79 @@ export function createApi(opts: ApiOptions): ApiHandler {
       const body = (await readJson(req)) as { progress?: unknown }
       const merged = opts.store.mergeProgress(user.id, sanitizeProgress(body.progress))
       return reply(200, { progress: merged })
+    }
+
+    // ---- friends, chats, profiles and the dogfight leaderboard ----------------------------------------------------------------
+    if (path === '/api/leaderboard/dogfight' && method === 'GET') {
+      const n = Math.min(100, Math.max(1, Number(url.searchParams.get('n') ?? 50) || 50))
+      return reply(200, { entries: dogfightBoard(opts.store, presence, n) })
+    }
+
+    if (path === '/api/pilots' && method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 20)
+      if (q.length < 2) return reply(200, { pilots: [] })
+      const pilots = opts.store
+        .all()
+        .filter((a) => a.username.toLowerCase().includes(q))
+        .slice(0, 10)
+        .map((a) => ({ id: a.id, name: a.username, avatar: a.avatar ?? null, online: presence.get(a.id).online }))
+      return reply(200, { pilots })
+    }
+
+    const pilot = /^\/api\/pilot\/([^/]+)$/.exec(path)
+    if (pilot && method === 'GET') {
+      const a = opts.store.findByName(decodeURIComponent(pilot[1]))
+      if (!a) return reply(404, { error: 'No pilot has that name' })
+      const viewer = await userOf(req).catch(() => null)
+      return reply(200, { profile: profileOf(opts.store, presence, a, viewer?.id ?? null) })
+    }
+
+    if (path.startsWith('/api/social')) {
+      const user = await userOf(req)
+      if (!user) return reply(401, { error: 'Sign in first' })
+      opts.store.socialOf(user.id)
+      if (path === '/api/social' && method === 'GET') {
+        presence.ping(user.id, url.searchParams.get('where') ?? 'menu')
+        return reply(200, overview(opts.store, presence, user))
+      }
+      if (path === '/api/social/ping' && method === 'POST') {
+        const body = (await readJson(req)) as { where?: unknown }
+        presence.ping(user.id, typeof body.where === 'string' ? body.where : 'menu')
+        return reply(200, { ok: true })
+      }
+      if (path === '/api/social/request' && method === 'POST') {
+        const body = (await readJson(req)) as { name?: unknown }
+        if (typeof body.name !== 'string') return reply(400, { error: 'Say which pilot' })
+        const r = sendRequest(opts.store, user, body.name.trim().slice(0, 20))
+        return reply(r.ok ? 200 : 400, r)
+      }
+      if (path === '/api/social/respond' && method === 'POST') {
+        const body = (await readJson(req)) as { id?: unknown; accept?: unknown }
+        if (typeof body.id !== 'string' || typeof body.accept !== 'boolean') return reply(400, { error: 'Bad request' })
+        const r = respond(opts.store, user, body.id, body.accept)
+        return reply(r.ok ? 200 : 400, r)
+      }
+      if (path === '/api/social/remove' && method === 'POST') {
+        const body = (await readJson(req)) as { id?: unknown }
+        if (typeof body.id !== 'string') return reply(400, { error: 'Bad request' })
+        return reply(200, remove(opts.store, user, body.id))
+      }
+      const chat = /^\/api\/social\/chat\/([^/]+)$/.exec(path)
+      if (chat) {
+        const friendId = decodeURIComponent(chat[1])
+        if (method === 'GET') {
+          const messages = chatWith(opts.store, user, friendId, now())
+          return messages ? reply(200, { messages }) : reply(403, { error: 'You can only message friends' })
+        }
+        if (method === 'POST') {
+          const body = (await readJson(req)) as { text?: unknown; invite?: unknown }
+          const invite = cleanInvite(body.invite)
+          if (invite === null) return reply(400, { error: 'Bad invitation' })
+          const r = sendMessage(opts.store, user, friendId, typeof body.text === 'string' ? body.text : '', invite, now())
+          return reply(r.ok ? 200 : 400, r)
+        }
+      }
+      return reply(404, { error: 'Not found' })
     }
 
     const league = /^\/api\/league\/([^/]+)$/.exec(path)

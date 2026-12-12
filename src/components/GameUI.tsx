@@ -3,11 +3,13 @@ import { QUALITY_LEVELS } from '../config/quality'
 import { GAME_MODES } from '../game/modes'
 import { CAMERA_MODES, LESSON_MODES, type GameMode } from '../game/types'
 import { useGameStore, type Units } from '../state/gameStore'
+import { useTelemetry } from '../state/telemetry'
 import { WIND_SETTINGS } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
 import { FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
+import { SocialToast } from './Social'
 import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
@@ -199,29 +201,30 @@ function ModeSelect() {
   )
 }
 
+/** The autopilot panel, except while the aircraft is on its stand with a turnaround to do: there the ground panel needs the room. */
+function AutopilotUnlessAtStand() {
+  const t = useTelemetry()
+  const g = t.ground
+  if (g?.services && ['coldDark', 'pushback', 'starting', 'parked', 'parking'].includes(g.phase)) return null
+  return <AutopilotPanel />
+}
+
 function PauseMenu() {
   const resume = useGameStore((s) => s.resume)
   const restartFlight = useGameStore((s) => s.restartFlight)
   const openOverlay = useGameStore((s) => s.openOverlay)
   const quitToMenu = useGameStore((s) => s.quitToMenu)
-  const goToModeSelect = useGameStore((s) => s.goToModeSelect)
-  const goToCareer = useGameStore((s) => s.goToCareer)
-  const goToFlightSchool = useGameStore((s) => s.goToFlightSchool)
-  const goToMultiplayer = useGameStore((s) => s.goToMultiplayer)
-  const mode = useGameStore((s) => s.mode)
   const mpStatus = useMultiplayerStore((s) => s.status)
   const mpMode = useMultiplayerStore((s) => s.mode)
-  // Back returns to the select screen of whatever is being flown: dogfight / online lobby, Commercial, Flight School, or the mode list.
+  // Back returns to the last screen seen before the flight began. Leaving an online sky first, and a single-player dogfight goes to its lobby.
   const back = () => {
     if (mpStatus !== 'idle' && mpStatus !== 'error') {
-      if (mpMode === 'dogfight') exitToDogfightMenu()
+      if (mpMode === 'dogfight' && useMultiplayerStore.getState().solo) exitToDogfightMenu()
       else {
         useMultiplayerStore.getState().leaveSky()
-        goToMultiplayer()
+        useGameStore.getState().leaveFlight()
       }
-    } else if (mode === 'job') goToCareer()
-    else if (LESSON_MODES.includes(mode)) goToFlightSchool()
-    else goToModeSelect()
+    } else useGameStore.getState().leaveFlight()
   }
   return (
     <div className="screen screen-center scrim" role="dialog" aria-modal="true" aria-label="Paused">
@@ -634,7 +637,7 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
-          {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotPanel />}
+          {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotUnlessAtStand />}
           {showInstruments && <InstrumentPanel />}
           {!inOnlineRace && <GroundOpsPanel />}
           <GliderVario />
@@ -655,6 +658,7 @@ export function GameUI() {
         </>
       )}
       {screen === 'results' && <Results />}
+      <SocialToast />
       {overlay === 'settings' && <SettingsPanel />}
       {overlay === 'controls' && <ControlsPanel />}
       {overlay === 'howItWorks' && <HowItWorks />}

@@ -46,6 +46,55 @@ const SPECS: Partial<Record<AircraftId, LoadSpec>> = {
   global8000: { oew: 28_000, mtow: 52_100, mlw: 36_000, maxFuel: 16_000, maxPax: 19, paxMass: 100, mac: 3.9, designCgPct: 30, cgForward: 18, cgAft: 38, armOew: 0.4, armFuel: 1.0, armCabinFwd: -3.5, armCabinAft: 4.5 },
 }
 
+/**
+ * The extra airliners (config/fleet.json) have no published loadsheet in the game's data, so theirs is built from the aircraft's game weight:
+ * the share of the maximum take-off weight that is empty weight and fuel is that of the real type, and the arms scale with its length.
+ */
+const FLEET_SHAPE: Partial<Record<AircraftId, { pax: number; oewShare: number; fuelShare: number; mlwShare: number; mac: number; paxMass: number }>> = {
+  a321: { pax: 220, oewShare: 0.52, fuelShare: 0.25, mlwShare: 0.83, mac: 4.2, paxMass: 95 },
+  a321neo: { pax: 220, oewShare: 0.52, fuelShare: 0.24, mlwShare: 0.82, mac: 4.2, paxMass: 95 },
+  b737: { pax: 189, oewShare: 0.52, fuelShare: 0.26, mlwShare: 0.84, mac: 3.96, paxMass: 95 },
+  crj900: { pax: 90, oewShare: 0.57, fuelShare: 0.22, mlwShare: 0.87, mac: 3.0, paxMass: 95 },
+  atr72: { pax: 70, oewShare: 0.59, fuelShare: 0.22, mlwShare: 0.97, mac: 2.3, paxMass: 95 },
+  a330: { pax: 300, oewShare: 0.53, fuelShare: 0.4, mlwShare: 0.77, mac: 7.0, paxMass: 100 },
+  a380: { pax: 525, oewShare: 0.48, fuelShare: 0.44, mlwShare: 0.68, mac: 12.2, paxMass: 100 },
+  b747: { pax: 416, oewShare: 0.46, fuelShare: 0.44, mlwShare: 0.72, mac: 8.3, paxMass: 100 },
+}
+
+const fleetSpecs = new Map<AircraftId, LoadSpec | null>()
+
+function fleetSpec(id: AircraftId): LoadSpec | null {
+  if (fleetSpecs.has(id)) return fleetSpecs.get(id) ?? null
+  const shape = FLEET_SHAPE[id]
+  let spec: LoadSpec | null = null
+  if (shape) {
+    // The game weight is 80% of the maximum take-off weight.
+    const mtow = Math.round(getAircraftConfig(id).mass / 0.8)
+    const scale = getAircraft(id).geometry.length / 37.57
+    const maxFuel = Math.round(mtow * shape.fuelShare)
+    // The empty weight leaves room for three quarters of the seats and a fair share of the fuel at the game weight.
+    const oew = Math.min(Math.round(mtow * shape.oewShare), Math.round(getAircraftConfig(id).mass - 0.75 * shape.pax * shape.paxMass - 0.3 * maxFuel))
+    spec = {
+      oew,
+      mtow,
+      mlw: Math.round(mtow * shape.mlwShare),
+      maxFuel,
+      maxPax: shape.pax,
+      paxMass: shape.paxMass,
+      mac: shape.mac,
+      designCgPct: 28,
+      cgForward: 17,
+      cgAft: 37,
+      armOew: 0.6 * scale,
+      armFuel: 1.3 * scale,
+      armCabinFwd: -5.5 * scale,
+      armCabinAft: 6.5 * scale,
+    }
+  }
+  fleetSpecs.set(id, spec)
+  return spec
+}
+
 export interface Loading {
   fuelKg: number
   pax: number
@@ -70,7 +119,7 @@ export interface LoadSheet {
 }
 
 export function loadSpec(id: AircraftId): LoadSpec | null {
-  return SPECS[id] ?? null
+  return SPECS[id] ?? fleetSpec(id)
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
@@ -90,7 +139,7 @@ function moment(spec: LoadSpec, l: Loading): number {
  * quarters of the seats full, fuel making up the type's game weight.
  */
 export function defaultLoading(id: AircraftId): Loading | null {
-  const spec = SPECS[id]
+  const spec = loadSpec(id)
   if (!spec) return null
   const target = getAircraftConfig(id).mass
   const pax0 = Math.round(spec.maxPax * 0.75)
@@ -107,7 +156,7 @@ function designArm(id: AircraftId, spec: LoadSpec): number {
 }
 
 export function computeLoadSheet(id: AircraftId, l: Loading): LoadSheet | null {
-  const spec = SPECS[id]
+  const spec = loadSpec(id)
   if (!spec) return null
   const mass = gross(spec, l)
   const shift = moment(spec, l) / mass - designArm(id, spec)
@@ -135,6 +184,6 @@ export function fuelBurnKg(thrustN: number, seconds: number): number {
 
 /** Passengers and fuel the type can carry; the sliders' limits. */
 export function loadLimits(id: AircraftId): { maxFuel: number; maxPax: number } | null {
-  const s = SPECS[id]
+  const s = loadSpec(id)
   return s ? { maxFuel: s.maxFuel, maxPax: s.maxPax } : null
 }

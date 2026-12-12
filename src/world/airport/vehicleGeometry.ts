@@ -71,6 +71,17 @@ export function vehicleGeometry(kind: PropKind): BufferGeometry {
       b.box(0, 0.4, 2.0, 0.1, 1.5, 0.8, GLASS)
       wheels(b, 2.5, [-1.5, 1.6], 0.42, 0.4)
       break
+    case 'stairs': {
+      // A boarding-stairs truck: a cab and chassis at the back, a flight of steps climbing to a platform at the front (z = +3.0 m high at the top).
+      b.box(0, -3.6, 2.4, 2.0, 0.5, 1.9, YELLOW)
+      b.box(0, -3.6, 2.45, 1.0, 1.7, 0.8, GLASS)
+      b.box(0, -0.4, 2.2, 6.4, 0.4, 0.4, GREY)
+      for (let i = 0; i < 10; i++) b.box(0, 1.2 - i * 0.5, 1.3, 0.5, 0.4, 3.0 - i * 0.27 - 0.4, SILVER)
+      b.box(0, 2.35, 2.2, 1.7, 2.7, 0.3, GREY)
+      for (const s of [-1, 1]) b.box(s * 0.7, -0.6, 0.06, 6.2, 3.0, 0.9, [0.85, 0.85, 0.86])
+      wheels(b, 2.4, [-3.4, 2.4], 0.5)
+      break
+    }
     case 'fireTruck':
       b.box(0, -0.5, 3.0, 10, 0.8, 2.6, RED)
       b.box(0, 4.3, 2.9, 2.4, 0.9, 2.2, RED)

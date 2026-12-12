@@ -63,3 +63,83 @@ export const saveAvatar = (token: string, avatar: string | null) => call<{ avata
 export const pushProgress = (token: string, progress: PlayerProgress) => call<{ progress: unknown }>('PUT', '/api/progress', { progress }, token).then((r) => sanitizeProgress(r.progress))
 export const leagueTop = (event: string, n = 20) => call<{ entries: LeagueRow[] }>('GET', `/api/league/${encodeURIComponent(event)}?n=${n}`).then((r) => r.entries)
 export const leagueSubmit = (token: string, event: string, score: number) => call<{ entry: { name: string; score: number }; place: number | null }>('POST', `/api/league/${encodeURIComponent(event)}`, { score }, token)
+
+// ---- friends, chats, profiles and the dogfight leaderboard ----------------------------------------------------------------------
+
+export type InviteMode = 'free' | 'race' | 'dogfight'
+export interface InviteData {
+  mode: InviteMode
+  race?: { mode: 'timed' | 'ranked'; difficulty: 'easy' | 'normal' | 'hard' }
+}
+
+export interface PilotCard {
+  id: string
+  name: string
+  avatar: string | null
+  online: boolean
+  where: string | null
+  rank: string
+  level: number
+}
+
+export interface ChatMessage {
+  id: string
+  from: string
+  to: string
+  text: string
+  at: number
+  invite?: InviteData
+}
+
+export interface FriendRow extends PilotCard {
+  unread: number
+  /** The newest unread invitation from this friend, if any. */
+  invite: ChatMessage | null
+}
+
+export interface SocialOverview {
+  friends: FriendRow[]
+  incoming: PilotCard[]
+  outgoing: PilotCard[]
+}
+
+export interface PilotProfile extends PilotCard {
+  airline: string | null
+  militaryRank: string
+  militaryPoints: number
+  kills: number
+  deaths: number
+  wins: number
+  flights: number
+  airHours: number
+  landings: number
+  racesWon: number
+  achievements: number
+  joined: number
+  relation: 'self' | 'friend' | 'requested' | 'incoming' | 'none'
+}
+
+export interface DogfightRow {
+  rank: number
+  id: string
+  name: string
+  avatar: string | null
+  online: boolean
+  militaryRank: string
+  points: number
+  kills: number
+  deaths: number
+  wins: number
+}
+
+export const socialOverview = (token: string, where: string) => call<SocialOverview>('GET', `/api/social?where=${encodeURIComponent(where)}`, undefined, token)
+export const socialPing = (token: string, where: string) => call<{ ok: true }>('POST', '/api/social/ping', { where }, token)
+export const friendRequest = (token: string, name: string) => call<{ ok: true; note?: string }>('POST', '/api/social/request', { name }, token)
+export const friendRespond = (token: string, id: string, accept: boolean) => call<{ ok: true }>('POST', '/api/social/respond', { id, accept }, token)
+export const friendRemove = (token: string, id: string) => call<{ ok: true }>('POST', '/api/social/remove', { id }, token)
+export const chatMessages = (token: string, friendId: string) => call<{ messages: ChatMessage[] }>('GET', `/api/social/chat/${encodeURIComponent(friendId)}`, undefined, token).then((r) => r.messages)
+export const chatSend = (token: string, friendId: string, text: string, invite?: InviteData) =>
+  call<{ ok: true; message: ChatMessage }>('POST', `/api/social/chat/${encodeURIComponent(friendId)}`, { text, ...(invite ? { invite } : {}) }, token)
+export const pilotProfile = (name: string, token?: string) => call<{ profile: PilotProfile }>('GET', `/api/pilot/${encodeURIComponent(name)}`, undefined, token).then((r) => r.profile)
+export const pilotSearch = (q: string) => call<{ pilots: { id: string; name: string; avatar: string | null; online: boolean }[] }>('GET', `/api/pilots?q=${encodeURIComponent(q)}`).then((r) => r.pilots)
+export const dogfightBoard = (n = 50) => call<{ entries: DogfightRow[] }>('GET', `/api/leaderboard/dogfight?n=${n}`).then((r) => r.entries)

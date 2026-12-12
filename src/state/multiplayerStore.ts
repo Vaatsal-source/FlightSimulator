@@ -12,6 +12,7 @@ import {
   cleanName,
   DEFAULT_RACE_SETUP,
   parseRaceSetup,
+  type RacePhase,
   type RaceSetup,
   type ErrorCode,
   type GradeKind,
@@ -98,7 +99,7 @@ export interface MultiplayerState {
   /** The eject key or button is being held: the pilot leaves when it completes. */
   ejecting: boolean
   /** Race: this round's standings. */
-  race: { round: number; gates: number; setup: RaceSetup; entries: RaceEntry[] } | null
+  race: { round: number; gates: number; setup: RaceSetup; phase: RacePhase; countdownMs: number | null; entries: RaceEntry[] } | null
   /** Race rooms: the mode and difficulty this pilot joins (chosen in the lobby, kept for next time). */
   raceSetup: RaceSetup
   setRaceSetup(setup: RaceSetup): void
@@ -289,7 +290,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       case 'race': {
         const me = s.myId ? msg.entries.find((e) => e.id === s.myId) : undefined
         const before = s.race?.entries.find((e) => e.id === s.myId)
-        set({ race: { round: msg.round, gates: msg.gates, setup: msg.setup, entries: msg.entries } })
+        set({ race: { round: msg.round, gates: msg.gates, setup: msg.setup, phase: msg.phase, countdownMs: msg.countdownMs, entries: msg.entries } })
         // Finishing the Reno race counts for the career once per round: place is a position in this sky.
         if (me && me.place !== null && before?.place == null) {
           const aircraft = useGameStore.getState().aircraftId
@@ -552,6 +553,11 @@ export function setFiring(on: boolean): void {
   }
   burst()
   fireTimer = setInterval(burst, 95)
+}
+
+/** Race waiting room: say whether you are ready to start. */
+export function sendRaceReady(ready: boolean): void {
+  client?.sendReady(ready)
 }
 
 /** Tell the server this player respawned (restarts its collision grace window). */

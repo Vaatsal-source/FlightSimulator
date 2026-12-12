@@ -123,6 +123,8 @@ export interface GameState {
   resume(): void
   togglePause(): void
   quitToMenu(): void
+  /** Back from the pause menu: to the last screen seen before the flight began (the lobby, the mode list, Career, Flight School...). */
+  leaveFlight(): void
   /** Called by the session when a flight ends. Ignored unless a flight is running. */
   finishFlight(result: FlightResult): void
   setCameraMode(mode: CameraMode): void
@@ -218,6 +220,8 @@ export function sanitizeBestScores(raw: unknown): Partial<Record<GameMode, numbe
 
 /** Where the Career screen was opened from (not persisted). */
 let careerFrom: 'mainMenu' | 'flyHub' = 'flyHub'
+/** The menu screen a flight was started from (see leaveFlight). */
+let lastMenu: Screen = 'modeSelect'
 
 export const useGameStore = create<GameState>()(
   persist(
@@ -283,7 +287,8 @@ export const useGameStore = create<GameState>()(
       goToMultiplayerHub: () => set({ screen: 'multiplayerHub', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCareer: () => {
         // Remember where Career was opened from, so Back returns there.
-        if (get().screen !== 'career') careerFrom = get().screen === 'mainMenu' ? 'mainMenu' : 'flyHub'
+        // Opened from a flight (a race started in Career), it keeps the place it was first opened from.
+        if (get().screen !== 'career' && get().screen !== 'flight' && get().screen !== 'results') careerFrom = get().screen === 'mainMenu' ? 'mainMenu' : 'flyHub'
         set({ screen: 'career', overlay: 'none', paused: false, result: null, newBest: false })
       },
       goToManual: () => set({ screen: 'manual', overlay: 'none', paused: false, result: null, newBest: false }),
@@ -328,6 +333,17 @@ export const useGameStore = create<GameState>()(
         set(s.paused ? { paused: false, overlay: 'none' } : { paused: true })
       },
 
+      leaveFlight: () => {
+        const to = lastMenu
+        const g = get()
+        if (to === 'mainMenu') g.goToMainMenu()
+        else if (to === 'flyHub') g.goToFlyHub()
+        else if (to === 'flightSchool') g.goToFlightSchool()
+        else if (to === 'multiplayer') g.goToMultiplayer()
+        else if (to === 'multiplayerHub') g.goToMultiplayerHub()
+        else if (to === 'career') g.goToCareer()
+        else g.goToModeSelect()
+      },
       quitToMenu: () => set({ screen: 'mainMenu', overlay: 'none', paused: false, result: null, newBest: false }),
 
       finishFlight: (result) => {
@@ -378,3 +394,8 @@ export const useGameStore = create<GameState>()(
     },
   ),
 )
+
+// Remember the menu a flight was started from, so Back in the pause menu returns there.
+useGameStore.subscribe((s, prev) => {
+  if (s.screen === 'flight' && prev.screen !== 'flight' && prev.screen !== 'results') lastMenu = prev.screen
+})

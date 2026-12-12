@@ -17,6 +17,35 @@ export interface Account {
   progress: PlayerProgress
   /** Profile picture as a small data URL (see server/api.ts for the limits). */
   avatar?: string
+  /** Friends, friend requests and chats (see server/social.ts). */
+  social?: Social
+}
+
+/** An invitation to play, sent in a chat. */
+export interface Invite {
+  mode: 'free' | 'race' | 'dogfight'
+  /** For a race: the mode and difficulty of the room. */
+  race?: { mode: 'timed' | 'ranked'; difficulty: 'easy' | 'normal' | 'hard' }
+}
+
+export interface ChatMessage {
+  id: string
+  from: string
+  to: string
+  text: string
+  at: number
+  invite?: Invite
+}
+
+export interface Social {
+  /** Account ids. */
+  friends: string[]
+  /** Requests waiting for this player's answer, and the ones they have sent. */
+  incoming: string[]
+  outgoing: string[]
+  /** Chats by friend id (the newest last, at most 100 each) and when each was last read. */
+  chats: Record<string, ChatMessage[]>
+  read: Record<string, number>
 }
 
 export interface LeagueEntry {
@@ -53,6 +82,14 @@ export interface PlayerStore {
   /** The player's place (1-based) in an event, or null. */
   place(eventKey: string, playerId: string): number | null
   count(): number
+  /** Every account (the dogfight leaderboard and the pilot search read them). */
+  all(): Account[]
+  /** The account holding a pilot name (compared without regard to case), or null. */
+  findByName(username: string): Account | null
+  /** The account's social data, made on first use. */
+  socialOf(id: string): Social | null
+  /** Something in an account changed: save it. */
+  touch(): void
 }
 
 interface Data {
@@ -131,6 +168,25 @@ export class MemoryStore implements PlayerStore {
 
   count(): number {
     return Object.keys(this.data.accounts).length
+  }
+
+  all(): Account[] {
+    return Object.values(this.data.accounts)
+  }
+
+  findByName(username: string): Account | null {
+    const key = nameKey(username)
+    return Object.values(this.data.accounts).find((a) => nameKey(a.username) === key) ?? null
+  }
+
+  socialOf(id: string): Social | null {
+    const a = this.data.accounts[id]
+    if (!a) return null
+    return (a.social ??= { friends: [], incoming: [], outgoing: [], chats: {}, read: {} })
+  }
+
+  touch(): void {
+    this.changed()
   }
 }
 

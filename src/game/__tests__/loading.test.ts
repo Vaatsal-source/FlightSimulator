@@ -25,7 +25,8 @@ describe('weight and balance', () => {
     expect(defaultLoading('f22')).toBeNull()
     expect(computeLoadSheet('trainer', { fuelKg: 0, pax: 0, aftShare: 0.5 })).toBeNull()
     expect(loadLimits('f22')).toBeNull()
-    expect(AIRCRAFT_IDS.filter((id) => loadSpec(id) !== null)).toEqual(['a220', 'a320', 'a350', 'global8000'])
+    // The four original airliners and the extra airliners have one; no fighter, transport, glider or trainer does.
+    expect(AIRCRAFT_IDS.filter((id) => loadSpec(id) !== null).sort()).toEqual(['a220', 'a320', 'a321', 'a321neo', 'a330', 'a350', 'a380', 'atr72', 'b737', 'b747', 'crj900', 'global8000'])
   })
 
   it('more weight raises the speeds with the square root of the mass', () => {
@@ -107,5 +108,19 @@ describe('the load in the flight model', () => {
     // The type's own numbers are untouched by the loading.
     sim.setLoad({ massKg: getAircraftConfig('a320').mass, cgShiftM: 0 })
     expect(sim.config.aero.cmAlpha).toBe(getAircraftConfig('a320').aero.cmAlpha)
+  })
+})
+
+describe('the extra airliners have loadsheets', () => {
+  const ids = ['a321', 'a321neo', 'b737', 'crj900', 'atr72', 'a330', 'a380', 'b747'] as const
+  it.each(ids)('%s: a sensible default load that is inside its limits', (id) => {
+    const l = defaultLoading(id)!
+    expect(l).not.toBeNull()
+    expect(l.fuelKg).toBeGreaterThan(0)
+    expect(l.pax).toBeGreaterThan(0)
+    const sheet = computeLoadSheet(id, l)!
+    expect(sheet.overweight).toBe(false)
+    expect(sheet.cgInLimits).toBe(true)
+    expect(loadLimits(id)!.maxPax).toBeGreaterThan(50)
   })
 })

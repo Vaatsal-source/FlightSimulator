@@ -137,6 +137,9 @@ const hdg3 = (d: number): string => String(Math.round(norm360(d) / 5) * 5 % 360 
 const feet = (m: number): string => `${(Math.round((m * FT) / 100) * 100).toLocaleString('en-US')} feet`
 
 /** Where the aircraft is against a runway end: metres to its threshold along the centreline (negative once past it) and to the right of it. */
+/** How far out (m) the controller clears a lined-up aircraft to land. */
+const LAND_CLEARANCE_M = 12000
+
 export function approachGeometry(end: RunwayEnd, x: number, z: number): { distance: number; lateral: number; headingDeg: number } {
   const d = headingVector(end.headingDeg)
   const dx = x - end.threshold.x
@@ -164,7 +167,9 @@ export function pickRunway(a: AirportDef, input: AtcInput, kind: 'depart' | 'arr
     const cross = Math.abs(input.wind.speed * Math.sin(rel))
     // Arrivals: the end it is already lined up with is the least trouble; departures: the one nearest.
     const where = kind === 'arrive' ? Math.abs(angleDiff(bearingDeg(input.x, input.z, e.threshold.x, e.threshold.z), e.headingDeg)) / 18 : Math.hypot(e.threshold.x - input.x, e.threshold.z - input.z) / 400
-    const score = head * 2 - cross * 2 - where + (e.runway.def.length >= needed ? 0 : -50)
+    // An end the aircraft is already past (it would have to turn round to use it) is the wrong end for an arrival, wind or no wind.
+    const behind = kind === 'arrive' && approachGeometry(e, input.x, input.z).distance < 1000 ? -300 : 0
+    const score = head * 2 - cross * 2 - where + behind + (e.runway.def.length >= needed ? 0 : -50)
     if (score > bestScore) {
       bestScore = score
       best = e
@@ -323,6 +328,10 @@ export function request(state: AtcState, req: AtcRequest, input: AtcInput, airpo
       const km = Math.round(near.distance / 1000)
       const alt = approachAltitudeM(a, Math.max(10000, g.distance))
       const s: AtcState = { ...state, airportId: a.id, assigned: { airportId: a.id, runway: e.designator, kind: 'arrive' }, clearance: 'approach', inbound: true, emergency: false }
+      // Already on the final approach course: no vectors needed, the clearance comes at once.
+      if (g.distance > 0 && g.distance <= LAND_CLEARANCE_M && Math.abs(g.lateral) <= 700 && Math.abs(angleDiff(input.headingDeg, e.headingDeg)) < 25) {
+        return talk(`${fac}, ${cs}, ${km} kilometres out, request landing.`, `${cs}, ${fac}, radar contact. ${windText(input.wind)}, runway ${e.designator}, cleared to land.`, { ...s, clearance: 'land' })
+      }
       return talk(
         `${fac}, ${cs}, ${km} kilometres out, request landing.`,
         `${cs}, ${fac}, radar contact. Runway ${e.designator}, ${windText(input.wind)}. Fly heading ${hdg3(bearingDeg(input.x, input.z, fix.x, fix.z))}, descend and maintain ${feet(alt)}, report established.`,
@@ -469,7 +478,7 @@ export function tick(state: AtcState, input: AtcInput, airports: readonly Airpor
   const aligned = Math.abs(angleDiff(input.headingDeg, e.headingDeg)) < 25
 
   // Past the runway or far off the line, close in and cleared: go around.
-  if ((g.distance < 4000 && g.distance > 0 && Math.abs(g.lateral) > 900 && cleared && !s.emergency && input.aglM > 40) || (g.distance < -300 && input.aglM > 60)) {
+  if ((g.distance < 4000 && g.distance > 0 && Math.abs(g.lateral) > 900 && cleared && !s.emergency && input.aglM > 40) || (g.distance < -e.runway.def.length * 0.6 && input.aglM > 60)) {
     if (ready('goAround')) {
       arm('goAround', 60)
       say(`${cs}, go around, go around: ${g.distance < 0 ? 'you are past the runway' : 'you are not lined up'}. Climb and maintain ${feet(approachAltitudeM(apt, 12000))}, fly runway heading ${hdg3(e.headingDeg)}.`, true)
@@ -479,7 +488,7 @@ export function tick(state: AtcState, input: AtcInput, airports: readonly Airpor
   }
 
   // Cleared to land: lined up, on the course, within 9 km.
-  if (!cleared && g.distance > 0 && g.distance <= 9000 && Math.abs(g.lateral) <= 600 && aligned && ready('goAround') && !s.emergency) {
+  if (!cleared && g.distance > 0 && g.distance <= LAND_CLEARANCE_M && Math.abs(g.lateral) <= 700 && aligned && ready('goAround') && !s.emergency) {
     say(`${cs}, ${windText(input.wind)}, runway ${e.designator}, cleared to land.`, true)
     s = { ...s, clearance: 'land' }
     return s

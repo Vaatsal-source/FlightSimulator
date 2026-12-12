@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAircraft } from '../config/aircraftCatalog'
 import { useGameStore } from '../state/gameStore'
-import { holdEject, useMultiplayerStore } from '../state/multiplayerStore'
+import { holdEject, sendRaceReady, useMultiplayerStore } from '../state/multiplayerStore'
 import { clock, renoRace } from '../game/races'
 import { formatTime } from './format'
 import './Multiplayer.css'
@@ -229,17 +229,29 @@ export function ModeHud() {
           </strong>
           <span className="mp-chip-mult">round {race?.round ?? 1}</span>
         </div>
-        {me && !me.place && !me.failed && (
+        {race?.phase === 'waiting' && (
+          <div className="mp-wait">
+            <p className="mp-panel-note">
+              Waiting for every pilot to be ready: {rows.filter((r) => r.ready).length} of {rows.length} ready. The race starts when all of them are.
+            </p>
+            <button type="button" className={`btn ${me?.ready ? '' : 'primary'}`} onClick={() => sendRaceReady(!me?.ready)}>
+              {me?.ready ? 'Not ready' : 'Ready'}
+            </button>
+          </div>
+        )}
+        {race?.phase === 'countdown' && <p className="mp-panel-note mp-countdown">Race starts in {Math.max(1, Math.ceil((race.countdownMs ?? 0) / 1000))}…</p>}
+        {race?.phase === 'racing' && me?.sitOut && <p className="mp-panel-note">A race is under way: you fly in the next round.</p>}
+        {race?.phase === 'racing' && me && !me.sitOut && !me.place && !me.failed && (
           <p className="mp-panel-note">
             Next: pylon {(me.gate % 4) + 1} of 4, lap {Math.min(3, Math.floor(me.gate / 4) + 1)} of 3. Look for the tall yellow column.
           </p>
         )}
-        {timed && me && !me.place && !me.failed && <p className="mp-panel-note">Time left {clock(left)}</p>}
+        {timed && race?.phase === 'racing' && me && !me.sitOut && !me.place && !me.failed && <p className="mp-panel-note">Time left {clock(left)}</p>}
         {timed && me?.failed && <p className="mp-panel-note">Out of time. The next round starts soon.</p>}
         <ol className="mp-mini">
           {rows.map((r) => (
             <li key={r.id} className={r.id === myId ? 'me' : undefined}>
-              {name(r.id)} {r.failed ? '· out of time' : r.place ? `· P${r.place} ${(Math.round((r.timeMs ?? 0) / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
+              {name(r.id)} {r.sitOut ? '· next round' : race?.phase !== 'racing' ? (r.ready ? '· ready' : '· not ready') : r.failed ? '· out of time' : r.place ? `· P${r.place} ${(Math.round((r.timeMs ?? 0) / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
             </li>
           ))}
         </ol>

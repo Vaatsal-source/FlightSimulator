@@ -44,16 +44,18 @@ describe('jet bridge pose', () => {
     }
   })
 
-  it('the stand puts the aircraft door exactly at the docked end of the bridge', () => {
+  it('the docked end of the bridge is the cab, with its bellows just touching the fuselage at the door (not inside it)', () => {
     for (const [airport, rw] of [
       ['harbor', '09R'],
       ['central', '36'],
     ] as const) {
       const route = planTaxiRoute({ airportId: airport, runwayEnd: rw }, 'a320')
-      const { base, dir: d, length, doorWorld } = route.bridge
+      const { base, dir: d, length, doorWorld, side } = route.bridge
       expect(Math.hypot(d.x, d.z)).toBeCloseTo(1, 6)
-      expect(base.x + d.x * length).toBeCloseTo(doorWorld.x, 4)
-      expect(base.z + d.z * length).toBeCloseTo(doorWorld.z, 4)
+      // The cab's centre, 2.7 m out from the door along the line the bellows point (towards the aircraft).
+      const cab = { x: base.x + d.x * length, z: base.z + d.z * length }
+      expect(cab.x + side.x * 2.7).toBeCloseTo(doorWorld.x, 4)
+      expect(cab.z + side.z * 2.7).toBeCloseTo(doorWorld.z, 4)
     }
   })
 })

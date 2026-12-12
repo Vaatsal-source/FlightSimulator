@@ -25,6 +25,7 @@ import { Storm } from './effects/Storm'
 import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
 import { JetBridge } from './airport/JetBridge'
+import { GateVehicles } from './airport/GateVehicles'
 import { TaxiRoute } from './airport/TaxiRoute'
 import { CameraRig } from './camera/CameraRig'
 import { CockpitModel } from './cockpit/CockpitModel'
@@ -98,6 +99,7 @@ function WorldContent({
       <MaritimeTraffic />
       <TaxiRoute />
       <JetBridge />
+      <GateVehicles renderState={renderState} />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
       {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}
       {rings && <Rings course={rings} />}

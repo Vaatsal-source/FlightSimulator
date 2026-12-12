@@ -9,6 +9,7 @@
 
 import type { AirportDef } from '../../config/airports'
 import { airportFrame, airportLayout, airportRunways, toLocal } from '../../game/airportGeometry'
+import { TRAFFIC_MODELS } from '../traffic/trafficModels'
 import { mulberry32 } from '../util/random'
 import type { BuildingPlacement, LightPlacement, Rgb } from './plan'
 
@@ -50,7 +51,7 @@ export interface DetailCylinder {
   color: Rgb
 }
 
-export type PropKind = 'fuelTruck' | 'tractor' | 'cart' | 'bus' | 'loader' | 'gpu' | 'tug' | 'fireTruck' | 'van' | 'car'
+export type PropKind = 'fuelTruck' | 'tractor' | 'cart' | 'bus' | 'loader' | 'gpu' | 'tug' | 'stairs' | 'fireTruck' | 'van' | 'car'
 
 export interface Prop {
   kind: PropKind
@@ -259,41 +260,43 @@ export function buildAirportDetail(a: AirportDef, buildings: readonly BuildingPl
 
   // ---- Gates: stands, markings, parked aircraft and their equipment -----------------------
   const gateRange: [number, number] = a.class === 'international' ? [-2, 8] : a.class === 'regional' ? [-1, 3] : [0, -1]
-  const standAcross = apronFar - 10 - 2
+  // Every stand is nose-in: the aircraft faces the terminal, its nose a few metres short of the apron edge (the same as the player's stand, see
+  // planTaxiRoute), and the equipment is round it as it would be on a real stand. Local x is across (towards the terminal), local z is -along.
+  const noseAcross = apronFar - 9
   for (let k = gateRange[0]; k <= gateRange[1]; k++) {
-    const along = standAlong + k * GATE_PITCH
-    const nose = L(along - 20, standAcross)
-    // The stand: a centreline running out to the stop bar, and the equipment-free outline.
-    const centre = L(along - 6, standAcross)
-    box(centre.x, centre.z, 0.3, 80, 0.07, 0.03, YELLOW)
-    box(nose.x, nose.z, 9, 0.5, 0.07, 0.03, [0.9, 0.2, 0.15])
-    box(L(along, standAcross - 19).x, L(along, standAcross - 19).z, 0.3, 46, 0.07, 0.03, YELLOW)
-    box(L(along, standAcross + 15).x, L(along, standAcross + 15).z, 0.3, 46, 0.07, 0.03, YELLOW)
+    // The player's aircraft (stand 0) stands a little to one side of its pod, so that its jet bridge can swing round to the door.
+    const along = standAlong + k * GATE_PITCH - (k === 0 ? 17 : 0)
+    // The stand: a lead-in line from the taxiway to the stop bar at the nose, and the outline either side.
+    const leadLen = noseAcross - tw.across
+    box((noseAcross + tw.across) / 2, -along, leadLen, 0.3, 0.07, 0.03, YELLOW)
+    box(noseAcross + 0.5, -along, 0.5, 9, 0.07, 0.03, [0.9, 0.2, 0.15])
+    for (const side of [-1, 1]) box(noseAcross - 32, -(along + side * 24), 64, 0.3, 0.07, 0.03, YELLOW)
     if (k === 0) continue // your stand: the working bridge, and an empty apron for your pushback
     const occupied = rnd() < (a.class === 'international' ? 0.72 : 0.55)
     if (!occupied) continue
     const model = Math.floor(rnd() * 4)
-    const p = L(along, standAcross)
-    out.parked.push({ x: p.x, z: p.z, model, gate: k })
+    const len = TRAFFIC_MODELS[model % 4].lengthM
+    const ca = noseAcross - len / 2 // the aircraft's middle
+    out.parked.push({ x: ca, z: -along, model, gate: k })
     // Servicing: fuel truck under the wing, baggage tractor with carts at the rear, power unit at the nose.
-    const fuel = L(along + 4, standAcross - 14)
-    out.props.push({ kind: 'fuelTruck', x: fuel.x, z: fuel.z, rotY: 0 })
-    const tr = L(along + 16, standAcross + 8)
-    out.props.push({ kind: 'tractor', x: tr.x, z: tr.z, rotY: Math.PI })
+    const fuel = L(along + 14, ca - 2)
+    out.props.push({ kind: 'fuelTruck', x: fuel.x, z: fuel.z, rotY: Math.PI / 2 })
+    const tr = L(along - 9, ca - len * 0.28)
+    out.props.push({ kind: 'tractor', x: tr.x, z: tr.z, rotY: 0 })
     for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) {
-      const c = L(along + 22 + i * 7, standAcross + 8)
-      out.props.push({ kind: 'cart', x: c.x, z: c.z, rotY: Math.PI })
+      const c = L(along - 9 - 5 - i * 4.6, ca - len * 0.28)
+      out.props.push({ kind: 'cart', x: c.x, z: c.z, rotY: Math.PI / 2 })
     }
-    const gpu = L(along - 14, standAcross + 4)
-    out.props.push({ kind: 'gpu', x: gpu.x, z: gpu.z, rotY: 0 })
+    const gpu = L(along + 4, ca + len / 2 - 8)
+    out.props.push({ kind: 'gpu', x: gpu.x, z: gpu.z, rotY: -Math.PI / 2 })
     if (rnd() < 0.5) {
-      const ld = L(along + 9, standAcross + 7)
-      out.props.push({ kind: 'loader', x: ld.x, z: ld.z, rotY: Math.PI / 2 })
+      const ld = L(along - 8, ca + len * 0.1)
+      out.props.push({ kind: 'loader', x: ld.x, z: ld.z, rotY: 0 })
     }
     // (The shuttle buses drive: AirportBuses.tsx.)
     if (rnd() < 0.35) {
-      const tug = L(along - 18, standAcross - 3)
-      out.props.push({ kind: 'tug', x: tug.x, z: tug.z, rotY: 0 })
+      const tug = L(along, noseAcross + 3)
+      out.props.push({ kind: 'tug', x: tug.x, z: tug.z, rotY: -Math.PI / 2 })
     }
   }
 

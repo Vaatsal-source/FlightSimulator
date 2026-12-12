@@ -5,6 +5,7 @@ import { AIRPORTS } from '../../config/airports'
 const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 import { airportLayout, airportRunways, endsOf, headingVector, inRect, isPavedAt } from '../airportGeometry'
 import { distanceToRoute, GroundOps, planTaxiRoute, routeDistance, TAXI_SPEED_LIMIT, type GroundInputs, type TaxiRoute } from '../groundOps'
+import { BRIDGE_SECONDS, newTurnaround, SERVICE_SECONDS, type GateServices } from '../gateServices'
 
 const angleDiff = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180)
 
@@ -38,12 +39,19 @@ describe('taxi route planning', () => {
     expect(routeDistance(route.points, route.points[0], 1, route.holdIndex)).toBeLessThan(3200)
   })
 
-  it('stands face the taxiway: the first leg heads towards the runway', () => {
-    const route = planTaxiRoute(place('harbor', '09L'))
-    const v = headingVector(route.stand.headingDeg)
-    const dx = route.points[1].x - route.points[0].x
-    const dz = route.points[1].z - route.points[0].z
-    expect((v.x * dx + v.z * dz) / Math.hypot(dx, dz)).toBeGreaterThan(0.99)
+  it('stands are nose-in: the aircraft faces the terminal and the first leg is straight back, towards the taxiway', () => {
+    for (const [airport, end] of [['harbor', '09L'], ['central', '36']] as const) {
+      const route = planTaxiRoute(place(airport, end))
+      const v = headingVector(route.stand.headingDeg)
+      const dx = route.points[1].x - route.points[0].x
+      const dz = route.points[1].z - route.points[0].z
+      // Backwards: the pushback takes it straight away from the building.
+      expect((v.x * dx + v.z * dz) / Math.hypot(dx, dz)).toBeLessThan(-0.99)
+      // The nose points at the terminal side of the apron, not along it.
+      const primary = airportRunways(route.end.airport)[0]
+      const d = headingVector(primary.def.headingDeg)
+      expect(Math.abs(v.x * d.x + v.z * d.z)).toBeLessThan(0.01)
+    }
   })
 
   it('a chosen end on a secondary runway uses the primary runway end that points the same way', () => {
@@ -166,10 +174,74 @@ describe('GroundOps phases', () => {
     const { tick } = pilot(route)
     tick({ engineRunning: true, parkingBrake: false })
     const start = tick({ groundSpeed: 3 }).taxi!
-    // Facing the first leg: the bearing is almost straight ahead.
-    expect(Math.abs(start.bearingRelDeg)).toBeLessThan(5)
+    // On the stand the first leg is straight back: the tug takes the aircraft there.
+    expect(Math.abs(Math.abs(start.bearingRelDeg) - 180)).toBeLessThan(5)
+    // Pushed back and swung round, facing along the taxiway: the next waypoint is straight ahead.
+    const [p1, p2] = [route.points[1], route.points[2]]
+    const heading = (((Math.atan2(p2.x - p1.x, -(p2.z - p1.z)) * 180) / Math.PI) % 360 + 360) % 360
+    const after = tick({ x: p1.x, z: p1.z, headingDeg: heading, groundSpeed: 3 }).taxi!
+    expect(Math.abs(after.bearingRelDeg)).toBeLessThan(5)
     const mid = route.points[2]
     const later = tick({ x: mid.x, z: mid.z, groundSpeed: 5 }).taxi!
     expect(later.distanceToHold).toBeLessThan(start.distanceToHold - 100)
+  })
+})
+
+describe('the gate departure procedure', () => {
+  const route = planTaxiRoute(place('central', '36'), 'a320')
+  const at: GroundInputs = { x: route.stand.x, z: route.stand.z, headingDeg: route.stand.headingDeg, groundSpeed: 0, onGround: true, heightAboveGround: 0, engineRunning: false, engineStart: 0, parkingBrake: true, flaps: 0, time: 0 }
+  const PARKED = { parkingBrake: true, engineRunning: false, groundSpeed: 0 }
+  const run = (s: GateServices, seconds: number) => {
+    for (let t = 0; t < seconds; t += 0.5) s.update(0.5, PARKED)
+  }
+
+  it('does not tick off boarding or doors just because the engines start', () => {
+    const sv = newTurnaround('a320')!
+    const ops = new GroundOps(route, 1 / 3, true)
+    const v = ops.update({ ...at, services: sv.view, engineRunning: true, engineStart: 1 })
+    expect(v.checklist.find((c) => c.id === 'boarded')?.done).toBe(false)
+    expect(v.checklist.find((c) => c.id === 'doorsClosed')?.done).toBe(false)
+    expect(v.checklist.find((c) => c.id === 'access')?.done).toBe(false)
+  })
+
+  it('asks for the steps in order: bridge, doors, passengers, fuel, doors, bridge away, switches, then the tug', () => {
+    const sv = newTurnaround('a320')!
+    const ops = new GroundOps(route, 1 / 3, true)
+    ops.update({ ...at, services: sv.view })
+    expect(ops.requirements('pushback', sv.view)[0]).toContain('jet bridge')
+    sv.command({ type: 'bridge' }, PARKED)
+    run(sv, BRIDGE_SECONDS + 1)
+    ops.update({ ...at, services: sv.view })
+    expect(ops.requirements('pushback', sv.view)[0]).toContain('open the doors')
+    sv.command({ type: 'doors' }, PARKED)
+    ops.update({ ...at, services: sv.view })
+    expect(ops.requirements('pushback', sv.view)[0]).toContain('board')
+    sv.command({ type: 'passengers' }, PARKED)
+    sv.command({ type: 'refuel' }, PARKED)
+    run(sv, SERVICE_SECONDS + 5)
+    ops.update({ ...at, services: sv.view })
+    expect(ops.requirements('pushback', sv.view)[0]).toContain('close the doors')
+    sv.command({ type: 'doors' }, PARKED)
+    sv.command({ type: 'bridge' }, PARKED)
+    run(sv, BRIDGE_SECONDS + 1)
+    ops.update({ ...at, services: sv.view })
+    expect(ops.requirements('pushback', sv.view)[0]).toContain('battery')
+    for (const name of ['battery', 'beacon', 'seatbelt'] as const) sv.command({ type: 'switch', name, on: true }, PARKED)
+    const v = ops.update({ ...at, services: sv.view })
+    expect(ops.requirements('pushback', sv.view)).toEqual([])
+    // The engines still wait for the tug.
+    expect(ops.requirements('engines', sv.view)[0]).toContain('tug')
+    expect(v.checklist.filter((c) => !c.done).map((c) => c.id)).toContain('pushback')
+    ops.update({ ...at, services: sv.view, pushbackDone: true })
+    expect(ops.requirements('engines', sv.view)).toEqual([])
+  })
+
+  it('shows a refusal as the warning for a few seconds', () => {
+    const ops = new GroundOps(route, 1 / 3, true)
+    ops.update({ ...at, time: 10 })
+    ops.refuse('Engine start: first open the doors.')
+    expect(ops.view.warning).toContain('Engine start')
+    expect(ops.update({ ...at, time: 12 }).warning).toContain('Engine start')
+    expect(ops.update({ ...at, time: 30 }).warning).toBeNull()
   })
 })

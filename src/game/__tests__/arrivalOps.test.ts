@@ -6,6 +6,8 @@ const LAND_AIRPORTS = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !=
 import { airportRunways, endsOf, inRect, isPavedAt } from '../airportGeometry'
 import { ArrivalOps, planArrivalRoute } from '../arrivalOps'
 import type { GroundInputs } from '../groundOps'
+import { GateServices } from '../gateServices'
+import { defaultLoading } from '../loading'
 
 const primaryEnds = LAND_AIRPORTS.flatMap((a) => endsOf(airportRunways(a)[0]).map((e) => ({ airport: a, end: e })))
 const angleDiff = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180)
@@ -90,7 +92,7 @@ describe('ArrivalOps phases', () => {
     expect(ops.phase).toBe('parking')
     ops.update(inputs(route, { ...base, groundSpeed: 0, parkingBrake: true, engineRunning: false }))
     expect(ops.phase).toBe('parked')
-    expect(ops.view.atc).toContain('Extend the jet bridge')
+    expect(ops.view.atc).toContain('jet bridge or the stairs')
 
     // Moving again drops back to parking; the deplaning item follows the services.
     ops.update(inputs(route, { ...base, groundSpeed: 0, parkingBrake: true, engineRunning: false, servicesDone: true }))
@@ -109,5 +111,46 @@ describe('ArrivalOps phases', () => {
     expect(ops.phase).toBe('parking')
     // No services for this aircraft: no deplaning item.
     expect(v.checklist.some((c) => c.id === 'deplaned')).toBe(false)
+  })
+})
+
+describe('the arrival deboarding procedure', () => {
+  it('asks for the beacon and seat-belt sign off, then the bridge or stairs, the doors and the passengers, in that order', () => {
+    const route = planArrivalRoute({ airportId: 'central', runwayEnd: '36' }, 'a320')
+    const full = defaultLoading('a320')!
+    const sv = new GateServices('a320', full, 'retracted', { target: { pax: 0 }, switchesOn: true })
+    const ops = new ArrivalOps(route, true)
+    const PARKED = { parkingBrake: true, engineRunning: false, groundSpeed: 0 }
+    const parked = { x: route.stand.x, z: route.stand.z, headingDeg: route.stand.headingDeg, groundSpeed: 0, onGround: true, heightAboveGround: 0, engineRunning: false, engineStart: 0, parkingBrake: true, flaps: 0, time: 0 }
+    ops.update({ ...parked, onGround: false, groundSpeed: 70 })
+    ops.update(parked)
+    ops.update(parked)
+    let v = ops.update({ ...parked, services: sv.view })
+    expect(v.phase).toBe('parked')
+    const done = (id: string) => v.checklist.find((c) => c.id === id)?.done
+    expect(done('switchesOff')).toBe(false)
+    sv.command({ type: 'switch', name: 'beacon', on: false }, PARKED)
+    sv.command({ type: 'switch', name: 'seatbelt', on: false }, PARKED)
+    v = ops.update({ ...parked, services: sv.view })
+    expect(done('switchesOff')).toBe(true)
+    expect(done('access')).toBe(false)
+    sv.command({ type: 'stairs' }, PARKED)
+    for (let t = 0; t < 12; t += 0.5) sv.update(0.5, PARKED)
+    sv.command({ type: 'doors' }, PARKED)
+    v = ops.update({ ...parked, services: sv.view })
+    expect(done('access')).toBe(true)
+    expect(done('doorsOpen')).toBe(true)
+    expect(done('deplaned')).toBe(false)
+    sv.command({ type: 'setPax', pax: 0 }, PARKED)
+    sv.command({ type: 'passengers' }, PARKED)
+    for (let t = 0; t < 100; t += 0.5) sv.update(0.5, PARKED)
+    v = ops.update({ ...parked, services: sv.view })
+    expect(done('deplaned')).toBe(true)
+    expect(done('cleared')).toBe(false)
+    sv.command({ type: 'doors' }, PARKED)
+    sv.command({ type: 'stairs' }, PARKED)
+    for (let t = 0; t < 12; t += 0.5) sv.update(0.5, PARKED)
+    v = ops.update({ ...parked, services: sv.view })
+    expect(done('cleared')).toBe(true)
   })
 })

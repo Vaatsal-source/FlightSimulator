@@ -134,10 +134,10 @@ export function MultiplayerLobby() {
         )}
         {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
         {mode === 'dogfight' && (
-          <div className="mp-intro af-chip" aria-label="Air Force rank">
+          <div className="mp-intro af-chip" aria-label="Military rank">
             <AirForceBadge rank={afRank} size={44} />
             <span>
-              Air Force rank: <strong>{afRank.name}</strong> · {progress.stats.airForcePoints.toLocaleString('en-US')} points. Kills, wins and sorties raise it.
+              Military rank: <strong>{afRank.name}</strong> · {progress.stats.airForcePoints.toLocaleString('en-US')} points. Kills, wins and sorties raise it.
             </span>
           </div>
         )}

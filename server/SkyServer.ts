@@ -24,6 +24,7 @@ import {
   type PoseData,
   type RaceEntry,
   DEFAULT_RACE_SETUP,
+  type RacePhase,
   type RaceSetup,
   type RosterEntry,
   type ServerMessage,
@@ -99,6 +100,8 @@ const MATCH_PAUSE_MS = 10_000
 const RACE_TAIL_MS = 120_000
 /** Race: how long the final standings stay up before the next round. */
 const RACE_RESULTS_MS = 10_000
+/** Race: the count-down once everyone is ready. */
+const RACE_COUNTDOWN_MS = 5000
 
 interface Player {
   id: string
@@ -135,6 +138,9 @@ interface Player {
   /** Race: gates passed this round, when this pilot's clock started, their place and time once finished. */
   gate: number
   failed: boolean
+  /** Race waiting room: ready to start, and sitting this round out (joined after it began). */
+  ready: boolean
+  sitOut: boolean
   raceStartAt: number | null
   place: number | null
   timeMs: number | null
@@ -195,6 +201,9 @@ export class SkyServer {
   private readonly gateGround = getAirport('central').elevation
   private raceRound = 1
   private firstFinishAt: number | null = null
+  /** Race rounds start only when every pilot in the sky is ready: waiting, then a count-down, then racing. */
+  private racePhase: RacePhase = 'waiting'
+  private countdownEndsAt = 0
   private roundOverAt: number | null = null
   private matchWinner: string | null = null
   private matchOverAt = 0
@@ -249,6 +258,8 @@ export class SkyServer {
       badMessages: 0,
       gate: 0,
       failed: false,
+      ready: false,
+      sitOut: false,
       raceStartAt: null,
       place: null,
       timeMs: null,
@@ -356,6 +367,12 @@ export class SkyServer {
         if (e && e.type === 'launch') this.broadcast({ t: 'launch', by: e.by, target: e.target })
         return
       }
+      case 'ready': {
+        if (this.mode !== 'race' || !p.joined || this.racePhase === 'racing') return
+        p.ready = msg.ready
+        this.sendRace(now)
+        return
+      }
       case 'flare': {
         if (this.mode !== 'dogfight' || this.matchWinner || !p.joined) return
         const e = this.weapons.dropFlare(this.combatant(p, now))
@@ -437,7 +454,7 @@ export class SkyServer {
   }
 
   private enter(p: Player, name: string, aircraftId: AircraftId, now: number): void {
-    Object.assign(p, { joined: true, name, aircraftId, pose: null, graceUntil: now + SPAWN_GRACE_S * 1000 })
+    Object.assign(p, { joined: true, name, aircraftId, pose: null, graceUntil: now + SPAWN_GRACE_S * 1000, ready: false, sitOut: this.mode === 'race' && this.racePhase === 'racing' })
     p.seconds = 0
     p.multiplier = BASE_MULTIPLIER
     p.resets = 0
@@ -447,6 +464,7 @@ export class SkyServer {
     this.send(p, { t: 'welcome', id: p.id })
     this.sendRoster()
     this.sendLeaderboard()
+    if (this.mode === 'race') this.sendRace(now)
   }
 
   private leave(p: Player): void {
@@ -456,6 +474,7 @@ export class SkyServer {
     this.players = this.players.filter((x) => x !== p)
     this.sendRoster()
     this.sendLeaderboard()
+    if (this.mode === 'race') this.sendRace(this.now())
   }
 
   private isLive(p: Player, now: number): p is Player & { pose: PoseData } {
@@ -532,17 +551,19 @@ export class SkyServer {
   private restartRacer(p: Player): void {
     p.gate = 0
     p.failed = false
+    p.ready = false
+    p.sitOut = false
     p.raceStartAt = null
     p.place = null
     p.timeMs = null
   }
 
   private raceEntries(now: number): RaceEntry[] {
-    return this.players.map((p) => ({ id: p.id, gate: p.gate, place: p.place, timeMs: p.timeMs, failed: p.failed, elapsedMs: p.raceStartAt === null ? null : Math.round(now - p.raceStartAt) }))
+    return this.players.map((p) => ({ id: p.id, gate: p.gate, place: p.place, timeMs: p.timeMs, failed: p.failed, elapsedMs: p.raceStartAt === null ? null : Math.round(now - p.raceStartAt), ready: p.ready, sitOut: p.sitOut }))
   }
 
   private sendRace(now: number): void {
-    this.broadcast({ t: 'race', round: this.raceRound, gates: this.gates.length, setup: this.raceSetup, entries: this.raceEntries(now) })
+    this.broadcast({ t: 'race', round: this.raceRound, gates: this.gates.length, setup: this.raceSetup, phase: this.racePhase, countdownMs: this.racePhase === 'countdown' ? Math.max(0, this.countdownEndsAt - now) : null, entries: this.raceEntries(now) })
   }
 
   /** Timed rooms: the clock a pilot's aircraft has to beat (ms), from the same plan the client shows. */
@@ -560,8 +581,33 @@ export class SkyServer {
   /** Each live pilot flies the gates in order; the first through the last is first, and the round restarts when all are done or the tail runs out. */
   private raceTick(now: number): void {
     let changed = false
+    // The waiting room: nobody races until every pilot in the sky has said they are ready (a pilot who joins, or takes it back, stops the count-down).
+    if (this.racePhase !== 'racing') {
+      const allReady = this.players.length > 0 && this.players.every((p) => p.ready)
+      if (this.racePhase === 'waiting' && allReady) {
+        this.racePhase = 'countdown'
+        this.countdownEndsAt = now + RACE_COUNTDOWN_MS
+        changed = true
+      } else if (this.racePhase === 'countdown' && !allReady) {
+        this.racePhase = 'waiting'
+        changed = true
+      } else if (this.racePhase === 'countdown' && now >= this.countdownEndsAt) {
+        this.racePhase = 'racing'
+        this.firstFinishAt = null
+        this.roundOverAt = null
+        for (const p of this.players) {
+          p.raceStartAt = null
+          p.gate = 0
+        }
+        changed = true
+      }
+      if (this.racePhase !== 'racing') {
+        if (changed || this.tickCount % SERVER_TICK_HZ === 0) this.sendRace(now)
+        return
+      }
+    }
     for (const p of this.players) {
-      if (p.place !== null || p.failed || !this.isLive(p, now)) continue
+      if (p.sitOut || p.place !== null || p.failed || !this.isLive(p, now)) continue
       if (p.raceStartAt === null && !p.pose.onGround) p.raceStartAt = now
       // A timed room: out of time before the last gate.
       const limit = this.limitMs(p.aircraftId)
@@ -582,8 +628,18 @@ export class SkyServer {
         this.firstFinishAt ??= now
       }
     }
-    const racing = this.players.length > 0
-    const everyoneDone = racing && this.players.every((p) => p.place !== null || p.failed)
+    const field = this.players.filter((p) => !p.sitOut)
+    // Everyone who was racing has left: the room starts again from the waiting room.
+    if (field.length === 0 && this.players.length > 0) {
+      this.racePhase = 'waiting'
+      this.roundOverAt = null
+      this.firstFinishAt = null
+      for (const p of this.players) this.restartRacer(p)
+      this.sendRace(now)
+      return
+    }
+    const racing = field.length > 0
+    const everyoneDone = racing && field.every((p) => p.place !== null || p.failed)
     const tailOver = this.firstFinishAt !== null && now - this.firstFinishAt > RACE_TAIL_MS
     if ((everyoneDone || tailOver) && this.roundOverAt === null) {
       // Show the final standings for a while before the next round.
@@ -595,6 +651,8 @@ export class SkyServer {
       this.raceRound++
       this.firstFinishAt = null
       for (const p of this.players) this.restartRacer(p)
+      // The next round waits in the room again until everyone is ready.
+      this.racePhase = 'waiting'
       changed = true
     }
     if (changed || this.tickCount % SERVER_TICK_HZ === 0) this.sendRace(now)

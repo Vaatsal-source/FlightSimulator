@@ -340,13 +340,14 @@ function buildBuildings(a: AirportDef, out: BuildingPlacement[]): void {
     )
   }
   // Gates: a pod on the terminal's apron face and a retracted jet bridge reaching towards the apron, every 60 m.
-  // The gate at the player's stand is left out: the player's own, working bridge stands there.
+  // The player's stand has the pod only: its working bridge, which moves, is drawn by JetBridge.
   const standAlong = -0.22 * lay.apron.length
   const gates = (from: number, to: number) => {
     for (let k = from; k <= to; k++) {
       const along = standAlong + k * GATE_PITCH
-      if (k === 0) continue
       put({ kind: 'gate', along, off: 20.5, width: 11, depth: 17, height: 9.6, color: GLASS })
+      // The player's stand has the pod too (its working bridge is fixed to it, see JetBridge), but not the retracted one.
+      if (k === 0) continue
       put({ kind: 'bridge', along, off: 8, width: 12, depth: 2.9, height: 2.7, base: 4.1, color: TERMINAL })
     }
   }

@@ -141,7 +141,60 @@ describe('dogfight', () => {
   })
 })
 
+/** Every pilot says ready and the count-down runs out: the round is racing. */
+function readyUp(s: SkyServer, ...pilots: Fake[]): void {
+  for (const f of pilots) f.send({ t: 'ready', ready: true })
+  clock += 100
+  s.tick()
+  clock += 5200
+  s.tick()
+}
+
 describe('race', () => {
+  it('waits in the room until every pilot is ready, and a pilot who joins later holds the count-down', () => {
+    const s = server('race')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit', 'f18')
+    clock += 4000
+    s.tick()
+    expect(a.last('race')!.phase).toBe('waiting')
+    a.send({ t: 'ready', ready: true })
+    clock += 100
+    s.tick()
+    // One of two is ready: still waiting.
+    expect(a.last('race')!.phase).toBe('waiting')
+    b.send({ t: 'ready', ready: true })
+    clock += 100
+    s.tick()
+    expect(a.last('race')!.phase).toBe('countdown')
+    // A third pilot arrives during the count-down: it goes back to waiting until they are ready too.
+    const c = join(s, 'Cadet', 'f18')
+    clock += 100
+    s.tick()
+    expect(a.last('race')!.phase).toBe('waiting')
+    c.send({ t: 'ready', ready: true })
+    clock += 100
+    s.tick()
+    clock += 5200
+    s.tick()
+    expect(a.last('race')!.phase).toBe('racing')
+    // And a pilot who comes in after the start sits the round out.
+    const d = join(s, 'Dropin', 'f18')
+    clock += 100
+    s.tick()
+    expect(d.last('race')!.entries.find((e) => e.id === d.id)).toMatchObject({ sitOut: true })
+  })
+
+  it('does not count gates before the race has started', () => {
+    const s = server('race')
+    const a = join(s, 'Ace')
+    clock += 4000
+    const g = renoRace('trainer', 'central', 3).race!.gates[0]
+    a.pose(g.x, getAirport('central').elevation + 60, g.z)
+    s.tick()
+    expect(a.last('race')?.entries[0].gate ?? 0).toBe(0)
+  })
+
   it('flying the gates in order finishes first place; a second pilot is second', () => {
     const s = server('race')
     const a = join(s, 'Ace')
@@ -167,6 +220,7 @@ describe('race', () => {
     a.pose(0, y, 0)
     b.pose(300, y, 0)
     s.tick()
+    readyUp(s, a, b)
     flyAll(a)
     const race = a.last('race')!
     expect(race.entries.find((e) => e.id === a.id)).toMatchObject({ place: 1 })
@@ -179,6 +233,9 @@ describe('race', () => {
     const a = join(s, 'Ace')
     clock += 4000
     const g = renoRace('trainer', 'central', 3).race!.gates[0]
+    a.pose(g.x, getAirport('central').elevation + 2000, g.z)
+    s.tick()
+    readyUp(s, a)
     a.pose(g.x, getAirport('central').elevation + 2000, g.z)
     s.tick()
     expect(a.last('race')?.entries[0].gate ?? 0).toBe(0)

@@ -7,6 +7,8 @@ import type { AircraftRenderState } from '../../simulation/types'
 import { useAutopilotStore } from '../../state/autopilotStore'
 import { useGameStore } from '../../state/gameStore'
 import { getTelemetry } from '../../state/telemetry'
+import { CockpitSwitches } from './CockpitSwitches'
+import { cockpitSpecFor } from './cockpitSpec'
 import { buildCockpit, type Cockpit } from './buildCockpit'
 import type { PanelState } from './canvasKit'
 
@@ -71,5 +73,7 @@ export function CockpitModel({ renderState }: { renderState: AircraftRenderState
     cockpit.update(panel, { pitch: t.stick.pitch, roll: t.stick.roll, yaw: t.stick.yaw, throttle: t.throttle })
   })
 
-  return cockpit ? <primitive object={cockpit.root} /> : null
+  // Airliners get a row of clickable pre-start buttons on the glare-shield (battery, beacon, seat belts, pushback, engine start).
+  const cx = -info.geometry.eyePoint.x
+  return cockpit ? <primitive object={cockpit.root}>{cockpitSpecFor(id).style === 'airliner' && <CockpitSwitches cx={cx} />}</primitive> : null
 }

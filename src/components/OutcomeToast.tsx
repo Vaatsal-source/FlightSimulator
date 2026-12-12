@@ -16,8 +16,8 @@ export function OutcomeToast() {
   return (
     <div className="outcome-toast" role="status">
       <strong>+{outcome.xpGained} XP</strong> · {outcome.title}
-      {outcome.afGained > 0 && <div>Air Force: +{outcome.afGained} points</div>}
-      {outcome.afRankUp && <div className="outcome-rank">Promoted in the Air Force to {outcome.afRankUp.name}!</div>}
+      {outcome.afGained > 0 && <div>Military rank: +{outcome.afGained} points</div>}
+      {outcome.afRankUp && <div className="outcome-rank">Military promotion: {outcome.afRankUp.name}!</div>}
       {outcome.rankUp && <div className="outcome-rank">Promoted to {outcome.rankUp.name}!</div>}
       {outcome.certifications.map((c) => (
         <div key={c.id}>Licence earned: {c.name}</div>

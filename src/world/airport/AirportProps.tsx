@@ -72,7 +72,7 @@ function buildDressing(a: AirportDef, material: MeshStandardMaterial, geoms: Map
       if (cancelled || !template) return
       const plane = instantiateTraffic(spec, template)
       plane.position.set(slot.x, 0, slot.z)
-      plane.rotation.y = Math.PI // nose along +z: towards decreasing 'along'
+      plane.rotation.y = -Math.PI / 2 // nose along +x: across, towards the terminal (the instantiated model's nose is along -z)
       group.add(plane)
       parked.push(plane)
     })

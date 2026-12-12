@@ -91,7 +91,7 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'c17':
       return ['searchRescue', 'firefighting', 'remoteCargo']
     case 'global8000':
-      return ['medevac', 'vipCharter']
+      return ['medevac', 'vipCharter', 'gatePassenger']
     case 'a220':
       return ['medevac', 'remoteCargo', 'vipCharter', 'airlinePassenger', 'gatePassenger']
     case 'a320':
@@ -101,17 +101,17 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'c5':
     case 'il76':
       return ['searchRescue', 'firefighting', 'remoteCargo']
-    // The extra airliners: no gate-to-gate (they have no door and stand data yet), but every other airline service.
+    // The extra airliners: every airline service, gate to gate included (they have a door, a loadsheet and a stand like the others).
     case 'crj900':
     case 'atr72':
-      return ['medevac', 'remoteCargo', 'vipCharter', 'airlinePassenger']
+      return ['medevac', 'remoteCargo', 'vipCharter', 'airlinePassenger', 'gatePassenger']
     case 'a321':
     case 'a321neo':
     case 'b737':
     case 'a330':
     case 'a380':
     case 'b747':
-      return ['vipCharter', 'airlinePassenger', 'remoteCargo']
+      return ['vipCharter', 'airlinePassenger', 'gatePassenger', 'remoteCargo']
     default:
       return FIGHTERS.includes(id) ? ['airPatrol', 'strikeRun', 'recon'] : []
   }

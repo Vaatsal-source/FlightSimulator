@@ -31,6 +31,10 @@ import { fxBus } from '../state/fxBus'
 import { Wreck, classifyCrash } from '../simulation/wreck'
 import { GroundTraffic, type TrafficPose } from '../game/groundTraffic'
 import { PUSH_DISTANCE, Pushback, pushbackTarget } from '../game/pushback'
+
+/** Seconds for the tug to drive up and connect, and to disconnect and leave. */
+const TUG_CONNECT_S = 6
+const TUG_LEAVE_S = 6
 import { windFor, type WindSetting, type WindState } from '../game/wind'
 import { GateServices as ServicesClass } from '../game/gateServices'
 import { gateStandSpawn, GroundOps, planTaxiRoute, type GroundInputs, type GroundView } from '../game/groundOps'
@@ -168,6 +172,9 @@ export class FlightSession {
   private pushback: Pushback | null = null
   private gateRoute: import('../game/groundOps').TaxiRoute | null = null
   private pushTogglesSeen = 0
+  /** The tug at the nose wheel: coming up to it, pushing, going away; the pushback is finished once it has pushed. */
+  private tug: { stage: 'connecting' | 'pushing' | 'disconnecting'; t: number } | null = null
+  private pushDone = false
   private traffic: GroundTraffic | null = null
   private readonly trafficScratch: TrafficPose = { visible: false, x: 0, z: 0, headingDeg: 0, lift: 0, pitchDeg: 0, speed: 0, model: 0, waiting: false, onRunway: false }
   private windSetting: WindSetting = 'calm'
@@ -331,6 +338,8 @@ export class FlightSession {
     this.parkingTogglesSeen = this.keyboard.parkingBrakeToggles
     this.pushTogglesSeen = this.keyboard.pushbackToggles
     this.pushback = null
+    this.tug = null
+    this.pushDone = false
     this.gateRoute = null
     this.traffic = null
     this.gateArrival = false
@@ -347,7 +356,7 @@ export class FlightSession {
       const route = planArrivalRoute(place, this.aircraftId)
       const full = defaultLoading(this.aircraftId)
       // Arrives loaded; the passengers come off at the gate.
-      this.services = full ? new ServicesClass(this.aircraftId, full) : null
+      this.services = full ? new ServicesClass(this.aircraftId, full, 'retracted', { target: { pax: 0 }, switchesOn: true }) : null
       this.groundOps = new ArrivalOps(route, this.services !== null)
       this.parkingBrake = false
       useGroundStore.getState().setRoute(route)
@@ -1054,12 +1063,14 @@ export class FlightSession {
     if (this.assistsActive) this.applyTailStrikeGuard(controls)
     // The landing assist runs its own autothrust; the lesson's would fight it.
     if (!this.landingAssist.active) this.applyApproachAutothrust(controls, dt)
+    if (this.tug) this.runTug(dt)
     if (this.pushback) {
       const cmd = this.pushback.update(dt, this.physics.state.headingDeg)
       this.physics.setTug(cmd.speed, cmd.yawRate)
       controls.brakes = 0
       controls.throttle = 0
-      if (this.pushback.done) this.endPushback()
+      // Pushed: the tug lets go and drives off, and the brake is set.
+      if (this.pushback.done) this.finishPushback()
     }
     this.physics.setControls(controls)
     this.applyWind(this.physics.state.simTime)
@@ -1224,18 +1235,11 @@ export class FlightSession {
     const kb = this.keyboard
     if (kb.engineToggles !== this.engineTogglesSeen) {
       this.engineTogglesSeen = kb.engineToggles
-      const s = this.physics.state
-      const blocked = this.services !== null && !this.services.view.ready
-      if (this.physics.engineStartProgress > 0) this.physics.stopEngines()
-      else if (!s.engine.running) {
-        // No fuel, no start; and not with the bridge attached or the doors open.
-        if (!blocked && !this.outOfFuel && this.pushback === null) this.physics.startEngines()
-      } else if (s.onGround && s.groundSpeed < 3) this.physics.stopEngines()
+      this.toggleEngines()
     }
     if (kb.pushbackToggles !== this.pushTogglesSeen) {
       this.pushTogglesSeen = kb.pushbackToggles
-      if (this.pushback) this.endPushback()
-      else this.beginPushback()
+      this.togglePushback()
     }
     if (kb.launchPresses !== this.launchSeen) {
       this.launchSeen = kb.launchPresses
@@ -1250,20 +1254,77 @@ export class FlightSession {
     }
   }
 
-  /** The tug starts: only from the stand with the turnaround finished and the engines off. */
+  /** The engine switch (key N, or the start button in the cockpit): a start, an abort or a shutdown. */
+  private toggleEngines(): void {
+    const s = this.physics.state
+    if (this.physics.engineStartProgress > 0) return this.physics.stopEngines()
+    if (!s.engine.running) {
+      // No fuel, no start; and a gate departure has a procedure first: the turnaround, the switches and the pushback.
+      if (this.outOfFuel || this.tug !== null || this.pushback !== null) return
+      const need = this.groundOps instanceof GroundOps ? this.groundOps.requirements('engines', this.services ? this.services.view : null) : []
+      if (need.length > 0) return this.refuse(`Engine start: first ${need[0]}.`)
+      if (this.services !== null && !this.services.view.ready) return this.refuse(`Engine start: first ${this.services.view.blocker ?? 'finish the turnaround'}.`)
+      this.physics.startEngines()
+    } else if (s.onGround && s.groundSpeed < 3) this.physics.stopEngines()
+  }
+
+  /** The pushback switch (key T, or the button): ask for the tug, or send it away. */
+  private togglePushback(): void {
+    if (this.tug || this.pushback) return this.cancelPushback()
+    this.beginPushback()
+  }
+
+  /** A refused step of the procedure, said in the ground panel. */
+  private refuse(text: string): void {
+    if (this.groundOps instanceof GroundOps) this.groundOps.refuse(text)
+    else useAutopilotStore.setState({ message: text })
+  }
+
+  /** The tug is called: only from the stand, parked and cold, with every step before it done. It drives up to the nose wheel first. */
   private beginPushback(): void {
     const s = this.physics.state
     const route = this.gateRoute
     if (!route || this.groundOps?.view.phase !== 'coldDark' || s.engine.running || this.physics.engineStartProgress > 0) return
-    if (this.services !== null && !this.services.view.ready) return
-    const h = (s.headingDeg * Math.PI) / 180
-    const from = { x: s.position.x - Math.sin(h) * PUSH_DISTANCE, z: s.position.z + Math.cos(h) * PUSH_DISTANCE }
-    this.pushback = new Pushback(pushbackTarget(s.headingDeg, from, route.points[2]))
-    this.parkingBrake = false
+    if (this.pushDone) return this.refuse('The aircraft has already been pushed back: start the engines (N).')
+    const need = this.groundOps instanceof GroundOps ? this.groundOps.requirements('pushback', this.services ? this.services.view : null) : []
+    if (need.length > 0) return this.refuse(`Pushback: first ${need[0]}.`)
+    if (this.services !== null && !this.services.view.ready) return this.refuse(`Pushback: first ${this.services.view.blocker ?? 'finish the turnaround'}.`)
+    this.tug = { stage: 'connecting', t: 0 }
   }
 
-  private endPushback(): void {
+  /** The tug's three parts: it drives up and connects, pushes the aircraft off the stand, and disconnects and leaves. */
+  private runTug(dt: number): void {
+    const tug = this.tug
+    if (!tug) return
+    tug.t += dt
+    if (tug.stage === 'connecting' && tug.t >= TUG_CONNECT_S) {
+      const s = this.physics.state
+      const route = this.gateRoute
+      if (!route) return void (this.tug = null)
+      const h = (s.headingDeg * Math.PI) / 180
+      const from = { x: s.position.x - Math.sin(h) * PUSH_DISTANCE, z: s.position.z + Math.cos(h) * PUSH_DISTANCE }
+      this.pushback = new Pushback(pushbackTarget(s.headingDeg, from, route.points[2]))
+      this.parkingBrake = false
+      tug.stage = 'pushing'
+      tug.t = 0
+    } else if (tug.stage === 'disconnecting' && tug.t >= TUG_LEAVE_S) {
+      this.tug = null
+    }
+  }
+
+  /** The push is done: the tug disconnects and drives off. */
+  private finishPushback(): void {
     this.pushback = null
+    this.physics.setTug(0)
+    this.parkingBrake = true
+    this.pushDone = true
+    if (this.tug) this.tug = { stage: 'disconnecting', t: 0 }
+  }
+
+  /** The pilot calls the tug off before it has finished. */
+  private cancelPushback(): void {
+    this.pushback = null
+    this.tug = null
     this.physics.setTug(0)
     this.parkingBrake = true
   }
@@ -1273,7 +1334,12 @@ export class FlightSession {
     const s = this.physics.state
     if (this.services) {
       const ctx = { parkingBrake: this.parkingBrake, engineRunning: s.engine.running, groundSpeed: s.groundSpeed }
-      for (const cmd of useGroundStore.getState().drain()) this.services.command(cmd, ctx)
+      for (const cmd of useGroundStore.getState().drain()) {
+        // The pushback and the engine start can be asked for from the panel or the cockpit; the rest is the turnaround's.
+        if (cmd.type === 'pushback') this.togglePushback()
+        else if (cmd.type === 'engine') this.toggleEngines()
+        else this.services.command(cmd, ctx)
+      }
       if (this.services.update(dt, ctx)) this.loadDirty = true
       if (!this.services.view.ready) this.parkingBrake = true
     }
@@ -1393,7 +1459,9 @@ export class FlightSession {
             time: s.simTime,
             servicesReady: this.services?.view.ready,
             servicesBlocker: this.services?.view.blocker,
-            pushing: this.pushback !== null,
+            pushing: this.tug !== null,
+            pushbackDone: this.pushDone,
+            services: this.services ? this.services.view : undefined,
             traffic: this.traffic ? this.traffic.nearestAhead(s.simTime, s.position, s.headingDeg, this.trafficScratch) : null,
             runwayBusy: this.traffic ? this.traffic.runwayBusy(s.simTime, this.trafficScratch) : false,
             loaded: this.services ? this.services.view.loading.pax > 0 && this.services.view.loading.fuelKg >= 1500 : undefined,
@@ -1453,7 +1521,9 @@ export class FlightSession {
   }
 
   private withServices(view: import('../game/groundOps').GroundView): import('../game/groundOps').GroundView {
-    return { ...view, services: this.services ? this.services.view : null }
+    const stage = this.tug
+    const progress = !stage ? 0 : stage.stage === 'connecting' ? stage.t / TUG_CONNECT_S : stage.stage === 'disconnecting' ? stage.t / TUG_LEAVE_S : Math.min(1, (this.pushback?.distance ?? 0) / PUSH_DISTANCE)
+    return { ...view, services: this.services ? this.services.view : null, tug: stage ? { stage: stage.stage, progress: Math.min(1, progress) } : null }
   }
 
   private loadingView(): import('../state/telemetry').LoadingView | null {
