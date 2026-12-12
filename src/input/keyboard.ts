@@ -19,6 +19,7 @@ export const SPOILER_NOTCHES = 4
 const KEYS = {
   pitchDown: ['KeyW', 'ArrowUp'],
   pitchUp: ['KeyS', 'ArrowDown'],
+  precision: ['ShiftLeft', 'ShiftRight'],
   rollLeft: ['KeyA', 'ArrowLeft'],
   rollRight: ['KeyD', 'ArrowRight'],
   yawLeft: ['KeyQ'],
@@ -51,14 +52,49 @@ function approach(value: number, target: number, rate: number, dt: number): numb
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
+// Register taps that begin and end between two render frames. Ramp gently
+// around centre and retain the full travel of a sustained press.
+class TurnAxis {
+  private value = 0
+  private tap = 0
+  private remaining = 0
+  private fineTap = false
+
+  press(direction: number, fine: boolean, duration = 0.05): void {
+    this.fineTap = fine
+    this.tap = direction
+    this.remaining = duration
+  }
+
+  reset(): void {
+    this.fineTap = false
+    this.tap = this.remaining = this.value = 0
+  }
+
+  update(held: number, fine: boolean, dt: number, direct = false): number {
+    const target = held || (this.remaining > 1e-6 ? this.tap : 0)
+    this.remaining = Math.max(0, this.remaining - dt)
+    const releasing = target === 0 || this.value * target < 0
+    this.value = approach(this.value, target, releasing && !direct ? 8 : AXIS_RATE, dt)
+    // Releasing Shift and the direction together must not amplify the tail of a tap.
+    if (held) this.fineTap = fine
+    if (this.fineTap) return this.value * 0.22
+    if (direct) return this.value
+    const magnitude = Math.abs(this.value)
+    return this.value * (0.48 + 0.52 * magnitude)
+  }
+}
+
 export class KeyboardControls {
   /** When true, Up/W pulls the nose up. */
   invertPitch = false
 
   private readonly pressed = new Set<string>()
   private pitch = 0
-  private roll = 0
-  private yaw = 0
+  /** Radians per second for rate-command aircraft. Direct controls use the original linear ramp. */
+  maxRollRate: number | null = null
+  private readonly roll = new TurnAxis()
+  private readonly yaw = new TurnAxis()
   private throttle = 0
   private flapIndex = 0
   private trim = 0
@@ -95,8 +131,18 @@ export class KeyboardControls {
 
   keyDown(code: string, repeat = false, shift = false): void {
     if (!FLIGHT_CODES.has(code)) return
+    const alreadyHeld = this.pressed.has(code)
     this.pressed.add(code)
     if (repeat) return
+    if (this.matches(KEYS.rollLeft, code) || this.matches(KEYS.rollRight, code)) {
+      // Give a slow airliner enough time to establish a small bank before
+      // its flight computer captures the angle. Fast jets need a shorter pulse.
+      const duration = this.maxRollRate === null ? 0.05 : clamp(0.12 / Math.sqrt(this.maxRollRate), 0.05, 0.24)
+      if (!alreadyHeld) this.roll.press(this.axis(KEYS.rollRight, KEYS.rollLeft), this.any(KEYS.precision), duration)
+    }
+    if (this.matches(KEYS.yawLeft, code) || this.matches(KEYS.yawRight, code)) {
+      if (!alreadyHeld) this.yaw.press(this.axis(KEYS.yawRight, KEYS.yawLeft), this.any(KEYS.precision))
+    }
     // Flap lever moves one detent per key press.
     if ((KEYS.flapsDown as readonly string[]).includes(code)) {
       this.flapManual = true
@@ -174,6 +220,10 @@ export class KeyboardControls {
     this.gear = next
   }
 
+  private matches(keys: readonly string[], code: string): boolean {
+    return keys.includes(code)
+  }
+
   isHeld(code: string): boolean {
     return this.pressed.has(code)
   }
@@ -181,14 +231,14 @@ export class KeyboardControls {
   /** Release every key, e.g. when the window loses focus. */
   releaseAll(): void {
     this.pressed.clear()
+    this.roll.reset()
+    this.yaw.reset()
   }
 
   /** Put the levers where the spawn wants them and centre the stick. */
   reset(initial: { throttle: number; flaps: number; trim: number; gear?: number; speedbrake?: number }): void {
-    this.pressed.clear()
+    this.releaseAll()
     this.pitch = 0
-    this.roll = 0
-    this.yaw = 0
     this.throttle = clamp(initial.throttle, 0, 1)
     this.trim = clamp(initial.trim, -1, 1)
     this.gear = initial.gear === undefined ? 1 : initial.gear > 0.5 ? 1 : 0
@@ -206,14 +256,13 @@ export class KeyboardControls {
     const pitchSign = this.invertPitch ? -1 : 1
     const pitchTarget = (this.axis(KEYS.pitchUp, KEYS.pitchDown)) * pitchSign
     this.pitch = approach(this.pitch, pitchTarget, AXIS_RATE, dt)
-    this.roll = approach(this.roll, this.axis(KEYS.rollRight, KEYS.rollLeft), AXIS_RATE, dt)
-    this.yaw = approach(this.yaw, this.axis(KEYS.yawRight, KEYS.yawLeft), AXIS_RATE, dt)
+    const fine = this.any(KEYS.precision)
     this.throttle = clamp(this.throttle + this.axis(KEYS.throttleUp, KEYS.throttleDown) * THROTTLE_RATE * dt, 0, 1)
     this.trim = clamp(this.trim + this.axis(KEYS.trimUp, KEYS.trimDown) * TRIM_RATE * dt, -1, 1)
     return {
       pitch: this.pitch,
-      roll: this.roll,
-      yaw: this.yaw,
+      roll: this.roll.update(this.axis(KEYS.rollRight, KEYS.rollLeft), fine, dt, this.maxRollRate === null),
+      yaw: this.yaw.update(this.axis(KEYS.yawRight, KEYS.yawLeft), fine, dt),
       throttle: this.throttle,
       flaps: FLAP_DETENTS[this.flapIndex],
       brakes: this.any(KEYS.brakes) ? 1 : 0,

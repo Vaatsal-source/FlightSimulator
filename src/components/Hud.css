@@ -393,6 +393,19 @@
 .dogfight-radar { position: absolute; right: 12px; bottom: 12px; z-index: 6; pointer-events: none; }
 .radar-title { position: absolute; left: 8px; top: 4px; font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(125, 255, 176, 0.75); }
 .combat-feedback { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+.impact-glare {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 105%, #fff7caad, #ff81184d 40%, transparent 78%);
+  animation: impact-glare 420ms ease-out forwards;
+}
+@keyframes impact-glare {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .impact-glare { display: none; }
+}
 .hit-vignette { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px rgba(255, 30, 20, 0.55); animation: hit-fade 0.35s ease-out forwards; }
 .hit-vignette.heavy { box-shadow: inset 0 0 220px 90px rgba(255, 20, 10, 0.75); animation-duration: 0.7s; }
 .hit-marker { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); animation: hit-fade 0.28s ease-out forwards; }
@@ -403,13 +416,49 @@
 @keyframes hit-fade { from { opacity: 1; } to { opacity: 0; } }
 .lock-warning { position: absolute; left: 50%; top: 118px; transform: translateX(-50%); z-index: 8; pointer-events: none; padding: 6px 16px; border: 2px solid; border-radius: 6px; background: rgba(20, 6, 4, 0.72); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.14em; white-space: nowrap; text-align: center; }
 .lock-reticle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 8; pointer-events: none; display: grid; justify-items: center; gap: 2px; color: #ffc048; font-weight: 800; font-size: 0.78rem; letter-spacing: 0.12em; text-shadow: 0 0 4px #000; }
-.lock-reticle svg { grid-area: 1 / 1; }
-.lock-reticle span { grid-area: 1 / 1; align-self: end; transform: translateY(26px); white-space: nowrap; }
-.lock-reticle circle { fill: none; stroke-width: 4; }
-.lock-reticle .lr-track { stroke: rgba(255, 255, 255, 0.25); }
-.lock-reticle .lr-fill { stroke: #ffc048; }
-.lock-reticle.locked { color: #ff5a4a; }
-.lock-reticle.locked .lr-fill { stroke: #ff5a4a; }
+.lock-reticle svg {
+  width: clamp(96px, 16vmin, 144px);
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  filter: drop-shadow(0 1px 2px #00121f);
+}
+.lock-reticle .lr-track { stroke: #071724a8; stroke-width: 5; }
+.lock-reticle .lr-fill { stroke-width: 3; stroke-linecap: round; }
+.lock-reticle .lr-ticks { stroke-width: 3; opacity: 0.78; }
+.lock-reticle .lr-dot { fill: currentColor; stroke: #071724; }
+.lock-reticle .lr-brackets { transform-origin: center; stroke-linejoin: round; }
+.lock-reticle.locked { color: #71ffca; }
+.lock-reticle.locked .lr-brackets { transform: scale(0.83); }
+.lock-reticle .lr-caption {
+  position: absolute;
+  top: calc(100% + 4px);
+  white-space: nowrap;
+  padding: 6px 10px;
+  background: rgba(5, 16, 26, 0.84);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+}
+.lock-reticle.locked .lr-caption { padding: 0; }
+.lock-reticle button {
+  pointer-events: auto;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  border: 1px solid currentColor;
+  padding: 7px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.lock-reticle button:hover { background: #7dff9f22; }
+@media (pointer: coarse) { .lock-reticle button { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .lock-reticle .lr-fill { transition: stroke-dashoffset 90ms linear; }
+  .lock-reticle .lr-brackets { transition: transform 180ms ease-out; }
+  .lock-reticle { transition: color 150ms; }
+}
 .lock-warning small { display: block; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; opacity: 0.85; }
 .lock-warning.locking { color: #ffc048; border-color: #ffc048; }
 .lock-warning.locked, .lock-warning.inbound { color: #ff5a4a; border-color: #ff5a4a; box-shadow: 0 0 18px rgba(255, 60, 40, 0.45); }

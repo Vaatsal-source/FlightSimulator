@@ -1,3 +1,4 @@
+import { useAir } from '../environment/airContext'
 import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
@@ -51,6 +52,8 @@ interface RigState {
   /** Extra field of view from speed (deg), eased. */
   fovKick: number
   /** The last crash the camera has felt, and how hard it is still shaking. */
+  crashAge: number
+  crashDirection: Vector3
   crashSeen: number
   hitSeen: number
   shake: number
@@ -67,6 +70,7 @@ interface CameraRigProps {
 
 /** Drives the R3F default camera (chase / cockpit / free orbit). Place before Sky/Ocean so they follow the final camera pose. */
 export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: CameraRigProps) {
+  const air = useAir()
   const camera = useThree((s) => s.camera) as PerspectiveCamera
   const gl = useThree((s) => s.gl)
   const sens = useRef(mouseSensitivity)
@@ -88,6 +92,8 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     pitch: 0.25,
     dist: 25,
     fovKick: 0,
+    crashAge: 0,
+    crashDirection: new Vector3(0, 0, -1),
     crashSeen: fxBus.crash.id,
     hitSeen: fxBus.hitShake.id,
     shake: 0,
@@ -201,7 +207,32 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     r.teleportId = rs.teleportId
     r.aircraftId = rs.aircraftId
 
-    if (mode === 'cockpit') {
+    if (snap) r.shake = 0
+    if (!rs.crashed) r.crashAge = 0
+    if (rs.crashed && mode !== 'free') {
+      // Keep the horizon steady while the wreck rolls. Move off the smoke trail
+      // and pull back so the secondary impacts remain in frame.
+      const event = fxBus.crash
+      if (event.id !== r.crashSeen || r.crashAge === 0) {
+        r.crashAge = 0
+        r.crashDirection.set(event.vx, 0, event.vz)
+        if (r.crashDirection.lengthSq() < 1) r.crashDirection.copy(r.lastFh)
+        r.crashDirection.normalize()
+      }
+      if (!rs.frozen) r.crashAge += dt
+      const { x, z } = r.crashDirection
+      const ease = 1 - Math.exp(-1.1 * r.crashAge)
+      const distance = Math.max(20, size * (event.breakup ? 2.4 : 1.6)) * (1 + ease * 0.55)
+      const angle = 0.48 + ease * 0.85
+      const back = Math.cos(angle) * distance
+      const side = Math.sin(angle) * distance
+      const cx = p.x - x * back - z * side
+      const cz = p.z - z * back + x * side
+      const floor = Math.max(0, terrain.heightAt(cx, cz)) + MIN_ABOVE_GROUND
+      const focus = event.kind === 'ditch' ? Math.max(0, p.y) : p.y
+      camera.position.set(cx, Math.max(floor, focus + distance * (0.27 + 0.15 * ease)), cz)
+      camera.lookAt(p.x, focus + size * 0.1, p.z)
+    } else if (mode === 'cockpit') {
       if (snap) {
         r.head.reset()
         r.lookYaw = 0
@@ -277,8 +308,12 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
       camera.position.x += (Math.random() - 0.5) * k
       camera.position.y += (Math.random() - 0.5) * k
       camera.position.z += (Math.random() - 0.5) * k
-      if (mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.2 * r.shake)
+      if (!rs.crashed && mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.2 * r.shake)
       r.shake *= Math.exp(-2.8 * dt)
+    }
+    if (!rs.crashed && mode === 'cockpit') {
+      camera.rotateZ(air.gust * 0.006)
+      camera.rotateX(air.gust * 0.003)
     }
     r.mode = mode
   })

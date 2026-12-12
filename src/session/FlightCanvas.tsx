@@ -88,6 +88,7 @@ export function FlightCanvas() {
 
   // Thermals need sun: strongest at noon, weak in the morning and evening, none at night, and less under cloud.
   useEffect(() => {
+    session.air.weather = weather
     session.setLiftSun(liftSunFor(timeOfDay, weather))
   }, [session, timeOfDay, weather])
 
@@ -194,6 +195,7 @@ export function FlightCanvas() {
         <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
         <MissionBeacon />
         <FlightWorld
+          air={session.air}
           renderState={session.renderState}
           terrain={terrain}
           quality={quality}

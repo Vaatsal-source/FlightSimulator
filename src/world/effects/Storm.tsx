@@ -1,3 +1,4 @@
+import { useAir } from '../environment/airContext'
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Vector3 } from 'three'
@@ -21,6 +22,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
  * weather preset itself (world/environment/constants.ts); this adds the moving parts. Two draw calls.
  */
 export function Storm({ renderState, quality, terrain }: { renderState: AircraftRenderState; quality: 'low' | 'medium' | 'high'; terrain: TerrainSampler }) {
+  const air = useAir()
   const camera = useThree((s) => s.camera)
   const count = RAIN[quality]
 
@@ -58,7 +60,6 @@ export function Storm({ renderState, quality, terrain }: { renderState: Aircraft
   const st = useMemo(() => ({ next: 3, boltAt: -1e9, boltStrength: 0, vel: new Vector3(), v: new Vector3() }), [])
 
   useEffect(() => {
-    fxBus.rain = 1
     return () => {
       fxBus.rain = 0
       sim.rainGeo.dispose()
@@ -73,10 +74,12 @@ export function Storm({ renderState, quality, terrain }: { renderState: Aircraft
     const rs = renderState
     const c = camera.position
     // Drops are fixed in the air and the camera flies through them: each streak points along the drop's velocity relative to the camera.
-    const wind = 4
-    st.vel.set(wind - rs.velocity.x, -FALL - rs.velocity.y, 0 - rs.velocity.z)
+    fxBus.rain = air.rain
+    sim.rainMat.opacity = 0.42 * air.rain
+    if (rs.frozen) return
+    st.vel.set(air.windX - rs.velocity.x, -FALL - rs.velocity.y, air.windZ - rs.velocity.z)
     const rel = st.vel
-    const speed = rel.length()
+    const speed = Math.max(0.01, rel.length())
     const len = Math.min(14, Math.max(1.6, 0.045 * speed))
     const dx = (rel.x / speed) * len
     const dy = (rel.y / speed) * len
@@ -85,9 +88,9 @@ export function Storm({ renderState, quality, terrain }: { renderState: Aircraft
     const p = sim.rain
     // The air moves with the camera frame: drops advance by the wind and fall, and wrap round the box.
     for (let i = 0; i < count; i++) {
-      let x = d[i * 3] + (wind - rs.velocity.x) * dt
+      let x = d[i * 3] + rel.x * dt
       let y = d[i * 3 + 1] + (-FALL - rs.velocity.y) * dt
-      let z = d[i * 3 + 2] - rs.velocity.z * dt
+      let z = d[i * 3 + 2] + rel.z * dt
       if (x > BOX.x) x -= 2 * BOX.x
       else if (x < -BOX.x) x += 2 * BOX.x
       if (y > BOX.y) y -= 2 * BOX.y
@@ -109,7 +112,7 @@ export function Storm({ renderState, quality, terrain }: { renderState: Aircraft
     // Lightning every so often, somewhere ahead or beside the camera.
     const now = performance.now()
     st.next -= dt
-    if (st.next <= 0) {
+    if (st.next <= 0 && air.rain > 0.1) {
       st.next = rnd(5, 15)
       const a = rnd(0, Math.PI * 2)
       const dist = rnd(1500, 7500)

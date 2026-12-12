@@ -1,24 +1,59 @@
-import { LOCK_WARN, useMultiplayerStore } from '../state/multiplayerStore'
+import { useEffect, useState } from 'react'
+import { onCombat } from '../state/combatFx'
+import { fireMissile, LOCK_WARN, useMultiplayerStore } from '../state/multiplayerStore'
 
-/**
- * The dogfight's threat warning, top centre in every view: amber while the enemy's radar is locking on to you, flashing red once it
- * has the lock, and MISSILE INBOUND once it has fired. The lock tone and missile warning sounds come with it (see multiplayerStore).
- */
-/**
- * Your own lock-on. Locking is automatic: keep the enemy within 22 degrees of your nose, between 0.3 and 5.5 km, for about a second.
- * A ring at the centre of the screen fills while it builds and turns red with "LOCK: press U" when a missile will track.
- */
 export function LockReticle() {
-  const lock = useMultiplayerStore((s) => s.soloView?.lock ?? 0)
-  if (lock <= 0) return null
-  const locked = lock >= 1
+  const view = useMultiplayerStore((s) => s.soloView)
+  const unavailable = useMultiplayerStore((s) => Boolean(s.pendingCrash || s.crashReason || s.combat?.winner || s.status === 'reconnecting'))
+  const [launched, setLaunched] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const off = onCombat((event) => {
+      if (event.kind !== 'launchMine') return
+      setLaunched(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setLaunched(false), 750)
+    })
+    return () => {
+      off()
+      clearTimeout(timer)
+    }
+  }, [])
+
+  if (unavailable || !view || (!launched && view.lock <= 0)) return null
+  const locked = view.lock >= 1
+  const ready = locked && view.missiles_left > 0 && view.missileWait <= 0 && !launched
+  let label = `LOCKING ${Math.min(99, Math.round(view.lock * 100))}%`
+  if (locked) label = 'LOCK: press U'
+  if (view.missileWait > 0) label = `Cooldown · ${view.missileWait.toFixed(1)} s`
+  if (view.missiles_left <= 0) label = 'No missiles left'
+  if (launched) label = 'Launched'
+
   return (
-    <div className={`lock-reticle${locked ? ' locked' : ''}`} role="status" aria-label={locked ? 'Target locked: press U' : 'Acquiring lock'}>
-      <svg viewBox="0 0 100 100" width="96" height="96" aria-hidden="true">
-        <circle cx="50" cy="50" r="42" className="lr-track" />
-        <circle cx="50" cy="50" r="42" className="lr-fill" strokeDasharray={`${Math.min(1, lock) * 264} 264`} transform="rotate(-90 50 50)" />
+    <div className={`lock-reticle${ready ? ' locked' : ''}`}>
+      <svg viewBox="0 0 128 128" width="128" height="128" aria-hidden="true">
+        <circle cx="64" cy="64" r="49" className="lr-track" />
+        <circle cx="64" cy="64" r="49" className="lr-fill" pathLength="100"
+          strokeDasharray="100" strokeDashoffset={100 * (1 - Math.min(1, view.lock))} transform="rotate(-90 64 64)" />
+        <circle cx="64" cy="64" r="55" className="lr-ticks" pathLength="120" strokeDasharray="0.5 2.5" />
+        <g className="lr-brackets">
+          {[0, 90, 180, 270].map((angle) => (
+            <g key={angle} transform={`rotate(${angle} 64 64)`}>
+              <path d="M48 6 A60 60 0 0 1 80 6" strokeWidth="2.5" />
+              <path d="M64 10 V20" strokeWidth="2" />
+              <path d="M59 25 L64 30 L69 25" strokeWidth="2" />
+            </g>
+          ))}
+        </g>
+        <circle cx="64" cy="64" r="2" className="lr-dot" />
       </svg>
-      <span>{locked ? 'LOCK: press U' : `LOCKING ${Math.round(lock * 100)}%`}</span>
+      <div className="lr-caption" role="status">
+        {ready ? (
+          <button type="button" aria-keyshortcuts="U" aria-label="Launch missile" onClick={fireMissile}>
+            {label} · Click to launch
+          </button>
+        ) : label}
+      </div>
     </div>
   )
 }

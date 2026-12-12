@@ -34,6 +34,35 @@ describe('KeyboardControls', () => {
     expect(out.yaw).toBe(-1)
   })
 
+  it('registers a brief tap between frames and releases quickly without drifting', () => {
+    const kb = new KeyboardControls()
+    kb.keyDown('ArrowLeft')
+    kb.keyUp('ArrowLeft')
+    const tap = run(kb, 0.05).roll
+    expect(tap).toBeLessThan(-0.02)
+    expect(tap).toBeGreaterThan(-0.16)
+    expect(run(kb, 0.05).roll).toBe(0)
+  })
+
+  it('allows fine roll and steering in both directions, then restores full travel', () => {
+    const kb = new KeyboardControls()
+    kb.keyDown('ShiftLeft')
+    kb.keyDown('KeyA')
+    kb.keyDown('KeyE')
+    expect(run(kb, 0.5)).toMatchObject({ roll: -0.22, yaw: 0.22 })
+    kb.keyUp('ShiftLeft')
+    expect(run(kb, 0.5)).toMatchObject({ roll: -1, yaw: 1 })
+  })
+
+  it('keeps a fine tap gentle when both keys are released between frames', () => {
+    const kb = new KeyboardControls()
+    kb.keyDown('ShiftRight')
+    kb.keyDown('KeyD')
+    kb.keyUp('KeyD')
+    kb.keyUp('ShiftRight')
+    expect(run(kb, 0.05).roll).toBeCloseTo(0.033)
+  })
+
   it('moves the throttle at a fixed rate and clamps it', () => {
     const kb = new KeyboardControls()
     kb.keyDown('KeyR')

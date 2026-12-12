@@ -8,6 +8,7 @@ import type { CameraMode, RingCourseView } from '../game/types'
 import type { AircraftRenderState, TerrainSampler } from '../simulation/types'
 
 export interface FlightWorldProps {
+  air: import('../simulation/airMass').AirMass
   /** Mutated in place every frame by the simulation driver before world useFrame callbacks. Read only. */
   renderState: AircraftRenderState
   /** Same sampler instance the physics uses. */
@@ -27,7 +28,7 @@ export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night'
 
 export const TIMES_OF_DAY: readonly TimeOfDay[] = ['morning', 'noon', 'evening', 'night']
 
-/** Weather presets: they change the light, the haze and the cloud cover (the flight model has no wind yet). */
+/** Weather presets: they change the light, the haze and the cloud cover. */
 export type Weather = 'clear' | 'overcast' | 'fog' | 'thunderstorm'
 
 export const WEATHERS: readonly Weather[] = ['clear', 'overcast', 'fog', 'thunderstorm']

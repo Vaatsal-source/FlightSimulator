@@ -4,6 +4,7 @@
  * (there are never more than a couple of hundred), and the GPU only draws a soft disc per puff.
  */
 
+import { getNoiseTexture, NOISE_GLSL } from '../environment/noiseTexture'
 import {
   AdditiveBlending,
   Color,
@@ -18,6 +19,10 @@ import {
 const VERTEX = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_vertex>
+#ifdef BILLOW
+attribute float aPhase;
+varying vec3 vFlow;
+#endif
 attribute vec3 aPos;
 attribute float aSize;
 attribute float aAlpha;
@@ -26,6 +31,10 @@ varying vec2 vUv;
 varying float vA;
 varying vec3 vC;
 void main() {
+  #ifdef BILLOW
+    float seed = float(gl_InstanceID);
+    vFlow = vec3(seed * 17.3, seed * 29.1, aPhase);
+  #endif
   vUv = uv;
   vA = aAlpha;
   vC = aColor;
@@ -39,15 +48,31 @@ void main() {
 const FRAGMENT = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
+#ifdef BILLOW
+${NOISE_GLSL}
+varying vec3 vFlow;
+#endif
 varying vec2 vUv;
 varying float vA;
 varying vec3 vC;
 void main() {
   #include <logdepthbuf_fragment>
   float d = length(vUv - 0.5) * 2.0;
-  float a = vA * smoothstep(1.0, 0.15, d);
+  if (d >= 1.0 || vA < 0.003) discard;
+  vec3 colour = vC;
+  #ifdef BILLOW
+    // Advect the texture up through the expanding sprite. Different instance
+    // offsets keep overlapping lobes from forming repeating circles.
+    vec2 p = vUv * 4.5 + vFlow.xy - vec2(0.3, 1.7) * vFlow.z;
+    float cloud = tNoise(p) * 0.56 + tNoise(p * 2.4 + vFlow.z) * 0.30 + tNoise(p * 5.2) * 0.14;
+    float a = vA * (1.0 - smoothstep(0.26, 0.95, d + (0.5 - cloud) * 0.65));
+    a *= 1.0 - smoothstep(0.84, 1.0, d);
+    colour *= 0.52 + 0.95 * cloud + 0.3 * (vUv.y - 0.5);
+  #else
+    float a = vA * (1.0 - smoothstep(0.15, 1.0, d));
+  #endif
   if (a < 0.003) discard;
-  gl_FragColor = vec4(vC, a);
+  gl_FragColor = vec4(colour, a);
 }
 `
 
@@ -62,6 +87,7 @@ export interface PuffSpec {
   size0: number
   size1: number
   life: number
+  delay?: number
   /** Peak opacity. */
   alpha: number
   color0: Color
@@ -81,6 +107,7 @@ export class PuffSystem {
   private readonly col: Float32Array
   private readonly vel: Float32Array
   private readonly age: Float32Array
+  private readonly phase?: Float32Array
   private readonly life: Float32Array
   private readonly s0: Float32Array
   private readonly s1: Float32Array
@@ -98,7 +125,7 @@ export class PuffSystem {
   private readonly material: ShaderMaterial
   private readonly tmp = new Color()
 
-  constructor(capacity: number, additive: boolean) {
+  constructor(capacity: number, additive: boolean, billow = false) {
     this.cap = capacity
     this.geometry = new InstancedBufferGeometry()
     this.geometry.setAttribute('position', new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3))
@@ -125,8 +152,14 @@ export class PuffSystem {
       return a
     }
     this.attrs = [attr('aPos', this.pos, 3), attr('aSize', this.size, 1), attr('aAlpha', this.alpha, 1), attr('aColor', this.col, 3)]
+    if (billow) {
+      this.phase = new Float32Array(capacity)
+      this.attrs.push(attr('aPhase', this.phase, 1))
+    }
     this.geometry.instanceCount = capacity
     this.material = new ShaderMaterial({
+      defines: billow ? { BILLOW: 1 } : {},
+      uniforms: billow ? { uNoiseTex: { value: getNoiseTexture() } } : {},
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
@@ -162,8 +195,8 @@ export class PuffSystem {
     this.c1[i * 3 + 2] = p.color1.b
     this.grav[i] = p.gravity ?? 0
     this.drag[i] = p.drag ?? 1
-    this.age[i] = 0
-    this.ttl = Math.max(this.ttl, p.life)
+    this.age[i] = -(p.delay ?? 0)
+    this.ttl = Math.max(this.ttl, p.life - this.age[i])
     this.clean = false
     this.mesh.visible = true
   }
@@ -175,12 +208,13 @@ export class PuffSystem {
       const age = this.age[i] + dt
       this.age[i] = age
       const life = this.life[i]
-      if (age >= life) {
+      if (age < 0 || age >= life) {
         this.alpha[i] = 0
         this.size[i] = 0
         continue
       }
       const t = age / life
+      if (this.phase) this.phase[i] = t
       const k = Math.pow(this.drag[i], dt)
       this.vel[i * 3] *= k
       this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * k + this.grav[i] * dt

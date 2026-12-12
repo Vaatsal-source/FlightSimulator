@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useCareerStore } from '../career/careerStore'
+import { useMultiplayerStore } from '../state/multiplayerStore'
+import { useGameStore } from '../state/gameStore'
 
 /** "You earned…" panel after a flight, mission or race: XP, rank-ups, new licences and achievements. */
 export function OutcomeToast() {
@@ -12,7 +14,9 @@ export function OutcomeToast() {
     const t = setTimeout(dismiss, 6000)
     return () => clearTimeout(t)
   }, [outcome, plain, dismiss])
-  if (!outcome) return null
+  const inFlight = useGameStore((s) => s.screen === 'flight')
+  const radar = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status === 'inSky')
+  if (!outcome || (inFlight && radar)) return null
   return (
     <div className="outcome-toast" role="status">
       <strong>+{outcome.xpGained} XP</strong> · {outcome.title}

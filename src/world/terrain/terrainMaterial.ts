@@ -53,6 +53,8 @@ varying vec3 vTerrainNormal;
 varying float vAirDist;
 uniform float uTime;
 uniform float uCloudShade;
+uniform vec2 uDrift;
+uniform float uCut;
 uniform vec3 uSeabedDeep;
 uniform vec3 uSeabed;
 uniform vec3 uSand;
@@ -238,11 +240,10 @@ const FRAGMENT_COLOR = /* glsl */ `
 #ifndef TERRAIN_LITE
   // Cloud shadows: soft dark patches drifting with the wind, fading out with distance.
   {
-    // (Off while uCloudShade is 0, as it is by default: no point sampling the noise twice per pixel for a shadow that is not drawn.)
     if (uCloudShade > 0.001 && dist < 22000.0) {
-      vec2 sp = wp * 0.00042 + vec2(uTime * 0.0011, uTime * 0.0004);
-      float sn = 0.62 * tNoise(sp) + 0.38 * tNoise(sp * 2.7 + 11.0);
-      float shadow = smoothstep(0.52, 0.74, sn) * (1.0 - smoothstep(9000.0, 22000.0, dist));
+      vec2 sp = (wp - uDrift) / 3200.0;
+      float sn = 0.62 * tNoise(sp) + 0.28 * tNoise(sp * 3.1 + 11.0) + 0.10 * tNoise(sp * 9.0);
+      float shadow = smoothstep(uCut - 0.12, uCut + 0.14, sn) * (1.0 - smoothstep(9000.0, 22000.0, dist));
       col *= 1.0 - uCloudShade * shadow;
     }
   }
@@ -295,7 +296,7 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
   const uniforms: Record<string, { value: Color }> = {}
   for (const [name, hex] of Object.entries(PALETTE)) uniforms[name] = { value: new Color(hex) }
   // Animated from outside: the clock and how strong the cloud shadows are (weather and time of day).
-  const live = { uTime: { value: 0 }, uCloudShade: { value: 0.16 } }
+  const live = { uTime: { value: 0 }, uCloudShade: { value: 0.16 }, uDrift: { value: new Vector2() }, uCut: { value: 0.59 } }
   const tile = {
     uTileTex: { value: null as Texture | null },
     uTileBox: { value: new Vector4(TILE.cx, TILE.cz, IS_MAIN_WORLD ? TILE.half : 0, TILE.fade) },

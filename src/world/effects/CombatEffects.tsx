@@ -1,10 +1,14 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Color, CylinderGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
+import { Color, PerspectiveCamera, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
 import { onCombat } from '../../state/combatFx'
 import type { AircraftRenderState } from '../../simulation/types'
 import { soloSnapshot, useMultiplayerStore } from '../../state/multiplayerStore'
+import { useAir } from '../environment/airContext'
+import { projectileArt, projectileScale, TRAIL_START } from './projectileArt'
+import { spawnBlast } from './blast'
 import { PuffSystem } from './PuffSystem'
+import { HitBurst } from './HitBurst'
 
 const MAX_MISSILES = 12
 const FORWARD = new Vector3(0, 0, -1)
@@ -20,17 +24,18 @@ const FLARE_ORANGE = hex(0xff8a20)
 const FLARE_RED = hex(0xc4310a)
 const FLARE_HALO = hex(0xff7a1a)
 
-/**
- * Missiles, flares and the enemy's explosion for the single-player dogfight: a dark missile body with a bright motor and a white smoke
- * trail, flares that burn white-hot with a halo, fly out in a fan of sparks and fall trailing sparks and smoke, and a fireball with black smoke when an aircraft blows up. (Your own
- * aircraft's crash is drawn by CrashEffects.) A few draw calls: one instanced mesh and three puff pools.
- */
 export function CombatEffects({ renderState }: { renderState: AircraftRenderState }) {
-  const sys = useMemo(() => ({ smoke: new PuffSystem(900, false), fire: new PuffSystem(700, true), glow: new PuffSystem(380, true) }), [])
+  const air = useAir()
+  const sys = useMemo(() => ({
+    hit: new HitBurst(),
+    smoke: new PuffSystem(900, false, true),
+    fire: new PuffSystem(700, true),
+    glow: new PuffSystem(380, true),
+    blast: new PuffSystem(96, false, true),
+  }), [])
   const body = useMemo(() => {
-    const geo = new CylinderGeometry(0.18, 0.18, 3.2, 8)
-    geo.rotateX(Math.PI / 2)
-    const mat = new MeshBasicMaterial({ color: 0xcfd3d8 })
+    const geo = projectileArt()
+    const mat = new MeshBasicMaterial({ vertexColors: true })
     const mesh = new InstancedMesh(geo, mat, MAX_MISSILES)
     mesh.frustumCulled = false
     mesh.count = 0
@@ -41,6 +46,10 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
   useEffect(
     () =>
       onCombat((e) => {
+        if (e.kind === 'missileHitMe') {
+          sys.hit.start(renderState, sys)
+          return
+        }
         // Your guns: a few glowing tracers fired from the nose along your heading.
         if (e.kind === 'gunFire') {
           const q = st.qo.set(renderState.orientation.x, renderState.orientation.y, renderState.orientation.z, renderState.orientation.w)
@@ -99,31 +108,30 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
           sys.smoke.spawn({ x: px, y: py, z: pz, vx: vx * 0.5, vy: vy * 0.5, vz: vz * 0.5, size0: 3, size1: 16, life: 2.2, alpha: 0.4, color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.6 })
           return
         }
-        // The enemy aircraft blows up: a fireball, a flash and a cloud of black smoke.
-        if ((e.kind !== 'explosionEnemy' && e.kind !== 'explosionMe') || !e.at) return
-        const big = e.kind === 'explosionMe' ? 1.5 : 1
-        for (let i = 0; i < 46 * big; i++) {
-          sys.fire.spawn({ x: e.at.x + rnd(-6, 6), y: e.at.y + rnd(-4, 4), z: e.at.z + rnd(-6, 6), vx: rnd(-26, 26), vy: rnd(-12, 22), vz: rnd(-26, 26), size0: 8 * big, size1: rnd(26, 48) * big, life: rnd(0.7, 1.4), alpha: 0.9, color0: FIRE_HOT, color1: FIRE_COOL, drag: 0.35 })
-        }
-        for (let i = 0; i < 34 * big; i++) {
-          sys.smoke.spawn({ x: e.at.x + rnd(-8, 8), y: e.at.y + rnd(-4, 4), z: e.at.z + rnd(-8, 8), vx: rnd(-12, 12), vy: rnd(-6, 12), vz: rnd(-12, 12), size0: 10, size1: rnd(40, 70), life: rnd(3, 6), alpha: 0.6, color0: SMOKE_DARK, color1: SMOKE_GREY, gravity: 0.6, drag: 0.5 })
+        // The player's own impact is already drawn by CrashEffects.
+        if (e.kind === 'explosionEnemy' && e.at) {
+          spawnBlast(sys.blast, sys.smoke, sys.glow, e.at, 32, air.windX, air.windZ)
         }
       }),
-    [sys, renderState, st],
+    [sys, renderState, st, air],
   )
   useEffect(
     () => () => {
       sys.smoke.dispose()
       sys.fire.dispose()
       sys.glow.dispose()
+      sys.blast.dispose()
+      body.mesh.dispose()
       body.geo.dispose()
       body.mat.dispose()
     },
     [sys, body],
   )
 
-  useFrame((_, rawDt) => {
+  useFrame(({ camera }, rawDt) => {
+    if (renderState.frozen) return
     const dt = Math.min(rawDt, 0.05)
+    sys.hit.update(renderState, sys, dt)
     const view = soloSnapshot()
     let n = 0
     st.acc += dt
@@ -135,12 +143,23 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
         st.pos.set(m.pos.x, m.pos.y, m.pos.z)
         st.dir.set(m.dir.x, m.dir.y, m.dir.z)
         st.q.setFromUnitVectors(FORWARD, st.dir)
+        // Slight screen-space compensation at range affects only the drawing.
+        const distance = st.pos.distanceTo(camera.position)
+        st.scale.setScalar(projectileScale(distance, camera instanceof PerspectiveCamera ? camera.fov : 60))
         st.m.compose(st.pos, st.q, st.scale)
         body.mesh.setMatrixAt(n++, st.m)
         if (emit) {
-          // The motor's flame and the smoke it leaves behind.
-          sys.glow.spawn({ x: m.pos.x - m.dir.x * 2, y: m.pos.y - m.dir.y * 2, z: m.pos.z - m.dir.z * 2, vx: 0, vy: 0, vz: 0, size0: 2.2, size1: 0.8, life: 0.12, alpha: 0.9, color0: FIRE_HOT, color1: FIRE_COOL })
-          sys.smoke.spawn({ x: m.pos.x - m.dir.x * 3, y: m.pos.y - m.dir.y * 3, z: m.pos.z - m.dir.z * 3, vx: rnd(-1, 1), vy: rnd(-1, 1), vz: rnd(-1, 1), size0: 1.2, size1: 7, life: 3.2, alpha: 0.5, color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.7 })
+          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -TRAIL_START * st.scale.z)
+          sys.glow.spawn({
+            x: tail.x, y: tail.y, z: tail.z, vx: 0, vy: 0, vz: 0,
+            size0: 1.85 * st.scale.x, size1: 0.6, life: 0.14, alpha: 0.9,
+            color0: FLARE_WHITE, color1: FLARE_ORANGE,
+          })
+          sys.smoke.spawn({
+            x: tail.x, y: tail.y, z: tail.z, vx: air.windX, vy: rnd(-1, 1), vz: air.windZ,
+            size0: 1.2 * st.scale.x, size1: 9, life: 2.6, alpha: 0.48,
+            color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.7,
+          })
         }
       }
       if (emit) {
@@ -178,6 +197,7 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     body.mesh.count = n
     body.mesh.visible = n > 0
     body.mesh.instanceMatrix.needsUpdate = true
+    sys.blast.update(dt)
     sys.smoke.update(dt)
     sys.fire.update(dt)
     sys.glow.update(dt)
@@ -187,8 +207,9 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     <>
       <primitive object={body.mesh} />
       <primitive object={sys.smoke.mesh} />
+      <primitive object={sys.blast.mesh} renderOrder={7} />
       <primitive object={sys.fire.mesh} />
-      <primitive object={sys.glow.mesh} />
+      <primitive object={sys.glow.mesh} renderOrder={8} />
     </>
   )
 }

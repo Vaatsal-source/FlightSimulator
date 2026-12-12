@@ -38,6 +38,9 @@ export function CombatFeedback() {
   const mine = flash.kind === 'hitMe' || flash.kind === 'missileHitMe' || flash.kind === 'explosionMe'
   return (
     <div className="combat-feedback" aria-hidden="true">
+      {(flash.kind === 'missileHitMe' || flash.kind === 'explosionMe') && (
+        <div key={`impact${flash.n}`} className="impact-glare" />
+      )}
       {mine && <div key={flash.n} className={`hit-vignette ${flash.kind === 'hitMe' ? '' : 'heavy'}`} />}
       {!mine && flash.kind !== 'ejected' && (
         <div key={flash.n} className={`hit-marker ${flash.kind === 'hitEnemy' ? '' : 'big'}`}>

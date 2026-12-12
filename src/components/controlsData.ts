@@ -8,7 +8,8 @@ export interface Binding {
 export const FLIGHT_BINDINGS: readonly Binding[] = [
   { action: 'Pitch (nose down / up)', keys: 'W / S or Up / Down (invertible)' },
   { action: 'Roll left / right', keys: 'A / D or Left / Right' },
-  { action: 'Rudder left / right', keys: 'Q / E' },
+  { action: 'Rudder / taxi steering', keys: 'Q / E' },
+  { action: 'Fine roll and steering', keys: 'Hold Shift while turning' },
   { action: 'Throttle up / down', keys: 'R / F, PageUp / PageDown, = / -' },
   { action: 'Flaps extend / retract (fighters: they follow the gear until you use these)', keys: '] or X / [ or Z' },
   { action: 'Brakes (hold)', keys: 'B or Space' },

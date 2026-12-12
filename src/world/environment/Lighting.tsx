@@ -1,3 +1,4 @@
+import { useAir } from '../environment/airContext'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { DirectionalLight, Object3D } from 'three'
@@ -23,6 +24,7 @@ interface LightingProps {
  * key) so the shadow map is rebuilt and the old one disposed.
  */
 export function Lighting({ renderState, profile, timeOfDay, weather = 'clear' }: LightingProps) {
+  const air = useAir()
   const look = environmentFor(timeOfDay, weather)
 
   const { light, target } = useMemo(() => {
@@ -61,6 +63,9 @@ export function Lighting({ renderState, profile, timeOfDay, weather = 'clear' }:
 
   useFrame(() => {
     const p = renderState.position
+    const above = Math.max(0, Math.min(1, (p.y - 1600) / 1000))
+    const sun = look.sunIntensity + above * (environmentFor(timeOfDay).sunIntensity - look.sunIntensity)
+    light.intensity = sun * (1 - 0.87 * air.density)
     const tx = Math.round(p.x / SHADOW_SNAP) * SHADOW_SNAP
     const ty = Math.round(p.y / SHADOW_SNAP) * SHADOW_SNAP
     const tz = Math.round(p.z / SHADOW_SNAP) * SHADOW_SNAP
