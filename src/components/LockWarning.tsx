@@ -22,6 +22,7 @@ export function LockReticle() {
 
   if (unavailable || !view || (!launched && view.lock <= 0)) return null
   const locked = view.lock >= 1
+  const half = 34 - 8 * Math.min(1, view.lock)
   const ready = locked && view.missiles_left > 0 && view.missileWait <= 0 && !launched
   let label = `LOCKING ${Math.min(99, Math.round(view.lock * 100))}%`
   if (locked) label = 'LOCK: press U'
@@ -31,21 +32,22 @@ export function LockReticle() {
 
   return (
     <div className={`lock-reticle${ready ? ' locked' : ''}`}>
-      <svg viewBox="0 0 128 128" width="128" height="128" aria-hidden="true">
-        <circle cx="64" cy="64" r="49" className="lr-track" />
-        <circle cx="64" cy="64" r="49" className="lr-fill" pathLength="100"
-          strokeDasharray="100" strokeDashoffset={100 * (1 - Math.min(1, view.lock))} transform="rotate(-90 64 64)" />
-        <circle cx="64" cy="64" r="55" className="lr-ticks" pathLength="120" strokeDasharray="0.5 2.5" />
-        <g className="lr-brackets">
-          {[0, 90, 180, 270].map((angle) => (
-            <g key={angle} transform={`rotate(${angle} 64 64)`}>
-              <path d="M48 6 A60 60 0 0 1 80 6" strokeWidth="2.5" />
-              <path d="M64 10 V20" strokeWidth="2" />
-              <path d="M59 25 L64 30 L69 25" strokeWidth="2" />
-            </g>
-          ))}
-        </g>
-        <circle cx="64" cy="64" r="2" className="lr-dot" />
+      <svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+        {/* A HUD target-designator box: square corner brackets that close in on the target as the seeker settles, a closed box with a
+            diamond once it has a tone. Thin lines, no decoration. */}
+        {locked ? (
+          <>
+            <rect x={48 - half} y={48 - half} width={half * 2} height={half * 2} className="lr-box" />
+            <path d="M48 41 L55 48 L48 55 L41 48 Z" className="lr-diamond" />
+          </>
+        ) : (
+          <>
+            {[0, 90, 180, 270].map((angle) => (
+              <path key={angle} d={`M${48 - half} ${48 - half + 12} V${48 - half} H${48 - half + 12}`} transform={`rotate(${angle} 48 48)`} className="lr-corner" />
+            ))}
+            <path d="M45 48 H51 M48 45 V51" className="lr-cross" />
+          </>
+        )}
       </svg>
       <div className="lr-caption" role="status">
         {ready ? (

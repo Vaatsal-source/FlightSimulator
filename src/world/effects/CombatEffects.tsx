@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Color, PerspectiveCamera, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
+import { Color, PerspectiveCamera, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three'
 import { onCombat } from '../../state/combatFx'
 import type { AircraftRenderState } from '../../simulation/types'
 import { soloSnapshot, useMultiplayerStore } from '../../state/multiplayerStore'
 import { useAir } from '../environment/airContext'
-import { projectileArt, projectileScale, TRAIL_START } from './projectileArt'
+import { projectileArt, projectileScale } from './projectileArt'
+import { loadMissileGeometry, MISSILE_TAIL } from './missileModel'
 import { spawnBlast } from './blast'
 import { PuffSystem } from './PuffSystem'
 import { HitBurst } from './HitBurst'
@@ -35,13 +36,26 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
   }), [])
   const body = useMemo(() => {
     const geo = projectileArt()
-    const mat = new MeshBasicMaterial({ vertexColors: true })
+    const mat = new MeshLambertMaterial({ vertexColors: true, emissive: 0x30343a })
     const mesh = new InstancedMesh(geo, mat, MAX_MISSILES)
     mesh.frustumCulled = false
     mesh.count = 0
     return { geo, mat, mesh }
   }, [])
-  const st = useMemo(() => ({ back: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), scale: new Vector3(1, 1, 1), acc: 0, tick: 0 }), [])
+  // The real model replaces the painted stand-in once it has loaded.
+  useEffect(() => {
+    let live = true
+    void loadMissileGeometry().then((g) => {
+      if (!live || !g) return
+      const old = body.mesh.geometry
+      body.mesh.geometry = g
+      old.dispose()
+    })
+    return () => {
+      live = false
+    }
+  }, [body])
+  const st = useMemo(() => ({ back: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, tp: -1, combatAt: null as unknown, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), scale: new Vector3(1, 1, 1), acc: 0, tick: 0 }), [])
 
   useEffect(
     () =>
@@ -122,7 +136,6 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
       sys.glow.dispose()
       sys.blast.dispose()
       body.mesh.dispose()
-      body.geo.dispose()
       body.mat.dispose()
     },
     [sys, body],
@@ -149,7 +162,7 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
         st.m.compose(st.pos, st.q, st.scale)
         body.mesh.setMatrixAt(n++, st.m)
         if (emit) {
-          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -TRAIL_START * st.scale.z)
+          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -MISSILE_TAIL * st.scale.z)
           sys.glow.spawn({
             x: tail.x, y: tail.y, z: tail.z, vx: 0, vy: 0, vz: 0,
             size0: 1.85 * st.scale.x, size1: 0.6, life: 0.14, alpha: 0.9,
@@ -178,9 +191,18 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     }
     // Your own aircraft shows its damage: a thin grey trail below 70% integrity, dark smoke below 40% and flames below 25%.
     const store = useMultiplayerStore.getState()
+    // A new aircraft (a respawn, a restart): nothing of the old one's smoke stays, and its damage is judged afresh. The score table
+    // still shows the old health until the server's next update, which would smoke a brand-new aircraft.
+    if (st.tp !== renderState.teleportId) {
+      st.tp = renderState.teleportId
+      st.combatAt = store.combat
+      st.dmgAcc = 0
+      sys.smoke.clear()
+      sys.fire.clear()
+    }
     const mine = store.myId ? store.combat?.entries.find((x) => x.id === store.myId) : undefined
     const integrity = mine?.health ?? 100
-    if (store.mode === 'dogfight' && integrity < 70 && integrity > 0 && !renderState.crashed) {
+    if (store.mode === 'dogfight' && integrity < 70 && integrity > 0 && !renderState.crashed && store.combat !== st.combatAt) {
       st.dmgAcc += dt * (integrity < 25 ? 38 : integrity < 40 ? 24 : 12)
       st.qo.set(renderState.orientation.x, renderState.orientation.y, renderState.orientation.z, renderState.orientation.w)
       st.back.set(0, 0, 1).applyQuaternion(st.qo)

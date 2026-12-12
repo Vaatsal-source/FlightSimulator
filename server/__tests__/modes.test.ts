@@ -353,3 +353,77 @@ describe('online missiles, flares and locks', () => {
     expect(a.last('launch')).toBeUndefined()
   })
 })
+
+describe('dogfight rules: crashes, runways and rooms', () => {
+  const spawn = (airportId: string, runwayEnd: string) => ({ airportId, runwayEnd })
+  const joinAt = (s: SkyServer, name: string, at: { airportId: string; runwayEnd: string }) => {
+    const f = new Fake((c) => s.connect(c, `10.0.0.${name.length}`))
+    f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'f22', token: `tok-${name}`, spawn: at })
+    return f
+  }
+
+  it('a pilot who crashes loses the match: the other one wins at once', () => {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit')
+    clock += 4000
+    a.pose(0, 1000, 0)
+    b.pose(0, 1000, -400)
+    b.send({ t: 'pose', seq: 2, p: { x: 0, y: 0, z: -400 }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: -50, z: 0 }, onGround: true, crashed: true })
+    s.tick()
+    const combat = a.last('combat')!
+    expect(combat.winner).toBe(a.id)
+    expect(combat.entries.find((e) => e.id === b.id)!.deaths).toBe(1)
+  })
+
+  it('alone in the sky a crash decides nothing', () => {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    clock += 4000
+    a.send({ t: 'pose', seq: 1, p: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, onGround: true, crashed: true })
+    s.tick()
+    expect(a.last('combat')?.winner ?? null).toBeNull()
+  })
+
+  it('two pilots may share an airport but not a runway (either end of it)', () => {
+    const s = server('dogfight')
+    const a = joinAt(s, 'Ace', spawn('central', '12'))
+    expect(a.last('welcome')).toBeDefined()
+    const sameEnd = joinAt(s, 'Bandit', spawn('central', '12'))
+    expect(sameEnd.last('error')?.code).toBe('RUNWAY_TAKEN')
+    const otherEnd = joinAt(s, 'Cobra', spawn('central', '30'))
+    expect(otherEnd.last('error')?.code).toBe('RUNWAY_TAKEN')
+    const other = joinAt(s, 'Dingo', spawn('harbor', '09'))
+    expect(other.last('welcome') ?? other.last('error')).toBeDefined()
+  })
+
+  it('private rooms keep pilots apart: same code meets, different code or the public room does not', async () => {
+    const hub = new SkyHub(async () => null)
+    const free = (name: string, room?: string) => {
+      const f = new Fake((c) => hub.connect(c, `2.2.2.${name.length}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'trainer', ...(room ? { room } : {}) })
+      return f
+    }
+    const a = free('Ace', 'ABCD12')
+    const b = free('Bob', 'abcd12')
+    const c = free('Cy', 'ZZZZ99')
+    const d = free('Dee')
+    await new Promise((r) => setTimeout(r, 10))
+    expect(a.last('roster')!.players.map((p) => p.name).sort()).toEqual(['Ace', 'Bob'])
+    expect(b.last('roster')!.players).toHaveLength(2)
+    expect(c.last('roster')!.players.map((p) => p.name)).toEqual(['Cy'])
+    expect(d.last('roster')!.players.map((p) => p.name)).toEqual(['Dee'])
+    expect(hub.playerCount).toBe(4)
+  })
+
+  it('a respawn may move to another runway, but not onto one another pilot starts from', () => {
+    const s = server('dogfight')
+    const a = joinAt(s, 'Ace', spawn('central', '12'))
+    const b = joinAt(s, 'Bandit', spawn('harbor', '09'))
+    b.send({ t: 'respawn', spawn: spawn('central', '30') })
+    expect(b.last('error')?.code).toBe('RUNWAY_TAKEN')
+    a.send({ t: 'respawn', spawn: spawn('central', '12') })
+    expect(a.last('error')).toBeUndefined()
+    expect(a.last('roster')!.players.find((p) => p.name === 'Ace')!.spawn).toEqual(spawn('central', '12'))
+  })
+})

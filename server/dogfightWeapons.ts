@@ -30,8 +30,8 @@ const SEEKER_ARM_S = 0.8
 const FLARE_RELOAD_S = 20
 const FLARE_GAP_S = 0.08
 const FLARE_LIFE_S = 6
-const FLARE_DECOY_CHANCE = 0.3
-const FLARE_DECOY_RANGE_M = 3500
+const FLARE_DECOY_CHANCE = 0.65
+const FLARE_DECOY_RANGE_M = 5000
 /** Most missiles and flares in the air at once (the oldest go first). */
 const MAX_MISSILES = 48
 const MAX_FLARES = 120

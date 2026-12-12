@@ -11,6 +11,7 @@ import { MultiplayerClient, type LocalPose, type SocketFactory } from '../net/cl
 import {
   cleanName,
   DEFAULT_RACE_SETUP,
+  cleanRoomCode,
   parseRaceSetup,
   type RacePhase,
   type RaceSetup,
@@ -35,11 +36,12 @@ import { getAirport } from '../config/airports'
 import { pickAiBase } from '../game/dogfightBase'
 import { useGameStore } from './gameStore'
 import { useTerrainLoad } from './terrainLoad'
+import { runwayKey } from '../game/runwayKey'
 import { useCareerStore } from '../career/careerStore'
 import { getToken } from '../career/neonAuth'
 
 export type MultiplayerStatus = 'idle' | 'connecting' | 'inSky' | 'reconnecting' | 'error'
-export type MultiplayerError = ErrorCode | 'UNREACHABLE' | 'NO_SERVER' | 'DISCONNECTED' | 'BAD_NAME'
+export type MultiplayerError = ErrorCode | 'UNREACHABLE' | 'NO_SERVER' | 'DISCONNECTED' | 'BAD_NAME' | 'BAD_ROOM'
 
 /** How long a leaderboard row flashes after a crash or collision reset its score (ms). */
 export const RESET_FLASH_MS = 1600
@@ -105,6 +107,12 @@ export interface MultiplayerState {
   /** Race rooms: the mode and difficulty this pilot joins (chosen in the lobby, kept for next time). */
   raceSetup: RaceSetup
   setRaceSetup(setup: RaceSetup): void
+  /** The private room code this pilot joins (4 to 8 letters or digits), or '' for the public room of the sky. Kept for next time. */
+  room: string
+  setRoom(room: string): void
+  /** Private room chosen (the code may still be empty while it is being typed). */
+  roomPrivate: boolean
+  setRoomPrivate(on: boolean): void
   /** Dogfight: everyone's health and kills, the kills that win, and the winner once there is one. */
   combat: { target: number; winner: PlayerId | null; entries: CombatEntry[] } | null
   /** Dogfight: the last hit that involved this pilot, for the HUD. */
@@ -135,6 +143,15 @@ export const remotePoses = new RemotePoses()
 const NAME_KEY = 'flysim-mp-name'
 const DIFFICULTY_KEY = 'flysim-dogfight-difficulty'
 const RACE_SETUP_KEY = 'flysim-race-setup'
+const ROOM_KEY = 'flysim-room'
+
+function loadRoom(): string {
+  try {
+    return cleanRoomCode(globalThis.localStorage?.getItem(ROOM_KEY)) ?? ''
+  } catch {
+    return ''
+  }
+}
 const SQUAD_KEY = 'flysim-squad-size'
 
 function loadRaceSetup(): RaceSetup {
@@ -166,6 +183,8 @@ const ERROR_TEXT: Record<MultiplayerError, string> = {
   AUTH_REQUIRED: 'Sign in to play this mode.',
   WRONG_AIRCRAFT: 'This aircraft cannot enter this mode.',
   NAME_TAKEN: 'That pilot name is already in use here. Choose another name.',
+  RUNWAY_TAKEN: 'Another pilot is already starting from that runway. Pick a different runway (the airport can be the same).',
+  BAD_ROOM: 'A room code is 4 to 8 letters or digits.',
   UNREACHABLE: "Can't reach the multiplayer server.",
   NO_SERVER: 'No multiplayer server is configured for this site.',
   DISCONNECTED: 'Lost the connection to the multiplayer server.',
@@ -382,6 +401,18 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     solo: false,
     difficulty: loadDifficulty(),
     raceSetup: loadRaceSetup(),
+    room: loadRoom(),
+    roomPrivate: loadRoom() !== '',
+    setRoomPrivate: (roomPrivate) => set({ roomPrivate }),
+    setRoom: (room) => {
+      const clean = room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+      set({ room: clean })
+      try {
+        globalThis.localStorage?.setItem(ROOM_KEY, clean)
+      } catch {
+        // storage blocked
+      }
+    },
     setRaceSetup: (setup) => {
       set({ raceSetup: setup })
       try {
@@ -459,6 +490,9 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     joinSky: (aircraftId) => {
       const name = cleanName(get().playerName)
       if (!name) return fail('BAD_NAME')
+      const wantsRoom = get().roomPrivate
+      const room = wantsRoom ? cleanRoomCode(get().room) : null
+      if (wantsRoom && !room) return fail('BAD_ROOM')
       const url = serverUrlOverride === undefined ? multiplayerServerUrl() : serverUrlOverride
       if (!url) return fail('NO_SERVER')
       client?.close()
@@ -482,7 +516,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       )
       client = c
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(get().mode === 'dogfight' ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {
@@ -570,7 +604,9 @@ export function sendRespawn(): void {
     publishSolo()
     return
   }
-  client?.sendRespawn()
+  const st = useMultiplayerStore.getState()
+  const g = useGameStore.getState()
+  client?.sendRespawn(st.mode === 'dogfight' ? { airportId: g.airportId, runwayEnd: g.runwayEnd } : undefined)
 }
 
 // ---- Single-player dogfight ---------------------------------------------------------------------------------------------------------
@@ -858,3 +894,10 @@ useGameStore.subscribe((s, prev) => {
   if (mp.status !== 'idle' && mp.status !== 'error') mp.leaveSky()
   else if (mp.connectionLost) useMultiplayerStore.setState({ connectionLost: false, crashReason: null })
 })
+
+/** Dogfight: whether another pilot starts from this runway (either end), so a respawn there would be refused. */
+export function runwayTakenByOther(airportId: string, runwayEnd: string): boolean {
+  const { roster, myId } = useMultiplayerStore.getState()
+  const key = runwayKey(airportId, runwayEnd)
+  return key !== null && roster.some((p) => p.id !== myId && p.spawn && runwayKey(p.spawn.airportId, p.spawn.runwayEnd) === key)
+}

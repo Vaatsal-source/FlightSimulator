@@ -66,8 +66,8 @@ const AI_FLARE_COOLDOWN_S = 2.5
 const AI_FLARES_PER_BURST = 3
 const FLARE_LIFE_S = 6
 const FLARE_DECOY_CHANCE = 0.65
-const PLAYER_FLARE_DECOY_CHANCE = 0.3
-const FLARE_DECOY_RANGE_M = 3500
+const PLAYER_FLARE_DECOY_CHANCE = 0.65
+const FLARE_DECOY_RANGE_M = 5000
 /** The AI's weapons: fewer, and slower to use. */
 /** Points: guns, missiles, a kill, and the loss when an aircraft blows up with its pilot still in it. */
 export const SCORE_GUN_HIT = 5

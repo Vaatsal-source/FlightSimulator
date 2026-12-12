@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getAircraft } from '../config/aircraftCatalog'
+import { getAirport } from '../config/airports'
+import { AirportPicker } from './AirportPicker'
 import { useGameStore } from '../state/gameStore'
-import { holdEject, sendRaceReady, useMultiplayerStore } from '../state/multiplayerStore'
+import { holdEject, runwayTakenByOther, sendRaceReady, useMultiplayerStore } from '../state/multiplayerStore'
 import { clock, renoRace } from '../game/races'
 import { formatTime } from './format'
 import './Multiplayer.css'
@@ -57,6 +59,7 @@ export function Scoreboard() {
   const entries = useMultiplayerStore((s) => s.leaderboard)
   const flashUntil = useMultiplayerStore((s) => s.resetFlashUntil)
   const myId = useMultiplayerStore((s) => s.myId)
+  const room = useMultiplayerStore((s) => (s.roomPrivate ? s.room : ''))
   if (!visible || !myId) return null
 
   const now = performance.now()
@@ -76,7 +79,7 @@ export function Scoreboard() {
     <div className="mp-scoreboard-wrap">
       <section className="panel mp-scoreboard" aria-label="Scoreboard" data-testid="mp-scoreboard">
         <h2>
-          Online · {rows.length} {rows.length === 1 ? 'pilot' : 'pilots'}
+          {room ? `Room ${room}` : 'Online'} · {rows.length} {rows.length === 1 ? 'pilot' : 'pilots'}
         </h2>
         <table className="mp-board">
           <thead>
@@ -132,6 +135,14 @@ export function CrashPanel() {
   const quitToMenu = useGameStore((s) => s.quitToMenu)
   const solo = useMultiplayerStore((s) => s.solo)
   const battleOver = useMultiplayerStore((s) => s.combat?.winner != null)
+  const mode = useMultiplayerStore((s) => s.mode)
+  const roster = useMultiplayerStore((s) => s.roster)
+  const airportId = useGameStore((s) => s.airportId)
+  const runwayEnd = useGameStore((s) => s.runwayEnd)
+  const [choosing, setChoosing] = useState(false)
+  const online = mode === 'dogfight' && !solo
+  // Another pilot starts from the chosen runway: a respawn there is refused (the roster changes as pilots come and go).
+  const taken = online && roster.length > 0 && runwayTakenByOther(airportId, runwayEnd)
   // In a single-player battle that has ended, the verdict panel takes over (BattleVerdict).
   if (!reason || (solo && battleOver)) return null
   const midAir = reason.startsWith('Mid-air collision')
@@ -145,8 +156,24 @@ export function CrashPanel() {
         {!solo && (
           <p className="mp-intro">{midAir ? 'Both pilots crashed and both scores were reset.' : 'Your score was reset.'}</p>
         )}
+        {online && (
+          <div className="mp-respawn-where">
+            <span>
+              Respawn at {getAirport(airportId).name}, runway {runwayEnd}
+            </span>
+            <button type="button" className="btn" aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}>
+              {choosing ? 'Done' : 'Choose where'}
+            </button>
+            {taken && <span className="mp-error" role="alert">Another pilot starts from that runway. Pick a different one (the airport can be the same).</span>}
+            {choosing && (
+              <div className="mp-respawn-picker">
+                <AirportPicker />
+              </div>
+            )}
+          </div>
+        )}
         <div className="menu-buttons">
-          <button type="button" className="btn primary" autoFocus onClick={respawn}>
+          <button type="button" className="btn primary" autoFocus disabled={taken} onClick={respawn}>
             Respawn
           </button>
           <button type="button" className="btn danger" onClick={quitToMenu}>

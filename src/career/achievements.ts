@@ -72,7 +72,64 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'tenAirports', name: 'Island Hopper', description: 'Land at 10 different airports.', group: 'Exploring', xp: 120, progress: stat((s) => s.airportsLanded.length, 10) },
   { id: 'allAirports', name: 'Cartographer', description: 'Land at 30 different airports.', group: 'Exploring', xp: 400, progress: stat((s) => s.airportsLanded.length, 30) },
   { id: 'jobs', name: 'Delivery Pilot', description: 'Finish 10 Free Flight tasks.', group: 'Exploring', xp: 120, progress: stat((s) => s.jobsDone, 10) },
+  // More goals, from the first steps to the long haul.
+  { id: 'hundredFlights', name: 'Road Warrior', description: 'Complete 100 flights.', group: 'Flying', xp: 250, progress: stat((s) => s.flights, 100) },
+  { id: 'fiftyHours', name: 'Half Century', description: 'Fly for 50 hours in total.', group: 'Flying', xp: 350, progress: stat((s) => s.airSeconds / 3600, 50) },
+  { id: 'fiveHundredHours', name: 'Sky Is Home', description: 'Fly for 500 hours in total.', group: 'Flying', xp: 1500, progress: stat((s) => s.airSeconds / 3600, 500) },
+  { id: 'aboveClouds', name: 'Above the Clouds', description: 'Climb above 5,000 m.', group: 'Flying', xp: 40, progress: stat((s) => s.maxAltitudeM, 5000) },
+  { id: 'fastMover', name: 'Fast Mover', description: 'Reach 250 m/s (900 km/h).', group: 'Flying', xp: 60, progress: stat((s) => s.maxSpeedMs, 250) },
+  { id: 'machOnePointFive', name: 'Supersonic Cruiser', description: 'Fly faster than Mach 1.5.', group: 'Flying', xp: 200, progress: stat((s) => s.maxMach, 1.5) },
+  { id: 'mach3', name: 'Mach 3', description: 'Fly faster than Mach 3.', group: 'Flying', xp: 600, progress: stat((s) => s.maxMach, 3) },
+  { id: 'distance5k', name: 'Continental', description: 'Fly 5,000 km in total.', group: 'Flying', xp: 300, progress: stat((s) => s.distanceM / 1000, 5000) },
+  { id: 'distance20k', name: 'Around the World', description: 'Fly 20,000 km in total.', group: 'Flying', xp: 800, progress: stat((s) => s.distanceM / 1000, 20000) },
+
+  { id: 'twentyFiveLandings', name: 'Pattern Work', description: 'Make 25 landings.', group: 'Landing', xp: 100, progress: stat((s) => s.landings, 25) },
+  { id: 'fiveHundredLandings', name: 'Runway Regular', description: 'Make 500 landings.', group: 'Landing', xp: 1000, progress: stat((s) => s.landings, 500) },
+  { id: 'butter25', name: 'Feather Touch', description: 'Make 25 butter landings.', group: 'Landing', xp: 400, progress: stat((s) => s.butterLandings, 25) },
+  { id: 'tenAutolands', name: 'Trust the Machine', description: 'Complete 10 autolands.', group: 'Landing', xp: 150, progress: stat((s) => s.autolands, 10) },
+  { id: 'tenNight', name: 'Night Hawk', description: 'Make 10 night landings.', group: 'Landing', xp: 200, progress: stat((s) => s.nightLandings, 10) },
+  { id: 'tenStorm', name: 'Storm Chaser', description: 'Make 10 landings in poor weather.', group: 'Landing', xp: 200, progress: stat((s) => s.badWeatherLandings, 10) },
+  { id: 'fiveWater', name: 'Water Bird', description: 'Make 5 water landings.', group: 'Landing', xp: 120, progress: stat((s) => s.waterLandings, 5) },
+  { id: 'tenGlider', name: 'Thermal Dancer', description: 'Make 10 glider landings.', group: 'Landing', xp: 150, progress: stat((s) => s.gliderLandings, 10) },
+  { id: 'fighterTen', name: 'Fast Jet Driver', description: 'Make 10 landings in a fighter.', group: 'Landing', xp: 150, progress: stat((s) => s.fighterLandings, 10) },
+  { id: 'carrierFive', name: 'Hook Master', description: 'Land on a carrier 5 times.', group: 'Landing', xp: 300, progress: stat((s) => s.carrierLandings, 5) },
+  { id: 'carrierTwentyFive', name: "Admiral's Favourite", description: 'Land on a carrier 25 times.', group: 'Landing', xp: 800, progress: stat((s) => s.carrierLandings, 25) },
+  { id: 'atcTwentyFive', name: 'Tower Pet', description: 'Land on the runway air traffic control gave you, 25 times.', group: 'Landing', xp: 300, progress: stat((s) => s.atcLandings, 25) },
+
+  { id: 'twentyFiveMissions', name: 'Reliable Hand', description: 'Complete 25 missions.', group: 'Missions', xp: 350, progress: stat(totalMissions, 25) },
+  { id: 'hundredMissions', name: 'Legend of the Roster', description: 'Complete 100 missions.', group: 'Missions', xp: 1500, progress: stat(totalMissions, 100) },
+  { id: 'medevacTwenty', name: 'Angel of the Skies', description: 'Complete 20 medevac missions.', group: 'Missions', xp: 600, progress: stat((s) => s.missionsDone.medevac, 20) },
+  { id: 'gateTen', name: 'Gate Master', description: 'Fly 10 gate-to-gate passenger flights.', group: 'Missions', xp: 500, progress: stat((s) => s.missionsDone.gatePassenger, 10) },
+  { id: 'soaring3', name: 'Thermal Rider', description: 'Complete 3 soaring tasks.', group: 'Missions', xp: 150, progress: stat((s) => s.missionsDone.soaring, 3) },
+  { id: 'survey3', name: 'Surveyor', description: 'Complete 3 aerial surveys.', group: 'Missions', xp: 150, progress: stat((s) => s.missionsDone.aerialSurvey, 3) },
+  { id: 'seaCharter3', name: 'Sea Captain', description: 'Complete 3 sea charters.', group: 'Missions', xp: 150, progress: stat((s) => s.missionsDone.seaCharter, 3) },
+  { id: 'patrol3', name: 'Sentinel', description: 'Complete 3 air patrols.', group: 'Missions', xp: 200, progress: stat((s) => s.missionsDone.airPatrol, 3) },
+  { id: 'strike3', name: 'Precision Strike', description: 'Complete 3 strike runs.', group: 'Missions', xp: 250, progress: stat((s) => s.missionsDone.strikeRun, 3) },
+  { id: 'recon3', name: 'Shadow Recon', description: 'Complete 3 recon missions.', group: 'Missions', xp: 250, progress: stat((s) => s.missionsDone.recon, 3) },
+  { id: 'missionAce', name: 'Near Perfect', description: 'Score 900 or more on any mission.', group: 'Missions', xp: 250, progress: (p) => ({ value: Math.max(0, ...Object.entries(p.bests).filter(([k]) => k.startsWith('mission:')).map(([, v]) => v)), target: 900 }) },
+
+  { id: 'raceWinFive', name: 'Podium Regular', description: 'Win 5 air races.', group: 'Racing', xp: 400, progress: stat((s) => s.racesWon, 5) },
+  { id: 'raceFinishTwentyFive', name: 'Pylon Veteran', description: 'Finish 25 races.', group: 'Racing', xp: 500, progress: stat((s) => s.racesFinished, 25) },
+  { id: 'raceWinTwentyFive', name: 'Air Race Legend', description: 'Win 25 air races.', group: 'Racing', xp: 1000, progress: stat((s) => s.racesWon, 25) },
+
+  { id: 'kills10', name: 'Double Ace', description: 'Shoot down 10 opponents.', group: 'Combat', xp: 500, progress: stat((s) => s.dogfightKills, 10) },
+  { id: 'kills25', name: 'Ace of Aces', description: 'Shoot down 25 opponents.', group: 'Combat', xp: 800, progress: stat((s) => s.dogfightKills, 25) },
+  { id: 'kills100', name: 'Hundred Kills', description: 'Shoot down 100 opponents.', group: 'Combat', xp: 2000, progress: stat((s) => s.dogfightKills, 100) },
+  { id: 'wins5', name: 'Dogfight Champion', description: 'Win 5 dogfight matches.', group: 'Combat', xp: 500, progress: stat((s) => s.dogfightWins, 5) },
+  { id: 'wins25', name: 'Undefeated', description: 'Win 25 dogfight matches.', group: 'Combat', xp: 1500, progress: stat((s) => s.dogfightWins, 25) },
+  { id: 'afPoints500', name: 'Service Ribbon', description: 'Earn 500 military points.', group: 'Combat', xp: 100, progress: stat((s) => s.airForcePoints, 500) },
+  { id: 'afPoints5000', name: 'Distinguished Service', description: 'Earn 5,000 military points.', group: 'Combat', xp: 600, progress: stat((s) => s.airForcePoints, 5000) },
+
+  { id: 'twentyTypes', name: 'Aircraft Connoisseur', description: 'Fly 20 different aircraft.', group: 'Exploring', xp: 300, progress: stat((s) => s.aircraftFlown.length, 20) },
+  { id: 'twentyAirports', name: 'Frequent Visitor', description: 'Land at 20 different airports.', group: 'Exploring', xp: 250, progress: stat((s) => s.airportsLanded.length, 20) },
+  { id: 'jobsFifty', name: 'Courier', description: 'Finish 50 Free Flight tasks.', group: 'Exploring', xp: 400, progress: stat((s) => s.jobsDone, 50) },
+  { id: 'companyPilot', name: 'Company Pilot', description: 'Earn 1,000 bonus XP flying for an airline.', group: 'Exploring', xp: 200, progress: stat((s) => s.airlineBonusXp, 1000) },
 ]
+
+export type TrophyTier = 'bronze' | 'silver' | 'gold' | 'platinum'
+
+/** Every achievement is also a trophy; its tier follows how much it pays. */
+export const trophyTier = (a: Achievement): TrophyTier => (a.xp >= 600 ? 'platinum' : a.xp >= 250 ? 'gold' : a.xp >= 100 ? 'silver' : 'bronze')
 
 export const isUnlocked = (p: PlayerProgress, a: Achievement): boolean => a.id in p.achievements
 

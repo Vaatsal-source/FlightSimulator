@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, type BufferGeometry, type Material, type Mesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CARRIER_DECK, CARRIER_WIDEN, CATAPULT, type CarrierShip } from '../../config/carrier'
+import { ARRESTING_GEAR, CARRIER_DECK, CATAPULT_LANES, CARRIER_WIDEN, CATAPULT, type CarrierShip } from '../../config/carrier'
 import type { AircraftRenderState } from '../../simulation/types'
 import { createAircraftRig } from '../aircraft'
 import type { AircraftRig } from '../aircraft/rigTypes'
@@ -121,8 +121,24 @@ export function Carrier({ ship, drawDistance = DRAW_DISTANCE }: { ship: CarrierS
     for (let z = -half + 30; z < half - 20; z += 26) dashes.push([0, 0.06, z])
     place(dash, white, dashes)
     // The catapult track: a dark slot from the holding point to the end of the shot.
-    place(slot, slotMat, [[0, 0.08, -half + CATAPULT.start + CATAPULT.length / 2]])
+    // Three tracks from each end of the deck: toward the bow from the stern end, and toward the stern from the bow end.
+    place(slot, slotMat, Object.values(CATAPULT_LANES).flatMap((x): [number, number, number][] => [[x, 0.08, -half + CATAPULT.start + CATAPULT.length / 2], [-x, 0.08, half - CATAPULT.start - CATAPULT.length / 2]]))
     place(bar, white, [[0, 0.06, -half + 8], [0, 0.06, half - 8]])
+    // The arresting wires: four cables across the landing lane, the first where the wires begin and the last where they end (a hook
+    // that touches down anywhere between them is caught), each with a marker lamp at both ends so they can be seen on the approach.
+    const wireGeo = new BoxGeometry(48, 0.07, 0.45)
+    const wireMat = new MeshBasicMaterial({ color: 0xffa21a, toneMapped: false, fog: false })
+    const wireLamp = new BoxGeometry(0.9, 0.35, 0.9)
+    disposables.push(wireGeo, wireMat, wireLamp)
+    const wires: [number, number, number][] = []
+    const wireEnds: [number, number, number][] = []
+    for (let i = 0; i < 4; i++) {
+      const z = -half + ARRESTING_GEAR.from + ((ARRESTING_GEAR.to - ARRESTING_GEAR.from) * i) / 3
+      wires.push([0, 0.1, z])
+      wireEnds.push([-25, 0.2, z], [25, 0.2, z])
+    }
+    place(wireGeo, wireMat, wires)
+    place(wireLamp, wireMat, wireEnds)
     // Edge lights: green on the starboard side, red on the port side (the bow is +z, port is +x), amber across the stern.
     const w = CARRIER_DECK.width / 2 - 1
     const edge = (sign: number) => {

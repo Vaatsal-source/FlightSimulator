@@ -16,7 +16,7 @@
 import { createServer, type Server } from 'node:http'
 import { isIP } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { MAX_MESSAGE_BYTES, SERVER_TICK_HZ } from '../src/net/protocol'
+import { encode, MAX_MESSAGE_BYTES, SERVER_TICK_HZ } from '../src/net/protocol'
 import { createApi } from './api'
 import { FileStore, MemoryStore, NameTakenError, type PlayerStore } from './store'
 import { PgStore } from './pgStore'
@@ -36,6 +36,9 @@ const MAX_CONNECTIONS = 2_000
 const MAX_CONNECTIONS_PER_IP = 16
 /** A client this far behind on reading its snapshots is dropped instead of buffering forever. */
 const MAX_BUFFERED_BYTES = 256 * 1024
+/** Private rooms alive at once, and how long an empty one is kept (a pilot who reloads the page can come back). */
+const MAX_PRIVATE_ROOMS = 200
+const PRIVATE_ROOM_GRACE_MS = 60_000
 
 /**
  * The key the rate limits count by. Behind a trusted proxy, the address the
@@ -92,11 +95,27 @@ export class SkyHub {
       dogfight: new SkyServer({ mode: 'dogfight', verifyToken: verify, tokenRefused, nameReserved }),
     }
     this.makeRaceRoom = (race) => new SkyServer({ mode: 'race', race, verifyToken: verify, tokenRefused, nameReserved })
+    this.makePrivateRoom = (mode, race) => new SkyServer({ mode, ...(race ? { race } : {}), verifyToken: verify, tokenRefused, nameReserved })
   }
 
   /** The other race rooms (a mode and a difficulty each), made when the first pilot asks for one; the default room is skies.race. */
   private readonly raceRooms = new Map<string, SkyServer>()
   private readonly makeRaceRoom: (race: RaceSetup) => SkyServer
+  private readonly makePrivateRoom: (mode: SkyMode, race?: RaceSetup) => SkyServer
+
+  /** Private rooms, made when the first pilot with a code arrives and dropped a minute after the last one leaves. */
+  private readonly privateRooms = new Map<string, { sky: SkyServer; emptySince: number | null }>()
+
+  private privateSky(mode: SkyMode, race: RaceSetup | undefined, room: string): SkyServer | null {
+    const key = `${mode}:${mode === 'race' && race ? `${race.mode}:${race.difficulty}` : ''}:${room}`
+    let entry = this.privateRooms.get(key)
+    if (!entry) {
+      if (this.privateRooms.size >= MAX_PRIVATE_ROOMS) return null
+      entry = { sky: this.makePrivateRoom(mode, mode === 'race' ? race ?? DEFAULT_RACE_SETUP : undefined), emptySince: null }
+      this.privateRooms.set(key, entry)
+    }
+    return entry.sky
+  }
 
   private raceSky(race: RaceSetup | undefined): SkyServer {
     if (!race || (race.mode === DEFAULT_RACE_SETUP.mode && race.difficulty === DEFAULT_RACE_SETUP.difficulty)) return this.skies.race
@@ -109,6 +128,7 @@ export class SkyHub {
   get playerCount(): number {
     let rooms = 0
     for (const r of this.raceRooms.values()) rooms += r.playerCount
+    for (const r of this.privateRooms.values()) rooms += r.sky.playerCount
     return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount + rooms
   }
 
@@ -136,7 +156,14 @@ export class SkyHub {
               }
             }
             // A frame that is not a hello still goes to a sky, which answers or counts it as a bad message.
-            target = (mode === 'race' ? this.raceSky(msg?.t === 'hello' ? msg.race : undefined) : this.skies[mode]).connect(conn, ip)
+            const room = msg?.t === 'hello' ? msg.room : undefined
+            const sky = room ? this.privateSky(mode, msg?.t === 'hello' ? msg.race : undefined, room) : mode === 'race' ? this.raceSky(msg?.t === 'hello' ? msg.race : undefined) : this.skies[mode]
+            if (!sky) {
+              conn.send(encode({ t: 'error', code: 'SERVER_FULL', message: 'Too many private rooms right now' }))
+              conn.close()
+              return
+            }
+            target = sky.connect(conn, ip)
           }
           target.onMessage(raw)
         })
@@ -156,6 +183,13 @@ export class SkyHub {
   tick(): void {
     for (const sky of Object.values(this.skies)) sky.tick()
     for (const sky of this.raceRooms.values()) sky.tick()
+    const now = Date.now()
+    for (const [key, entry] of this.privateRooms) {
+      entry.sky.tick()
+      if (entry.sky.playerCount > 0) entry.emptySince = null
+      else if (entry.emptySince === null) entry.emptySince = now
+      else if (now - entry.emptySince > PRIVATE_ROOM_GRACE_MS) this.privateRooms.delete(key)
+    }
   }
 }
 

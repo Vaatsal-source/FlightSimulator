@@ -643,3 +643,18 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .dogfight-board .pilot-avatar { margin-right: 6px; vertical-align: middle; }
 .dogfight-board .board-rank .rank-badge { flex: none; }
 .forfeit-task { position: absolute; right: 12px; top: 96px; z-index: 6; pointer-events: auto; border-color: rgba(255, 110, 110, 0.5); }
+.mp-room { display: flex; gap: 8px; align-items: center; margin-top: 6px; } .mp-room .mp-input { text-transform: uppercase; letter-spacing: 0.2em; font-weight: 700; max-width: 11ch; }
+.carrier-banner { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); z-index: 9; pointer-events: none; padding: 12px 34px; border: 2px solid; border-radius: 6px; background: rgba(6, 18, 12, 0.82); font-weight: 800; font-size: 2rem; letter-spacing: 0.18em; text-transform: uppercase; animation: carrier-pop 3.5s ease-out forwards; }
+.carrier-banner.trap { color: #7dff9f; border-color: #7dff9f; }
+.carrier-banner.bolter { color: #ffc048; border-color: #ffc048; background: rgba(24, 14, 4, 0.82); }
+@keyframes carrier-pop { 0% { opacity: 0; transform: translateX(-50%) scale(1.25); } 8% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.trophy-case { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; }
+.trophy { padding: 4px 12px; border-radius: 999px; border: 1px solid; font-weight: 700; font-size: 0.85rem; text-transform: capitalize; }
+.trophy.bronze, .trophy-icon.bronze { color: #cd7f32; border-color: #cd7f32; }
+.trophy.silver, .trophy-icon.silver { color: #c8d0d8; border-color: #c8d0d8; }
+.trophy.gold, .trophy-icon.gold { color: #ffd24a; border-color: #ffd24a; }
+.trophy.platinum, .trophy-icon.platinum { color: #7fe8ff; border-color: #7fe8ff; }
+.trophy-icon { filter: grayscale(1) opacity(0.45); }
+.trophy-icon.won { filter: none; }
+.catapult-choice { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); z-index: 10; pointer-events: auto; padding: 14px 20px; display: grid; gap: 8px; text-align: center; }
+.catapult-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }

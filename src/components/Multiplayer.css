@@ -163,3 +163,4 @@
 .dg-map span { font-size: 0.78rem; line-height: 1.4; color: var(--text-dim); }
 .dg-map:disabled { opacity: 0.6; cursor: default; }
 .solo-fields { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+.mp-respawn-where { display: grid; gap: 8px; justify-items: start; margin: 8px 0; } .mp-respawn-picker { max-height: 55vh; overflow: auto; width: min(900px, 90vw); }

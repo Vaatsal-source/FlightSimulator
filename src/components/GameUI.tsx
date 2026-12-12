@@ -7,6 +7,7 @@ import { useTelemetry } from '../state/telemetry'
 import { WIND_SETTINGS } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
+import { CarrierBanner, CatapultChoice } from './CarrierBanner'
 import { ForfeitTask, FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
 import { SocialToast } from './Social'
@@ -651,6 +652,8 @@ export function GameUI() {
             </div>
           )}
           <ForfeitTask />
+          <CarrierBanner />
+          <CatapultChoice />
           {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && !inOnlineRace && <FreeJobs />}
           {online && <MultiplayerHud />}
           {!inOnlineRace && <AtcController />}

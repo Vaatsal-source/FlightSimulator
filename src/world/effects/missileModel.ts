@@ -1,0 +1,31 @@
+/**
+ * The missile as drawn in flight: public/models/missile.glb, baked by scripts/prepare-missile.mjs from the Martlet display model
+ * (one welded mesh with its paint in vertex colours, nose along -Z, 6 m long). Loaded once and shared; the painted fallback in
+ * projectileArt.ts shows until it arrives or if it cannot load.
+ */
+import { BufferGeometry, type Mesh } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+
+/** Where the nozzle is behind the model's centre (m): the smoke and flame start here. */
+export const MISSILE_TAIL = 3
+
+let cache: Promise<BufferGeometry | null> | null = null
+
+export function loadMissileGeometry(): Promise<BufferGeometry | null> {
+  cache ??= new GLTFLoader()
+    .loadAsync(`${import.meta.env.BASE_URL}models/missile.glb`)
+    .then((gltf) => {
+      let geo: BufferGeometry | null = null
+      gltf.scene.traverse((o) => {
+        const m = o as Mesh
+        if (!geo && m.isMesh) geo = m.geometry
+      })
+      if (geo) (geo as BufferGeometry).computeVertexNormals()
+      return geo
+    })
+    .catch((err) => {
+      console.warn('Missile model failed to load; using the painted fallback', err)
+      return null
+    })
+  return cache
+}

@@ -25,8 +25,10 @@ import { leagueScore } from '../game/races'
 import { AirMass } from '../simulation/airMass'
 import { newTurnaround, type GateServices } from '../game/gateServices'
 import { ArrivalOps, planArrivalRoute } from '../game/arrivalOps'
-import { AIRPORTS } from '../config/airports'
-import { ARRESTING_GEAR, CARRIER_DECK, CATAPULT, carrierAt, isCarrierId, onCarrierDeck } from '../config/carrier'
+import { AIRPORTS, getAirport } from '../config/airports'
+import { announceCarrier, useCarrierStore } from '../state/carrierStore'
+import type { CarrierShip } from '../config/carrier'
+import { ARRESTING_GEAR, CARRIER_DECK, CATAPULT, CATAPULT_LANES, carrierAt, isCarrierId, onCarrierDeck } from '../config/carrier'
 import { fxBus } from '../state/fxBus'
 import { Wreck, classifyCrash } from '../simulation/wreck'
 import { GroundTraffic, type TrafficPose } from '../game/groundTraffic'
@@ -320,6 +322,14 @@ export class FlightSession {
     }
     this.mode = mode
     this.arrested = false
+    this.carrierApproach = false
+    this.bolterSaid = false
+    this.airborneFor = 0
+    this.deckFlying = false
+    this.deckLanded = false
+    this.deckStopFor = null
+    this.spotShip = null
+    useCarrierStore.setState({ askSpot: false, spotPick: null })
     this.place = place
     // Wind first, so an airborne spawn keeps its airspeed.
     this.air.reset()
@@ -1053,7 +1063,9 @@ export class FlightSession {
       const ship = carrierAt(st.position.x, st.position.z, 300)
       if (!ship) this.launchArmed = false
       else {
-        const along = (st.position.x - ship.deckCenter.x) * ship.fwd.x + (st.position.z - ship.deckCenter.z) * ship.fwd.z
+        // Along the direction of the launch (the ship's heading, or the other way when launching from the bow end).
+        const d = headingVector(getRunwayEnd(this.place.airportId, this.place.runwayEnd).headingDeg)
+        const along = (st.position.x - ship.deckCenter.x) * d.x + (st.position.z - ship.deckCenter.z) * d.z
         if (along >= CARRIER_DECK.length / 2 - LAUNCH_EDGE_LEAD) {
           this.launchArmed = false
           this.launchAssistUntil = st.simTime + LAUNCH_ASSIST_SECONDS
@@ -1117,6 +1129,8 @@ export class FlightSession {
     }
     this.keyboard.syncGear(this.physics.state.controls.gear)
     this.updateArrestingGear(dt)
+    this.updateCatapultSpot(dt)
+    this.answerSpot()
     this.updateCatapult(dt)
     this.updateStrike(dt)
     this.challenge.update(this.physics.state, dt)
@@ -1217,22 +1231,124 @@ export class FlightSession {
     v.z += d.z * cat.accel * dt
   }
 
+  /** After a landing on a carrier: in the air since it last left a deck, landed on one, and how long it has stood still there (s). */
+  private deckFlying = false
+  private deckLanded = false
+  private deckStopFor: number | null = null
+
+  /**
+   * A landing on any carrier ends with the deck crew spotting the aircraft on the catapult: a few seconds after it has stopped it is
+   * moved to the holding point of that ship's catapult with the brake held, so the next take-off is a catapult launch (full throttle,
+   * then L), as after a spawn on the deck.
+   */
+  private updateCatapultSpot(dt: number): void {
+    const s = this.physics.state
+    if (!s.onGround) {
+      if (this.airborneFor > 3) this.deckFlying = true
+      this.deckStopFor = null
+      return
+    }
+    const ship = carrierAt(s.position.x, s.position.z)
+    if (!ship || this.catapult) {
+      this.deckLanded = false
+      this.deckStopFor = null
+      return
+    }
+    if (this.deckFlying) {
+      this.deckFlying = false
+      this.deckLanded = true
+    }
+    if (!this.deckLanded) return
+    // Three seconds after it has stopped (or the wire has brought it to a halt), even if the engine then pushes it on again.
+    if (this.deckStopFor === null && s.groundSpeed < 1.5) this.deckStopFor = 3
+    if (this.deckStopFor === null) return
+    this.deckStopFor -= dt
+    if (this.deckStopFor > 0) return
+    this.deckLanded = false
+    this.deckStopFor = null
+    // Ask which catapult to spot it on; the answer is taken in the steps that follow.
+    this.spotShip = ship
+    const ends = runwayEnds(getAirport(ship.id)).sort((a, b) => Math.abs(((a.headingDeg - ship.headingDeg + 540) % 360) - 180) - Math.abs(((b.headingDeg - ship.headingDeg + 540) % 360) - 180))
+    useCarrierStore.setState({ askSpot: true, spotEnds: ends.map((e) => e.designator), spotPick: null })
+  }
+
+  private spotShip: CarrierShip | null = null
+
+  /** The pilot's answer to the deck crew: move to the chosen catapult, or stay put. */
+  private answerSpot(): void {
+    const ship = this.spotShip
+    if (!ship) return
+    const c = useCarrierStore.getState()
+    const s = this.physics.state
+    // Left the deck (or crashed) without answering: the question lapses.
+    if (!carrierAt(s.position.x, s.position.z) || !s.onGround || s.crashed) {
+      this.spotShip = null
+      useCarrierStore.setState({ askSpot: false, spotPick: null })
+      return
+    }
+    if (!c.spotPick) return
+    const pick = c.spotPick
+    this.spotShip = null
+    useCarrierStore.setState({ askSpot: false, spotPick: null })
+    if (pick === 'stay') return
+    const end = runwayEnds(getAirport(ship.id)).find((e) => e.designator === pick.end)
+    if (!end) return
+    const place = { airportId: ship.id, runwayEnd: end.designator }
+    this.place = place
+    const simTime = s.simTime
+    const spawn = this.spawnAt('freeFlight', place)
+    // Port and starboard are the pilot's: launching toward the stern turns them round.
+    const sign = Math.abs(((end.headingDeg - ship.headingDeg + 540) % 360) - 180) < 5 ? 1 : -1
+    const off = CATAPULT_LANES[pick.lane] * sign
+    spawn.position = { ...spawn.position, x: spawn.position.x + ship.left.x * off, z: spawn.position.z + ship.left.z * off }
+    this.physics.reset(spawn)
+    const p = this.physics.state
+    p.simTime = simTime
+    this.syncKeyboard()
+    this.catapult = { phase: 'ready', startX: p.position.x, startZ: p.position.z, speed: 0, accel: 0 }
+    this.parkingBrake = true
+    this.renderState.teleportId++
+    this.captureMotion()
+    useAutopilotStore.setState({ message: 'Spotted on the catapult: full throttle, then press L to launch' })
+  }
+
   /** The carrier's arresting wires: a touchdown in their zone is caught and stopped; a touchdown past them is a bolter. */
   private arrested = false
+  /** In the air since it last touched a deck: the next touchdown is a landing, not a take-off roll (which must not meet the wires). */
+  private carrierApproach = false
+  private bolterSaid = false
+  private airborneFor = 0
   private updateArrestingGear(dt: number): void {
     const s = this.physics.state
     const v = s.velocity
-    // Whichever ship is under the wheels, not only the one the flight started on.
-    const ship = s.onGround && !this.physics.previousState.onGround ? carrierAt(s.position.x, s.position.z) : null
-    if (ship) {
-      const along = (s.position.x - ship.deckCenter.x) * ship.fwd.x + (s.position.z - ship.deckCenter.z) * ship.fwd.z + CARRIER_DECK.length / 2
+    // A landing needs a real flight first: well above the deck for a few seconds (not the settling of a fresh spawn, or a hop).
+    if (!s.onGround) {
+      this.airborneFor = s.heightAboveGround > 15 ? this.airborneFor + dt : 0
+      if (this.airborneFor > 3) this.carrierApproach = true
+      this.bolterSaid = false
+    } else {
+      this.airborneFor = 0
+    }
+    if (this.catapult) this.carrierApproach = false
+    if (s.onGround && this.carrierApproach && !this.arrested) {
+      // Whichever ship is under the wheels (not only the one the flight started on). The hook catches a wire anywhere in the zone, on
+      // the touchdown or later in the roll; running out of wires at speed is a bolter.
+      const ship = carrierAt(s.position.x, s.position.z)
       const speed = Math.hypot(v.x, v.z)
-      if (speed > ARRESTING_GEAR.minSpeed && along > ARRESTING_GEAR.from && along < ARRESTING_GEAR.to) {
-        this.arrested = true
-        useAutopilotStore.setState({ message: 'Wire caught: arrested landing' })
-      } else if (speed > ARRESTING_GEAR.minSpeed) {
-        useAutopilotStore.setState({ message: 'Bolter: missed the wires, throttle up and go around' })
-      }
+      if (!ship) this.carrierApproach = false
+      else if (speed > ARRESTING_GEAR.minSpeed) {
+        const along = (s.position.x - ship.deckCenter.x) * ship.fwd.x + (s.position.z - ship.deckCenter.z) * ship.fwd.z + CARRIER_DECK.length / 2
+        if (along > ARRESTING_GEAR.from && along < ARRESTING_GEAR.to) {
+          this.arrested = true
+          this.carrierApproach = false
+          useAutopilotStore.setState({ message: 'Wire caught: arrested landing' })
+          announceCarrier('trap')
+        } else if (along >= ARRESTING_GEAR.to && !this.bolterSaid) {
+          this.bolterSaid = true
+          useAutopilotStore.setState({ message: 'Bolter: missed the wires, throttle up and go around' })
+          announceCarrier('bolter')
+        }
+      } else this.carrierApproach = false
     }
     if (!this.arrested) return
     if (!s.onGround || !onCarrierDeck(s.position.x, s.position.z)) {

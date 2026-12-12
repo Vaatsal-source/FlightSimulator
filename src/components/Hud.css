@@ -416,20 +416,9 @@
 @keyframes hit-fade { from { opacity: 1; } to { opacity: 0; } }
 .lock-warning { position: absolute; left: 50%; top: 118px; transform: translateX(-50%); z-index: 8; pointer-events: none; padding: 6px 16px; border: 2px solid; border-radius: 6px; background: rgba(20, 6, 4, 0.72); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.14em; white-space: nowrap; text-align: center; }
 .lock-reticle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 8; pointer-events: none; display: grid; justify-items: center; gap: 2px; color: #ffc048; font-weight: 800; font-size: 0.78rem; letter-spacing: 0.12em; text-shadow: 0 0 4px #000; }
-.lock-reticle svg {
-  width: clamp(96px, 16vmin, 144px);
-  height: auto;
-  fill: none;
-  stroke: currentColor;
-  filter: drop-shadow(0 1px 2px #00121f);
-}
-.lock-reticle .lr-track { stroke: #071724a8; stroke-width: 5; }
-.lock-reticle .lr-fill { stroke-width: 3; stroke-linecap: round; }
-.lock-reticle .lr-ticks { stroke-width: 3; opacity: 0.78; }
-.lock-reticle .lr-dot { fill: currentColor; stroke: #071724; }
-.lock-reticle .lr-brackets { transform-origin: center; stroke-linejoin: round; }
-.lock-reticle.locked { color: #71ffca; }
-.lock-reticle.locked .lr-brackets { transform: scale(0.83); }
+.lock-reticle svg { width: clamp(80px, 13vmin, 110px); height: auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: butt; stroke-linejoin: miter; }
+.lock-reticle .lr-diamond { fill: none; }
+.lock-reticle.locked { color: #7dff9f; }
 .lock-reticle .lr-caption {
   position: absolute;
   top: calc(100% + 4px);
@@ -455,8 +444,6 @@
 .lock-reticle button:hover { background: #7dff9f22; }
 @media (pointer: coarse) { .lock-reticle button { min-height: 44px; } }
 @media (prefers-reduced-motion: no-preference) {
-  .lock-reticle .lr-fill { transition: stroke-dashoffset 90ms linear; }
-  .lock-reticle .lr-brackets { transition: transform 180ms ease-out; }
   .lock-reticle { transition: color 150ms; }
 }
 .lock-warning small { display: block; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; opacity: 0.85; }

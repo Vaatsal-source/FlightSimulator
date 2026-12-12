@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ACHIEVEMENTS, isUnlocked } from '../career/achievements'
+import { ACHIEVEMENTS, isUnlocked, trophyTier, type TrophyTier } from '../career/achievements'
 import { useCareerStore } from '../career/careerStore'
 import { CERTIFICATIONS, certificationProgress, holds } from '../career/certifications'
 import { MAX_LEVEL, levelProgress, rankFor, rankLevel, rankProgress, RANKS } from '../career/ranks'
@@ -305,6 +305,15 @@ export function CareerScreen() {
       )}
 
       {tab === 'achievements' && (
+        <div className="trophy-case" aria-label="Trophy case">
+          {(['bronze', 'silver', 'gold', 'platinum'] as TrophyTier[]).map((tier) => (
+            <span key={tier} className={`trophy ${tier}`}>
+              🏆 {ACHIEVEMENTS.filter((a) => trophyTier(a) === tier && isUnlocked(progress, a)).length}/{ACHIEVEMENTS.filter((a) => trophyTier(a) === tier).length} {tier}
+            </span>
+          ))}
+        </div>
+      )}
+      {tab === 'achievements' && (
         <ul className="career-list">
           {ACHIEVEMENTS.map((a) => {
             const done = isUnlocked(progress, a)
@@ -312,7 +321,7 @@ export function CareerScreen() {
             return (
               <li key={a.id} className={`panel ${done ? 'done' : ''}`}>
                 <h3>
-                  {a.name} <span className="career-badge">{done ? 'Unlocked' : `+${a.xp} XP`}</span>
+                  <span className={`trophy-icon ${trophyTier(a)}${done ? ' won' : ''}`} aria-hidden="true">🏆</span> {a.name} <span className="career-badge">{done ? 'Unlocked' : `+${a.xp} XP`}</span>
                 </h3>
                 <p className="note">{a.description}</p>
                 {!done && <Bar fraction={p.target ? p.value / p.target : 0} />}

@@ -27,11 +27,13 @@ import {
   type RacePhase,
   type RaceSetup,
   type RosterEntry,
+  type SpawnPick,
   type ServerMessage,
   type SkyMode,
 } from '../src/net/protocol'
 import { isFighter } from '../src/config/aircraftCatalog'
 import { getAirport } from '../src/config/airports'
+import { runwayKey } from '../src/game/runwayKey'
 import { renoRace, RACE_AIRCRAFT, type RaceGate } from '../src/game/races'
 import { rotateVec } from '../src/simulation/math'
 import type { AircraftId } from '../src/config/aircraftCatalog'
@@ -105,6 +107,9 @@ const RACE_COUNTDOWN_MS = 5000
 
 interface Player {
   id: string
+  /** Dogfight: the physical runway this pilot starts from (both ends of a runway are one), or null when not told. */
+  runwayKey: string | null
+  spawn: SpawnPick | null
   conn: Connection
   ip: string
   joined: boolean
@@ -243,6 +248,8 @@ export class SkyServer {
       tickPos: null,
       graceUntil: 0,
       suspectUntil: 0,
+      runwayKey: null,
+      spawn: null,
       lastRespawnAt: -Infinity,
       awaitingRespawn: false,
       crashCounted: false,
@@ -354,6 +361,14 @@ export class SkyServer {
         // One pilot per name in a sky, and a guest cannot take a registered pilot's name.
         const key = name.trim().toLowerCase()
         if (this.players.some((o) => o.joined && o.name.trim().toLowerCase() === key) || (!signedIn && this.nameReserved?.(name))) return this.error(p, 'NAME_TAKEN', 'That pilot name is already in use')
+        // Dogfight: two pilots never take off from the same runway (the airport may be shared).
+        if (this.mode === 'dogfight' && msg.spawn) {
+          const key = runwayKey(msg.spawn.airportId, msg.spawn.runwayEnd)
+          if (!key) return this.error(p, 'BAD_MESSAGE', 'Unknown runway')
+          if (this.players.some((o) => o.joined && o.runwayKey === key)) return this.error(p, 'RUNWAY_TAKEN', 'Another pilot starts from that runway, choose a different one')
+          p.runwayKey = key
+          p.spawn = msg.spawn
+        }
         this.enter(p, name, msg.aircraftId, now)
         return
       }
@@ -397,6 +412,7 @@ export class SkyServer {
             p.crashCounted = true
             this.resetScore(p)
             this.sendLeaderboard()
+            if (this.mode === 'dogfight') this.crashLoses(p, now)
           }
         } else if (prev && !prev.crashed && now >= p.suspectUntil) {
           this.detectPhase(p, prev, next)
@@ -409,7 +425,17 @@ export class SkyServer {
         if (!p.joined) return this.error(p, 'NOT_JOINED', 'Join the sky first')
         const afterCrash = p.awaitingRespawn || p.pose === null || p.pose.crashed
         // Without a crash, a respawn can't be spammed to stay permanently immune.
-        if (!afterCrash && now - p.lastRespawnAt < RESPAWN_COOLDOWN_MS) return
+                if (!afterCrash && now - p.lastRespawnAt < RESPAWN_COOLDOWN_MS) return
+        // Dogfight: a respawn may pick another runway, but never one another pilot starts from.
+        let moved = false
+        if (this.mode === 'dogfight' && msg.spawn) {
+          const key = runwayKey(msg.spawn.airportId, msg.spawn.runwayEnd)
+          if (!key) return this.error(p, 'BAD_MESSAGE', 'Unknown runway')
+          if (this.players.some((o) => o !== p && o.joined && o.runwayKey === key)) return this.error(p, 'RUNWAY_TAKEN', 'Another pilot starts from that runway')
+          moved = key !== p.runwayKey
+          p.runwayKey = key
+          p.spawn = msg.spawn
+        }
         p.awaitingRespawn = false
         p.crashCounted = false
         p.pose = null
@@ -420,6 +446,7 @@ export class SkyServer {
         this.weapons.reset(p.id)
         if (this.mode === 'race') this.restartRacer(p)
         p.graceUntil = now + SPAWN_GRACE_S * 1000
+        if (moved) this.sendRoster()
         return
       }
     }
@@ -712,6 +739,23 @@ export class SkyServer {
     }
   }
 
+  /**
+   * Dogfight rule: a pilot who crashes (into the ground, the sea, a hard landing) loses the match on the spot, and the other pilot wins.
+   * With several opponents the one with the most kills wins (the first of them on a tie). Nothing happens with nobody else to win,
+   * or once the match is already decided. A mid-air collision takes both pilots down together and is not counted.
+   */
+  private crashLoses(p: Player, now: number): void {
+    if (this.matchWinner) return
+    const others = this.players.filter((o) => o !== p && o.joined)
+    if (others.length === 0) return
+    const winner = others.reduce((best, o) => (o.kills > best.kills ? o : best), others[0])
+    p.deaths++
+    winner.kills++
+    this.matchWinner = winner.id
+    this.matchOverAt = now
+    this.sendCombat()
+  }
+
   /** After a match the scores clear for the next one; the combat table is refreshed once a second. */
   private dogfightTick(now: number): void {
     if (this.matchWinner && now - this.matchOverAt > MATCH_PAUSE_MS) {
@@ -771,7 +815,7 @@ export class SkyServer {
   }
 
   private sendRoster(): void {
-    const players: RosterEntry[] = this.players.map(({ id, name, aircraftId }) => ({ id, name, aircraftId }))
+    const players: RosterEntry[] = this.players.map(({ id, name, aircraftId, spawn }) => ({ id, name, aircraftId, ...(spawn ? { spawn } : {}) }))
     this.broadcast({ t: 'roster', players })
   }
 

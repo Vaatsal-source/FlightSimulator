@@ -3,6 +3,7 @@ import { getAircraft } from '../../config/aircraftCatalog'
 import { AIRPORTS } from '../../config/airports'
 import { CARRIER_DECK, CARRIER_ID, CARRIER_SHIPS, CATAPULT, carrierAt, onCarrierDeck } from '../../config/carrier'
 import { getRunwayEnd, guidanceTo, headingVector, runwayEnds } from '../../game/airportGeometry'
+import { chooseSpot, useCarrierStore } from '../../state/carrierStore'
 import { resetAutopilot, useAutopilotStore } from '../../state/autopilotStore'
 import { getTerrainSampler } from '../../world/terrain/terrainSampler'
 import { FlightSession } from '../FlightSession'
@@ -107,6 +108,121 @@ describe('aircraft carrier', () => {
     const g = guidanceTo(end, st.position.x, st.position.y, st.position.z)
     expect(-g.distance).toBeLessThan(CARRIER_DECK.length)
   })
+  it('a fresh spawn on the deck, and a catapult launch, do not trigger the wire banner', () => {
+    useCarrierStore.setState({ event: null })
+    const session = new FlightSession({ mode: 'freeFlight', aircraft: 'f22', place, onFinish: () => {} })
+    session.reset('freeFlight', place)
+    for (let t = 0; t < 8; t += FRAME) session.frame(FRAME, false)
+    session.keyboard.keyDown('KeyR')
+    for (let t = 0; t < 2; t += FRAME) session.frame(FRAME, false)
+    session.keyboard.keyDown('KeyL')
+    for (let t = 0; t < 8; t += FRAME) session.frame(FRAME, false)
+    expect(useCarrierStore.getState().event).toBeNull()
+  })
+
+  it('can be spotted for a launch toward the stern, from the other end of the deck', () => {
+    const ship = CARRIER_SHIPS[1]
+    const home = { airportId: 'central', runwayEnd: '12' }
+    const session = new FlightSession({ mode: 'freeFlight', aircraft: 'f22', place: home, onFinish: () => {} })
+    session.reset('freeFlight', home)
+    const rad = ship.headingDeg * DEG
+    const d = { x: Math.sin(rad), z: -Math.cos(rad) }
+    const back = 6250
+    session.physics.reset({
+      position: { x: ship.deckCenter.x - d.x * back, y: CARRIER_DECK.height + (back + 50) * Math.tan(3 * DEG) + 20, z: ship.deckCenter.z - d.z * back },
+      headingDeg: ship.headingDeg,
+      pitchDeg: 0,
+      airspeed: getAircraft('f22').speeds.approach * 1.2,
+      throttle: 0.5,
+      flaps: 0,
+      onGround: false,
+      gearUp: true,
+    })
+    session.keyboard.reset({ throttle: 0.5, flaps: 0, trim: 0, gear: 0 })
+    useAutopilotStore.getState().requestAssist()
+    useCarrierStore.setState({ askSpot: false, spotPick: null })
+    for (let t = 0; t < 200 && !useCarrierStore.getState().askSpot; t += FRAME) session.frame(FRAME, false)
+    expect(useCarrierStore.getState().askSpot).toBe(true)
+    const ends = useCarrierStore.getState().spotEnds
+    expect(ends).toHaveLength(2)
+    chooseSpot({ end: ends[1], lane: 'centre' })
+    for (let t = 0; t < 1; t += FRAME) session.frame(FRAME, false)
+    const p = session.physics.state.position
+    const along = (p.x - ship.deckCenter.x) * d.x + (p.z - ship.deckCenter.z) * d.z
+    expect(along).toBeLessThan(-100) // the track from the bow end, facing the stern, starts about 130 m aft of the middle
+    session.keyboard.keyDown('KeyR')
+    for (let t = 0; t < 2; t += FRAME) session.frame(FRAME, false)
+    session.keyboard.keyDown('KeyL')
+    for (let t = 0; t < 6; t += FRAME) session.frame(FRAME, false)
+    expect(session.physics.state.crashed).toBe(false)
+    expect(session.physics.state.groundSpeed).toBeGreaterThan(getAircraft('f22').speeds.rotate)
+    expect(Math.abs(((session.physics.state.headingDeg - ship.headingDeg + 540) % 360) - 180)).toBeGreaterThan(170)
+  })
+
+  it('catches a wire on a carrier other than the one the flight started on, and announces it', () => {
+    const ship = CARRIER_SHIPS[1]
+    const home = { airportId: 'central', runwayEnd: '12' }
+    const session = new FlightSession({ mode: 'freeFlight', aircraft: 'f22', place: home, onFinish: () => {} })
+    session.reset('freeFlight', home)
+    const rad = ship.headingDeg * DEG
+    const d = { x: Math.sin(rad), z: -Math.cos(rad) }
+    const back = 6250
+    session.physics.reset({
+      position: { x: ship.deckCenter.x - d.x * back, y: CARRIER_DECK.height + (back + 50) * Math.tan(3 * DEG) + 20, z: ship.deckCenter.z - d.z * back },
+      headingDeg: ship.headingDeg,
+      pitchDeg: 0,
+      airspeed: getAircraft('f22').speeds.approach * 1.2,
+      throttle: 0.5,
+      flaps: 0,
+      onGround: false,
+      gearUp: true,
+    })
+    session.keyboard.reset({ throttle: 0.5, flaps: 0, trim: 0, gear: 0 })
+    useAutopilotStore.getState().requestAssist()
+    useCarrierStore.setState({ event: null })
+    let td = 0
+    for (let t = 0; t < 200 && !session.physics.state.crashed; t += FRAME) {
+      session.frame(FRAME, false)
+      if (session.physics.state.onGround && !td) td = session.physics.state.groundSpeed
+      if (td && session.physics.state.groundSpeed < 1) break
+    }
+    expect(td).toBeGreaterThan(40)
+    expect(useCarrierStore.getState().event?.kind).toBe('trap')
+    expect(session.physics.state.groundSpeed).toBeLessThan(1)
+    // A few seconds later the deck crew has spotted it on the catapult, and the next take-off is a catapult launch.
+    for (let t = 0; t < 6; t += FRAME) session.frame(FRAME, false)
+    expect(useCarrierStore.getState().askSpot).toBe(true)
+    const before = { ...session.physics.state.position }
+    chooseSpot({ end: useCarrierStore.getState().spotEnds[0], lane: 'port' })
+    for (let t = 0; t < 1; t += FRAME) session.frame(FRAME, false)
+    expect(useCarrierStore.getState().askSpot).toBe(false)
+    expect(useAutopilotStore.getState().message).toMatch(/Spotted on the catapult/)
+    expect(Math.hypot(session.physics.state.position.x - before.x, session.physics.state.position.z - before.z)).toBeGreaterThan(50)
+    session.keyboard.keyDown('KeyR')
+    for (let t = 0; t < 2; t += FRAME) session.frame(FRAME, false)
+    session.keyboard.keyDown('KeyL')
+    for (let t = 0; t < 6; t += FRAME) session.frame(FRAME, false)
+    expect(session.physics.state.crashed).toBe(false)
+    expect(session.physics.state.groundSpeed).toBeGreaterThan(getAircraft('f22').speeds.rotate)
+  })
+
+  it('the whole flight deck is solid, not only the landing lane, and the sea beyond it is not', () => {
+    const t = getTerrainSampler()
+    for (const ship of CARRIER_SHIPS) {
+      const at = (port: number, bow: number) => ({ x: ship.origin.x + ship.left.x * port + ship.fwd.x * bow, z: ship.origin.z + ship.left.z * port + ship.fwd.z * bow })
+      // Starboard of the lane, in the middle of the ship, and the stern and bow ends of the deck.
+      for (const [port, bow] of [[-150, 0], [-100, 200], [-60, -380], [-60, 380], [-120, -200]]) {
+        const p = at(port, bow)
+        expect(carrierAt(p.x, p.z), `${ship.id} ${port},${bow}`).toBe(ship)
+        expect(t.heightAt(p.x, p.z)).toBe(CARRIER_DECK.height)
+      }
+      for (const [port, bow] of [[-60, 470], [-60, -470], [-400, 0], [300, 0]]) {
+        const p = at(port, bow)
+        expect(carrierAt(p.x, p.z), `${ship.id} off ${port},${bow}`).toBeNull()
+      }
+    }
+  })
+
   describe('the fleet', () => {
     it('has six carriers in the airport list, each in deep open water', () => {
       expect(CARRIER_SHIPS.length).toBe(6)

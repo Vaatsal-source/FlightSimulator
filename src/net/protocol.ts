@@ -53,6 +53,8 @@ export interface RosterEntry {
   id: PlayerId
   name: string
   aircraftId: AircraftId
+  /** Dogfight: the runway this pilot starts from (so a respawn can pick another one). */
+  spawn?: SpawnPick
 }
 
 export interface LeaderboardEntry {
@@ -138,9 +140,19 @@ export const DOGFIGHT_KILL_TARGET = 10
 /** Gun damage per hit out of 100 health. */
 export const GUN_DAMAGE = 12
 
+/** The runway a pilot starts from (a dogfight does not put two pilots on one runway). */
+export interface SpawnPick {
+  airportId: string
+  runwayEnd: string
+}
+
+/** A private room's code: 4 to 8 letters or digits, upper case. Without one a pilot is in the public room of the sky. */
+export const ROOM_CODE_PATTERN = /^[A-Z0-9]{4,8}$/
+export const cleanRoomCode = (x: unknown): string | null => (typeof x === 'string' && ROOM_CODE_PATTERN.test(x.trim().toUpperCase()) ? x.trim().toUpperCase() : null)
+
 export type ClientMessage =
   | { t: 'ready'; ready: boolean }
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; token?: string }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; token?: string }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
   /** Dogfight: launch a missile (guided when the server says this pilot has a lock). */
@@ -148,9 +160,9 @@ export type ClientMessage =
   /** Dogfight: release a flare. */
   | { t: 'flare' }
   | ({ t: 'pose'; seq: number } & PoseData)
-  | { t: 'respawn' }
+  | { t: 'respawn'; spawn?: SpawnPick }
 
-export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT' | 'NAME_TAKEN'
+export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT' | 'NAME_TAKEN' | 'RUNWAY_TAKEN'
 
 export const ERROR_CODES: readonly ErrorCode[] = [
   'SERVER_FULL',
@@ -161,6 +173,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   'AUTH_REQUIRED',
   'WRONG_AIRCRAFT',
   'NAME_TAKEN',
+  'RUNWAY_TAKEN',
 ]
 
 export type ServerMessage =
@@ -273,7 +286,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (x.token !== undefined && (typeof x.token !== 'string' || x.token.length > MAX_TOKEN_CHARS)) return null
       const race = x.race === undefined ? undefined : parseRaceSetup(x.race)
       if (race === null) return null
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
+      const room = x.room === undefined ? undefined : cleanRoomCode(x.room)
+      if (room === null) return null
+      let spawn: SpawnPick | undefined
+      if (x.spawn !== undefined) {
+        const sp = x.spawn
+        if (!isObj(sp) || typeof sp.airportId !== 'string' || typeof sp.runwayEnd !== 'string' || sp.airportId.length > 32 || sp.runwayEnd.length > 4) return null
+        spawn = { airportId: sp.airportId, runwayEnd: sp.runwayEnd }
+      }
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
     }
     case 'ready':
       return typeof x.ready === 'boolean' ? { t: 'ready', ready: x.ready } : null
@@ -288,8 +309,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (!p || !int(x.seq, 0, Number.MAX_SAFE_INTEGER)) return null
       return { t: 'pose', seq: x.seq, ...p }
     }
-    case 'respawn':
-      return { t: 'respawn' }
+    case 'respawn': {
+      const sp = x.spawn
+      if (sp === undefined) return { t: 'respawn' }
+      if (!isObj(sp) || typeof sp.airportId !== 'string' || typeof sp.runwayEnd !== 'string' || sp.airportId.length > 32 || sp.runwayEnd.length > 4) return null
+      return { t: 'respawn', spawn: { airportId: sp.airportId, runwayEnd: sp.runwayEnd } }
+    }
     default:
       return null
   }
@@ -317,7 +342,9 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       const players = list(x.players, MAX_PLAYERS, (e) => {
         if (!isObj(e) || !playerId(e.id) || !aircraft(e.aircraftId)) return null
         const name = cleanName(e.name)
-        return name ? { id: e.id, name, aircraftId: e.aircraftId } : null
+        const sp = e.spawn
+        const spawn = isObj(sp) && typeof sp.airportId === 'string' && typeof sp.runwayEnd === 'string' && sp.airportId.length <= 32 && sp.runwayEnd.length <= 4 ? { spawn: { airportId: sp.airportId, runwayEnd: sp.runwayEnd } } : {}
+        return name ? { id: e.id, name, aircraftId: e.aircraftId, ...spawn } : null
       })
       return players ? { t: 'roster', players } : null
     }

@@ -7,6 +7,7 @@
  * the ship, +Z towards the bow, +X to port. The landing deck is a rectangle on the flight deck, clear of the island.
  */
 
+import { DECK_MASK } from './carrierDeckMask'
 import { WORLD_ID } from './worldId'
 
 /** Id of the first carrier (the one off the east coast). */
@@ -39,6 +40,10 @@ export const ARRESTING_GEAR = { from: 30 * K, to: 260 * K, minSpeed: 30, decel: 
  */
 const CATAPULT_LENGTH = 135
 export const CATAPULT = { start: CARRIER_DECK.length - CATAPULT_LENGTH - 38, length: CATAPULT_LENGTH } as const
+
+/** The three catapult tracks on the landing lane: how far each lies to port (+) or starboard (-) of the centreline (m). */
+export const CATAPULT_LANES = { port: 18, centre: 0, starboard: -18 } as const
+export type CatapultLane = keyof typeof CATAPULT_LANES
 
 export interface CarrierShip {
   id: string
@@ -112,15 +117,32 @@ export const CARRIER_HEADING_DEG = CARRIER_SHIPS[0].headingDeg
 export const CARRIER_DECK_CENTER = CARRIER_SHIPS[0].deckCenter
 export const CARRIER_SHIP = CARRIER_SHIPS[0].origin
 
-/** The ship whose landing deck (a rotated rectangle) covers this point, with `margin` metres of slack, or null. */
+/** Whether a point (m, in the ship's frame: `port` to the left of the centreline, `bow` toward the bow) is over its flight deck. */
+function overFlightDeck(port: number, bow: number): boolean {
+  const { cell, x0, z0, spans } = DECK_MASK
+  const row = Math.floor((bow - z0) / cell)
+  if (row < 0 || row >= spans.length || spans[row] === '') return false
+  const col = Math.floor(port / CARRIER_WIDEN / cell - x0 / cell)
+  const [first, last] = spans[row].split('-').map(Number)
+  return col >= first && col <= last
+}
+
+/**
+ * The ship whose flight deck covers this point, with `margin` metres of slack on the landing lane, or null. Any part of the flight
+ * deck is solid: the landing lane (a rotated rectangle) and everything else that is level with it, from the stern to the bow.
+ */
 export function carrierAt(x: number, z: number, margin = 0): CarrierShip | null {
   for (const c of CARRIER_SHIPS) {
     const dx = x - c.deckCenter.x
     const dz = z - c.deckCenter.z
-    if (dx > 600 || dx < -600 || dz > 600 || dz < -600) continue
+    if (dx > 800 || dx < -800 || dz > 800 || dz < -800) continue
     const along = dx * c.fwd.x + dz * c.fwd.z
     const across = dx * -c.fwd.z + dz * c.fwd.x
     if (Math.abs(along) <= CARRIER_DECK.length / 2 + margin && Math.abs(across) <= CARRIER_DECK.width / 2 + margin) return c
+    // The rest of the deck, from the point's place in the ship's own frame.
+    const ox = x - c.origin.x
+    const oz = z - c.origin.z
+    if (overFlightDeck(ox * c.left.x + oz * c.left.z, ox * c.fwd.x + oz * c.fwd.z)) return c
   }
   return null
 }

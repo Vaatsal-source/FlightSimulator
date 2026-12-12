@@ -12,6 +12,7 @@ import {
   type ClientMessage,
   type RaceSetup,
   type ServerMessage,
+  type SpawnPick,
   type SkyMode,
 } from './protocol'
 import type { AircraftId } from '../config/aircraftCatalog'
@@ -48,6 +49,10 @@ export interface Hello {
   mode?: SkyMode
   /** The race room to join (race skies only): its mode and difficulty. */
   race?: RaceSetup
+  /** A private room of the sky (its code): only pilots with the same code meet there. */
+  room?: string
+  /** The runway the pilot starts from (a dogfight keeps two pilots off one runway). */
+  spawn?: SpawnPick
   /** Gives a fresh sign-in token for every (re)connect (they expire): the server needs it for the race and the dogfight. */
   getToken?: () => Promise<string | null>
 }
@@ -121,8 +126,8 @@ export class MultiplayerClient {
     this.send({ t: 'ready', ready })
   }
 
-  sendRespawn(): void {
-    this.send({ t: 'respawn' })
+  sendRespawn(spawn?: SpawnPick): void {
+    this.send({ t: 'respawn', ...(spawn ? { spawn } : {}) })
   }
 
   close(): void {
@@ -157,7 +162,7 @@ export class MultiplayerClient {
       const h = this.hello!
       const hello = (token: string | null) => {
         if (this.socket !== s) return
-        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(token ? { token } : {}) })
+        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(token ? { token } : {}) })
       }
       if (h.getToken) void h.getToken().then(hello, () => hello(null))
       else hello(null)

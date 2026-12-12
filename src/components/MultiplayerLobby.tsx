@@ -25,6 +25,12 @@ import './Multiplayer.css'
 const WAKE_HINT_MS = 4000
 
 /** Multiplayer screen: pilot name, aircraft and airport, then join the one shared sky. */
+/** A fresh private-room code: six letters and digits, without the look-alikes. */
+function newRoomCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
+}
+
 export function MultiplayerLobby() {
   const status = useMultiplayerStore((s) => s.status)
   const errorMessage = useMultiplayerStore((s) => s.errorMessage)
@@ -54,6 +60,12 @@ export function MultiplayerLobby() {
   const setRepairOnKill = useMultiplayerStore((s) => s.setRepairOnKill)
   const startSolo = useMultiplayerStore((s) => s.startSoloDogfight)
   const raceSetup = useMultiplayerStore((s) => s.raceSetup)
+  const room = useMultiplayerStore((s) => s.room)
+  const roomPrivate = useMultiplayerStore((s) => s.roomPrivate)
+  const setRoomPrivate = useMultiplayerStore((s) => s.setRoomPrivate)
+  // Hosting (a code made for you) or joining (a code you type); a saved code starts as hosting.
+  const [roomHost, setRoomHost] = useState(true)
+  const setRoom = useMultiplayerStore((s) => s.setRoom)
   const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
   // The online race is flown on the main island only: the other maps have no Central airfield.
   const timeLimit = mode === 'race' ? (renoRace(aircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: raceSetup.difficulty }).race!.timeLimit ?? 0) : 0
@@ -228,6 +240,39 @@ export function MultiplayerLobby() {
               }}
             />
           </label>
+          )}
+          {!solo && (
+            <div className="field" role="group" aria-label="Room">
+              <span className="field-label">Room</span>
+              <div className="mp-difficulty">
+                <button type="button" className={`btn ${!roomPrivate ? 'primary' : ''}`} aria-pressed={!roomPrivate} disabled={busy} onClick={() => { setRoomPrivate(false); clearError() }}>
+                  Public room
+                </button>
+                <button type="button" className={`btn ${roomPrivate && roomHost ? 'primary' : ''}`} aria-pressed={roomPrivate && roomHost} disabled={busy} onClick={() => { setRoomHost(true); setRoomPrivate(true); setRoom(newRoomCode()); clearError() }}>
+                  Create a room
+                </button>
+                <button type="button" className={`btn ${roomPrivate && !roomHost ? 'primary' : ''}`} aria-pressed={roomPrivate && !roomHost} disabled={busy} onClick={() => { setRoomHost(false); setRoomPrivate(true); setRoom(''); clearError() }}>
+                  Or join an existing room
+                </button>
+              </div>
+              {roomPrivate && (
+                <div className="mp-room">
+                  <input className="mp-input" aria-label="Room code" placeholder={roomHost ? 'Code' : 'Enter code'} value={room} maxLength={8} readOnly={roomHost} autoFocus={!roomHost} disabled={busy} onChange={(e) => { setRoom(e.target.value); clearError() }} />
+                  {roomHost && (
+                    <button type="button" className="btn" disabled={busy} onClick={() => setRoom(newRoomCode())}>
+                      New code
+                    </button>
+                  )}
+                </div>
+              )}
+              <span className="note">
+                {!roomPrivate
+                  ? 'Everyone in this mode flies in the same sky.'
+                  : roomHost
+                    ? 'Send this code to your friends. They choose "Or join an existing room" and type it in. Only pilots with the same code meet.'
+                    : 'Type the code your friend gave you (4 to 8 letters or digits), then join the sky.'}
+              </span>
+            </div>
           )}
           <label className="field" htmlFor={`${uid}-aircraft`}>
             <span className="field-label">Aircraft</span>
