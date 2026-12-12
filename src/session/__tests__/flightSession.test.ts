@@ -84,6 +84,21 @@ describe('FlightSession integration (real terrain, physics and challenge)', () =
     expect(results[0].mode).toBe('landing')
   })
 
+  it('retains a small bank from a brief airliner tap in either direction', () => {
+    for (const direction of [-1, 1]) {
+      const session = new FlightSession({ mode: 'rings', aircraft: 'a320', onFinish: () => {} })
+      session.reset('rings')
+      const key = direction < 0 ? 'KeyA' : 'KeyD'
+      session.keyboard.keyDown(key)
+      session.keyboard.keyUp(key)
+      for (let i = 0; i < 180; i++) session.frame(1 / 60, false)
+      const bank = direction * session.physics.state.bankDeg
+      session.dispose()
+      expect(bank).toBeGreaterThan(0.5)
+      expect(bank).toBeLessThan(4)
+    }
+  })
+
   it('completes the ring course inside the time limit with a simple scripted pilot', () => {
     const { session, results } = makeSession('rings')
     const s = () => session.physics.state

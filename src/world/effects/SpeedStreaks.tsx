@@ -1,3 +1,4 @@
+import { useAir } from '../environment/airContext'
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Vector3 } from 'three'
@@ -20,6 +21,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
  * stretch with it. Nothing shows below ~100 knots. How many are drawn, and how strong, scales with speed and the quality level.
  */
 export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRenderState; quality: 'low' | 'medium' | 'high' }) {
+  const air = useAir()
   const camera = useThree((s) => s.camera)
   const max = COUNT[quality]
 
@@ -48,10 +50,11 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
     [sim],
   )
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const rs = renderState
     const v = rs.velocity
-    const speed = Math.hypot(v.x, v.y, v.z)
+    const relative = sim.fwd.set(v.x - air.windX, v.y - air.vertical, v.z - air.windZ)
+    const speed = relative.length()
     const k = rs.crashed || rs.frozen ? 0 : Math.max(0, Math.min(1, (speed - FROM) / (TO - FROM)))
     if (k <= 0.001) {
       sim.geometry.setDrawRange(0, 0)
@@ -59,7 +62,7 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
       return
     }
     const n = Math.max(8, Math.round(max * (0.35 + 0.65 * k)))
-    const fwd = sim.fwd.set(v.x / speed, v.y / speed, v.z / speed)
+    const fwd = relative.normalize()
     // Two axes across the flight direction, to spread new streaks around the view.
     const up = sim.up.set(0, 1, 0)
     const right = sim.right.crossVectors(fwd, up)
@@ -71,9 +74,9 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
     const a = sim.anchor
     const p = sim.positions
     for (let i = 0; i < n; i++) {
-      let x = a[i * 3]
-      let y = a[i * 3 + 1]
-      let z = a[i * 3 + 2]
+      let x = a[i * 3] + air.windX * delta
+      let y = a[i * 3 + 1] + air.vertical * delta
+      let z = a[i * 3 + 2] + air.windZ * delta
       const dx = x - c.x
       const dy = y - c.y
       const dz = z - c.z
@@ -87,10 +90,10 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
         x = c.x + fwd.x * dist + (right.x * Math.cos(ang) + up.x * Math.sin(ang)) * spread
         y = c.y + fwd.y * dist + (right.y * Math.cos(ang) + up.y * Math.sin(ang)) * spread
         z = c.z + fwd.z * dist + (right.z * Math.cos(ang) + up.z * Math.sin(ang)) * spread
-        a[i * 3] = x
-        a[i * 3 + 1] = y
-        a[i * 3 + 2] = z
       }
+      a[i * 3] = x
+      a[i * 3 + 1] = y
+      a[i * 3 + 2] = z
       // The streak trails back along the flight path from its anchor.
       p[i * 6] = x
       p[i * 6 + 1] = y
@@ -101,7 +104,7 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
     }
     sim.attr.needsUpdate = true
     sim.geometry.setDrawRange(0, n * 2)
-    sim.material.opacity = 0.16 * k
+    sim.material.opacity = (0.095 + air.density * 0.22 + air.rain * 0.08) * k
   })
 
   return <primitive object={sim.lines} />

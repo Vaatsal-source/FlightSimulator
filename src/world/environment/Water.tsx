@@ -1,3 +1,4 @@
+import { useAir } from '../environment/airContext'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
@@ -200,6 +201,7 @@ ${WAVE_CODE}
  * resolved by the logarithmic depth buffer.
  */
 export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: QualityProfile; timeOfDay: TimeOfDay; weather?: Weather }) {
+  const air = useAir()
   const ref = useRef<Mesh>(null)
   const camera = useThree((s) => s.camera)
   const animated = profile.waterDetail === 'animated'
@@ -238,6 +240,7 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
     })
   }, [animated])
 
+  const chop = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
   useEffect(() => {
     const look = environmentFor(timeOfDay, weather)
     const u = material.uniforms
@@ -249,23 +252,23 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
     u.uZenith.value.copy(displayColor(look.zenithColor))
     u.uLight.value = look.waterLight
     // Sea state follows the weather: a storm heaps the sea up and breaks it white.
-    u.uChop.value = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
     u.uFoam.value = weather === 'thunderstorm' ? 1.2 : weather === 'overcast' ? 0.55 : weather === 'fog' ? 0.2 : 0.3
   }, [material, timeOfDay, weather])
 
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => material.dispose(), [material])
 
-  useFrame((state) => {
+  useFrame(() => {
     const m = ref.current
     if (!m) return
     // A hand's breadth below sea level: a beach is nearly flat at height 0, and a water plane lying exactly on it flickers.
     m.position.y = -0.15
     m.position.x = snapWaterCenter(camera.position.x)
     m.position.z = snapWaterCenter(camera.position.z)
-    waveState.time = state.clock.elapsedTime
-    waveState.chop = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
-    material.uniforms.uTime.value = state.clock.elapsedTime
+    waveState.time = air.time
+    waveState.chop = chop * (0.92 + air.front * 0.16)
+    material.uniforms.uChop.value = waveState.chop
+    material.uniforms.uTime.value = air.time
   })
 
   return <mesh ref={ref} geometry={geometry} material={material} position={[0, 0, 0]} renderOrder={1} frustumCulled={false} />

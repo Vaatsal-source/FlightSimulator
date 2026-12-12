@@ -4,6 +4,8 @@ import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, Quate
 import type { TerrainSampler } from '../../simulation/types'
 import type { AircraftRenderState } from '../../simulation/types'
 import { fxBus, type CrashEvent } from '../../state/fxBus'
+import { useAir } from '../environment/airContext'
+import { emitCrashFireball, spawnBlast } from './blast'
 import { PuffSystem } from './PuffSystem'
 
 const DEBRIS = 28
@@ -21,7 +23,6 @@ interface Piece {
 const hex = (n: number) => new Color(n)
 const FIRE_HOT = hex(0xffc24a)
 const FIRE_COOL = hex(0x8a1c06)
-const FLASH = hex(0xfff0b0)
 const SMOKE_DARK = hex(0x151515)
 const SMOKE_GREY = hex(0x5c5c5c)
 const DUST_A = hex(0xb09a74)
@@ -39,13 +40,14 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
  * spray, foam and bubbles for a ditching. All of it is a few draw calls (three particle pools and one instanced mesh).
  */
 export function CrashEffects({ renderState, terrain }: { renderState: AircraftRenderState; terrain: TerrainSampler }) {
+  const air = useAir()
   const sys = useMemo(
     () => ({
       // Flames are opaque-ish and coloured (additive blending washes out to flat yellow over bright ground); sparks glow.
-      fire: new PuffSystem(170, false),
-      spark: new PuffSystem(120, true),
-      smoke: new PuffSystem(240, false),
-      light: new PuffSystem(170, false),
+      fire: new PuffSystem(170, false, true),
+      spark: new PuffSystem(160, true),
+      smoke: new PuffSystem(240, false, true),
+      light: new PuffSystem(170, false, true),
     }),
     [],
   )
@@ -72,6 +74,7 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
       sys.spark.dispose()
       sys.smoke.dispose()
       sys.light.dispose()
+      debris.mesh.dispose()
       debris.geo.dispose()
       debris.mat.dispose()
     },
@@ -84,10 +87,7 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
       seen: fxBus.crash.id,
       t: 0,
       e: null as CrashEvent | null,
-      lastX: 0,
-      lastY: 0,
-      lastZ: 0,
-      speed: 0,
+      hits: 0,
       acc: { smoke: 0, fire: 0, dust: 0, spark: 0, foam: 0 },
       fireSeconds: 0,
       smokeSeconds: 0,
@@ -112,6 +112,7 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
       for (const pc of debris.pieces) pc.alive = false
       debris.mesh.visible = false
     }
+    if (rs.frozen) return
     // A new crash: reset everything and start the first burst.
     if (e.id !== st.seen && rs.crashed) {
       st.seen = e.id
@@ -119,17 +120,15 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
         st.e = { ...e }
         st.t = 0
         st.acc = { smoke: 0, fire: 0, dust: 0, spark: 0, foam: 0 }
-        st.lastX = rs.position.x
-        st.lastY = rs.position.y
-        st.lastZ = rs.position.z
+        st.hits = e.hits
         sys.fire.clear()
         sys.spark.clear()
         sys.smoke.clear()
         sys.light.clear()
-        burst(st.e, rs, sys, debris, terrain)
+        burst(st.e, rs, sys, debris, terrain, air.windX, air.windZ)
         // Fire: how long the wreck burns and how long it smokes.
-        st.fireSeconds = e.kind === 'impact' ? 14 : e.kind === 'skid' && e.speed > 50 ? 9 : 0
-        st.smokeSeconds = e.kind === 'impact' ? 70 : e.kind === 'skid' ? (e.speed > 50 ? 40 : 12) : 0
+        st.fireSeconds = e.breakup ? 1.5 : e.kind === 'impact' ? 14 : e.kind === 'skid' && e.speed > 50 ? 9 : 0
+        st.smokeSeconds = e.breakup ? 2 : e.kind === 'impact' ? 70 : e.kind === 'skid' ? (e.speed > 50 ? 40 : 12) : 0
       } else st.e = null
     }
     const ev = st.e
@@ -139,15 +138,23 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
       const px = rs.position.x
       const py = rs.position.y
       const pz = rs.position.z
-      // Speed of the wreck from how far it moved (it has no velocity of its own in the render state).
-      st.speed = Math.hypot(px - st.lastX, pz - st.lastZ) / Math.max(dt, 1e-3)
-      st.lastX = px
-      st.lastY = py
-      st.lastZ = pz
+      const sp = Math.hypot(rs.velocity.x, rs.velocity.z)
+      const contact = py - terrain.heightAt(px, pz) < Math.max(2, ev.size * 0.16 + 0.5)
+      if (e.hits > st.hits) {
+        st.hits = e.hits
+        st.acc.spark += 18
+        st.acc.dust += 9
+      }
       const a = st.acc
       const size = ev.size
 
+      // A second, offset bloom rolls out of the separating wreckage.
+      if (ev.breakup && t >= 0.32 && t - dt < 0.32) {
+        spawnBlast(sys.fire, sys.smoke, sys.spark, debris.pieces[0].p, size * 1.25, air.windX, air.windZ)
+      }
+
       if (ev.kind === 'impact' || ev.kind === 'skid') {
+        emitCrashFireball(sys.fire, ev, rs.position, rs.velocity, t, dt)
         // Black smoke rising from the wreck.
         if (t < st.smokeSeconds) {
           const rate = (ev.kind === 'impact' ? 9 : 5) * (1 - t / st.smokeSeconds * 0.6)
@@ -158,9 +165,9 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
               x: px + rnd(-0.2, 0.2) * size,
               y: py + 0.5,
               z: pz + rnd(-0.2, 0.2) * size,
-              vx: rnd(-1.2, 1.2),
+              vx: air.windX + rnd(-1.2, 1.2),
               vy: rnd(5, 9),
-              vz: rnd(-1.2, 1.2),
+              vz: air.windZ + rnd(-1.2, 1.2),
               size0: 2.5,
               size1: size * rnd(0.7, 1.3),
               life: rnd(6, 10),
@@ -197,9 +204,8 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
         }
       }
 
-      if (ev.kind === 'skid') {
-        const sp = st.speed
-        if (t < 25 && sp > 4) {
+      if (ev.kind !== 'ditch') {
+        if (contact && t < 25 && (sp > 4 || a.dust >= 1)) {
           // Dust and sparks from the belly dragging along the ground.
           a.dust += Math.min(30, sp * 0.35) * dt
           while (a.dust >= 1) {
@@ -221,7 +227,7 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
               drag: 0.5,
             })
           }
-          if (sp > 12) {
+          if (sp > 12 || a.spark >= 1) {
             a.spark += Math.min(40, sp * 0.6) * dt
             while (a.spark >= 1) {
               a.spark -= 1
@@ -247,7 +253,6 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
       }
 
       if (ev.kind === 'ditch') {
-        const sp = st.speed
         // A wake of foam while it ploughs on, then bubbles as it goes under.
         if (t < 14) {
           a.foam += (sp > 6 ? Math.min(26, sp * 0.4) : t < 8 ? 5 : 0) * dt
@@ -299,11 +304,17 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
             if (Math.hypot(pc.v.x, pc.v.z) < 0.2) pc.rest = true
           }
         }
-        st.dq.setFromAxisAngle(st.tmp.copy(pc.spin).normalize().add(st.tmp.set(0, 1e-6, 0)).normalize(), pc.spin.length() * dt)
+        st.dq.setFromAxisAngle(st.tmp.copy(pc.spin).normalize(), pc.spin.length() * dt)
         pc.q.premultiply(st.dq)
       }
       st.m.compose(pc.p, pc.q, pc.scale)
       debris.mesh.setMatrixAt(i, st.m)
+      if (st.e?.breakup && i < 5 && st.t < 1.8 && Math.floor(st.t * 24) !== Math.floor((st.t - dt) * 24)) {
+        sys.smoke.spawn({
+          x: pc.p.x, y: pc.p.y, z: pc.p.z, vx: air.windX, vy: 2, vz: air.windZ,
+          size0: 0.8, size1: 4, alpha: 0.75, life: 1.05, color0: SMOKE_DARK, color1: SMOKE_GREY,
+        })
+      }
     }
     if (any) debris.mesh.instanceMatrix.needsUpdate = true
 
@@ -317,42 +328,28 @@ export function CrashEffects({ renderState, terrain }: { renderState: AircraftRe
     <>
       <primitive object={sys.smoke.mesh} />
       <primitive object={sys.light.mesh} />
-      <primitive object={sys.fire.mesh} />
-      <primitive object={sys.spark.mesh} />
+      {/* Composite the hot core and flash over the smoke, even when the camera turns. */}
+      <primitive object={sys.fire.mesh} renderOrder={7} />
+      <primitive object={sys.spark.mesh} renderOrder={8} />
       <primitive object={debris.mesh} />
     </>
   )
 }
 
 /** The first moments of a crash. */
-function burst(e: CrashEvent, rs: AircraftRenderState, sys: { fire: PuffSystem; spark: PuffSystem; smoke: PuffSystem; light: PuffSystem }, debris: { mesh: InstancedMesh; pieces: Piece[] }, terrain: TerrainSampler): void {
+function burst(e: CrashEvent, rs: AircraftRenderState, sys: { fire: PuffSystem; spark: PuffSystem; smoke: PuffSystem; light: PuffSystem }, debris: { mesh: InstancedMesh; pieces: Piece[] }, terrain: TerrainSampler, windX: number, windZ: number): void {
   const size = e.size
   const px = rs.position.x
   const py = rs.position.y
   const pz = rs.position.z
   const ground = terrain.heightAt(px, pz)
 
-  if (e.kind === 'impact') {
-    // Flash, then a rolling fireball.
-    sys.fire.spawn({ x: px, y: py + 1, z: pz, vx: 0, vy: 2, vz: 0, size0: size * 0.6, size1: size * 2.2, life: 0.45, alpha: 1, color0: FLASH, color1: FIRE_HOT })
-    for (let i = 0; i < 30; i++) {
-      sys.fire.spawn({
-        x: px + rnd(-0.3, 0.3) * size,
-        y: py + rnd(0, 0.4) * size,
-        z: pz + rnd(-0.3, 0.3) * size,
-        vx: rnd(-14, 14),
-        vy: rnd(6, 24),
-        vz: rnd(-14, 14),
-        size0: size * 0.25,
-        size1: size * rnd(0.7, 1.3),
-        life: rnd(0.9, 1.9),
-        alpha: 0.9,
-        color0: FIRE_HOT,
-        color1: FIRE_COOL,
-        gravity: 4,
-        drag: 0.35,
-      })
-    }
+  const airborne = py - Math.max(0, ground) > Math.max(8, size * 0.3)
+  if (e.kind === 'impact' || airborne) {
+    const scale = e.breakup ? size * 1.9 : Math.max(12, Math.min(43, size * 0.82 + e.speed * 0.045))
+    spawnBlast(sys.fire, sys.smoke, sys.spark, rs.position, scale, windX, windZ)
+    throwDebris(e, rs, debris, 1)
+    if (airborne || e.breakup) return
     // A dust ring thrown out along the ground.
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * Math.PI * 2
@@ -374,8 +371,8 @@ function burst(e: CrashEvent, rs: AircraftRenderState, sys: { fire: PuffSystem; 
         drag: 0.35,
       })
     }
-    throwDebris(e, rs, debris, 1)
   } else if (e.kind === 'skid') {
+    spawnBlast(sys.fire, sys.smoke, sys.spark, rs.position, Math.max(7, size * 0.55), windX, windZ)
     // A shove of dust, and a few pieces knocked off.
     for (let i = 0; i < 10; i++) {
       sys.light.spawn({ x: px + rnd(-3, 3), y: ground + 1, z: pz + rnd(-3, 3), vx: rnd(-6, 6), vy: rnd(1, 4), vz: rnd(-6, 6), size0: 3, size1: rnd(9, 16), life: rnd(2, 3.4), alpha: 0.5, color0: DUST_A, color1: DUST_B, gravity: -0.3, drag: 0.4 })
@@ -428,11 +425,24 @@ function throwDebris(e: CrashEvent, rs: AircraftRenderState, debris: { mesh: Ins
     pc.p.set(rs.position.x + rnd(-0.2, 0.2) * size, rs.position.y + rnd(0, 1.5), rs.position.z + rnd(-0.2, 0.2) * size)
     const speed = rnd(6, 22) * Math.min(2, Math.max(0.4, e.speed / 60))
     const a = rnd(0, Math.PI * 2)
-    pc.v.set(Math.cos(a) * speed, rnd(5, 18), Math.sin(a) * speed)
+    const carry = rnd(0.18, 0.72)
+    pc.v.set(e.vx * carry + Math.cos(a) * speed, rnd(5, 18), e.vz * carry + Math.sin(a) * speed)
+    if (e.breakup) {
+      pc.v.set(Math.cos(a) * speed, rnd(-15, 18), Math.sin(a) * speed)
+      if (i < 5) pc.v.multiplyScalar(0.55)
+      pc.v.add(rs.velocity)
+    }
     pc.q.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize()
     pc.spin.set(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8))
     const k = Math.max(0.5, size / 19)
-    pc.scale.set(rnd(0.3, 1.6) * k, rnd(0.08, 0.5) * k, rnd(0.3, 1.2) * k)
+    if (share === 1 && i < 5) {
+      // A few broad metal panels among the small, fast-spinning fragments.
+      pc.scale.set(size * rnd(0.12, 0.26), k * 0.12, size * rnd(0.04, 0.1))
+      pc.spin.multiplyScalar(0.45)
+    } else {
+      pc.scale.set(rnd(0.3, 1.6) * k, rnd(0.08, 0.5) * k, rnd(0.3, 1.2) * k)
+    }
   }
+  debris.mesh.count = n
   debris.mesh.visible = true
 }

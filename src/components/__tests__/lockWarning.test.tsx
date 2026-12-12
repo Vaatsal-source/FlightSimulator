@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { useMultiplayerStore } from '../../state/multiplayerStore'
+import { emitCombat } from '../../state/combatFx'
 import { LockReticle, LockWarning } from '../LockWarning'
 
 const base = { missiles: [], flares: [], lock: 0, tracked: 0, inbound: false, missiles_left: 4, flares_left: 12, missileWait: 0, flareWait: 0, score: 0 }
@@ -35,5 +36,15 @@ describe('your lock-on reticle', () => {
     expect(screen.getByRole('status').textContent).toMatch(/LOCKING 50%/)
     setView({ lock: 1 })
     expect(screen.getByRole('status').textContent).toMatch(/LOCK: press U/)
+    expect(screen.getByRole('button', { name: 'Launch missile' })).toBeTruthy()
+    setView({ lock: 1, missileWait: 1.5 })
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByRole('status').textContent).toMatch(/Cooldown/)
+    setView({ lock: 1, missiles_left: 0 })
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByRole('status').textContent).toMatch(/No missiles/)
+    act(() => emitCombat({ kind: 'launchMine' }))
+    setView({ lock: 0 })
+    expect(screen.getByRole('status').textContent).toBe('Launched')
   })
 })

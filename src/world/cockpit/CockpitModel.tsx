@@ -56,6 +56,8 @@ export function CockpitModel({ renderState }: { renderState: AircraftRenderState
   useFrame(() => {
     if (!cockpit) return
     const rs = renderState
+    cockpit.root.visible = !rs.crashed
+    if (rs.crashed) return
     _q.set(rs.orientation.x, rs.orientation.y, rs.orientation.z, rs.orientation.w)
     const e = info.geometry.eyePoint
     _eye.set(e.x, e.y, e.z).applyQuaternion(_q)

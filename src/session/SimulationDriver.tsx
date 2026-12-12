@@ -28,9 +28,9 @@ export function SimulationDriver({ session, audio }: { session: FlightSession; a
     // Also held while the ground is still streaming in, so the aircraft never starts over missing terrain.
     const frozen = paused || overlay !== 'none' || screen !== 'flight' || !useTerrainLoad.getState().ready
     // A mid-air collision decided by the multiplayer server crashes this aircraft.
-    const { pendingCrash, consumeCrash } = useMultiplayerStore.getState()
+    const { pendingCrash, pendingDestruction, consumeCrash } = useMultiplayerStore.getState()
     if (pendingCrash) {
-      session.physics.forceCrash(pendingCrash)
+      session.applyCrash(pendingCrash, pendingDestruction)
       consumeCrash()
     }
     session.frame(delta, frozen)
@@ -41,6 +41,7 @@ export function SimulationDriver({ session, audio }: { session: FlightSession; a
     if (!frozen) sendLocalPose(s)
     audio.update(
       {
+        gust: Math.abs(session.air.gust),
         engineKind,
         n1: s.engine.n1,
         afterburner: s.engine.afterburner,

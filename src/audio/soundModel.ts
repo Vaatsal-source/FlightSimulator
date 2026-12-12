@@ -7,6 +7,7 @@
 import type { EngineKind } from '../config/aircraftCatalog'
 
 export interface AudioFrame {
+  gust?: number
   engineKind: EngineKind
   /** Fan speed fraction (jets). */
   n1: number
@@ -141,7 +142,7 @@ export function soundLevels(f: AudioFrame): SoundLevels {
     roarGain: engineOn && jet ? 0.05 + 0.35 * n1 * n1 : 0,
     afterburnerGain: engineOn && jet && f.afterburner ? 0.45 : 0,
     engineCutoff: 250 + 1800 * clamp01(f.spool) + f.rpm * 0.2,
-    windGain: alive ? wind * wind * 0.4 : 0,
+    windGain: alive ? wind * wind * (0.4 + Math.min(0.16, (f.gust ?? 0) * 0.12)) : 0,
     windFreq: 300 + f.airspeed * 18,
     rollGain: alive && f.onGround ? clamp01(f.groundSpeed / 25) * 0.3 : 0,
     hornOn: alive && f.stallWarning && !f.onGround,

@@ -34,6 +34,7 @@ import { onCarrierDeck } from '../config/carrier'
 import { getAirport } from '../config/airports'
 import { pickAiBase } from '../game/dogfightBase'
 import { useGameStore } from './gameStore'
+import { useTerrainLoad } from './terrainLoad'
 import { useCareerStore } from '../career/careerStore'
 import { getToken } from '../career/neonAuth'
 
@@ -67,6 +68,7 @@ export interface MultiplayerState {
   lastGrade: ShownGrade | null
   /** Crash reason from a collision involving this player, waiting for the simulation to apply it. */
   pendingCrash: string | null
+  pendingDestruction: boolean
   /** Set when this player's flight ended in a crash: the crash panel offers a respawn. */
   crashReason: string | null
   /** The connection died during a flight: the flight offers to continue solo. */
@@ -209,6 +211,7 @@ const IDLE = {
   resetFlashUntil: {},
   lastGrade: null,
   pendingCrash: null,
+  pendingDestruction: false,
   crashReason: null,
   connectionLost: false,
   boardVisible: false,
@@ -245,7 +248,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         if (!first) {
           // Rejoined after a dropped connection with a new id: drop everything keyed by the old one.
           remotePoses.clear()
-          set({ roster: [], leaderboard: [], resetFlashUntil: {}, pendingCrash: null })
+          set({ roster: [], leaderboard: [], resetFlashUntil: {}, pendingCrash: null, pendingDestruction: false })
         }
         // Straight onto the chosen runway.
         if (first) enterMultiplayerFlight()
@@ -284,7 +287,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       case 'collision': {
         if (!s.myId || (msg.a !== s.myId && msg.b !== s.myId)) return
         const other = s.roster.find((p) => p.id === (msg.a === s.myId ? msg.b : msg.a))
-        set({ pendingCrash: `Mid-air collision with ${other?.name ?? 'another aircraft'}` })
+        set({ pendingCrash: `Mid-air collision with ${other?.name ?? 'another aircraft'}`, pendingDestruction: false })
         return
       }
       case 'race': {
@@ -325,7 +328,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         const other = s.roster.find((p) => p.id === (msg.by === s.myId ? msg.target : msg.by))?.name ?? 'another pilot'
         const text = msg.by === s.myId ? (msg.killed ? `You shot down ${other}` : `Hit on ${other}`) : msg.killed ? `Shot down by ${other}` : `${other} hit you`
         set({ lastHit: { text, until: now() + 2500 } })
-        if (msg.killed && msg.target === s.myId) set({ pendingCrash: `Shot down by ${other}` })
+        if (msg.killed && msg.target === s.myId) set({ pendingCrash: `Shot down by ${other}`, pendingDestruction: true })
         return
       }
       case 'arms': {
@@ -498,10 +501,10 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       set({ ...IDLE, solo: false, soloView: null, notice: null, ejecting: false, error: null, errorMessage: null })
     },
 
-    consumeCrash: () => set({ pendingCrash: null }),
+    consumeCrash: () => set({ pendingCrash: null, pendingDestruction: false }),
     reportCrash: (crashReason) => set({ crashReason }),
     respawn: () => {
-      set({ crashReason: null, pendingCrash: null })
+      set({ crashReason: null, pendingCrash: null, pendingDestruction: false })
       useGameStore.getState().restartFlight()
     },
     continueSolo: () => {
@@ -628,7 +631,7 @@ function soloEvents(events: SoloEvent[]): void {
         if (e.who === 'ai') emitCombat({ kind: 'explosionEnemy', at: e.at })
         else {
           emitCombat({ kind: 'explosionMe', at: e.at })
-          useMultiplayerStore.setState({ pendingCrash: e.penalty > 0 ? `Your aircraft was destroyed with you aboard: ${e.penalty} points lost. Eject next time (hold Backspace) when the integrity is low.` : 'Your aircraft was destroyed by the AI.' })
+          useMultiplayerStore.setState({ pendingDestruction: true, pendingCrash: e.penalty > 0 ? `Your aircraft was destroyed with you aboard: ${e.penalty} points lost. Eject next time (hold Backspace) when the integrity is low.` : 'Your aircraft was destroyed by the AI.' })
         }
         break
       case 'launch':
@@ -652,7 +655,7 @@ function soloEvents(events: SoloEvent[]): void {
         break
       case 'ejected':
         emitCombat({ kind: 'ejected' })
-        useMultiplayerStore.setState({ ejecting: false, pendingCrash: 'Ejected: you left the aircraft safely. Your score is unchanged.' })
+        useMultiplayerStore.setState({ ejecting: false, pendingDestruction: false, pendingCrash: 'Ejected: you left the aircraft safely. Your score is unchanged.' })
         break
       case 'gunFire':
         emitCombat({ kind: 'gunFire' })
@@ -681,6 +684,10 @@ const onlineDogfight = () => useMultiplayerStore.getState().mode === 'dogfight' 
 
 /** Missile (key U): guided with a lock, straight ahead without one. Online the server decides (it knows everyone's lock). */
 export function fireMissile(): void {
+  const game = useGameStore.getState()
+  const match = useMultiplayerStore.getState()
+  if (game.paused || game.overlay !== 'none' || game.screen === 'results' || !useTerrainLoad.getState().ready) return
+  if (match.pendingCrash || match.crashReason || match.combat?.winner) return
   if (solo) soloEvents(solo.fireMissile())
   else if (onlineDogfight() && client) {
     const v = useMultiplayerStore.getState().soloView

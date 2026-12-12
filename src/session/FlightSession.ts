@@ -22,7 +22,7 @@ import { approachGuidance, getRunwayEnd, headingVector, nearestAirport, runwayEn
 import { createChallenge, type Challenge } from '../game/challenges'
 import type { Job } from '../game/jobs'
 import { leagueScore } from '../game/races'
-import { updraftAt } from '../simulation/lift'
+import { AirMass } from '../simulation/airMass'
 import { newTurnaround, type GateServices } from '../game/gateServices'
 import { ArrivalOps, planArrivalRoute } from '../game/arrivalOps'
 import { AIRPORTS } from '../config/airports'
@@ -163,6 +163,7 @@ export class FlightSession {
   private readonly isGlider: boolean
   /** After a crash: the visible aircraft carries on from the impact (tumbles, skids or sinks). */
   private wreck: Wreck | null = null
+  private breakup = false
   /** The last live state before each step, so a crash knows what it hit the ground with. */
   private readonly lastLive = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
   /** The turnaround at the stand (gate departure), and otherwise the plain load the aircraft flies with. */
@@ -179,6 +180,7 @@ export class FlightSession {
   private cabin = { battery: false, beacon: false, seatbelt: false }
   private traffic: GroundTraffic | null = null
   private readonly trafficScratch: TrafficPose = { visible: false, x: 0, z: 0, headingDeg: 0, lift: 0, pitchDeg: 0, speed: 0, model: 0, waiting: false, onRunway: false }
+  readonly air = new AirMass()
   private windSetting: WindSetting = 'calm'
   private windNow: WindState = { x: 0, z: 0, speed: 0, fromDeg: 0 }
   private burnAccum = 0
@@ -207,6 +209,7 @@ export class FlightSession {
     this.isGlider = getAircraft(this.aircraftId).glider === true
     {
       const cfg = getAircraftConfig(this.aircraftId)
+      this.keyboard.maxRollRate = cfg.fbw?.maxRollRate ?? null
       this.keyboard.flapsWithGear = cfg.flapsWithGear && cfg.flapDetents.length > 1
       this.keyboard.speedbrakeGraded = cfg.speedbrake?.graded === true
     }
@@ -248,6 +251,7 @@ export class FlightSession {
       frozen: false,
       teleportId: 0,
     }
+    this.captureMotion()
     this.syncKeyboard()
   }
 
@@ -255,7 +259,7 @@ export class FlightSession {
     return this.mode
   }
 
-  /** The sun for thermals, 0..1 (gliders only use it). */
+  /** The sun for thermals, 0..1. */
   setLiftSun(sun: number): void {
     this.liftSun = sun
   }
@@ -290,9 +294,20 @@ export class FlightSession {
   }
 
   /** Feed the wind at `timeS` to the physics. */
-  private applyWind(timeS: number): void {
+  private applyWind(timeS: number, dt = 0): void {
     const airport = AIRPORTS.find((a) => a.id === this.place.airportId) ?? AIRPORTS[0]
     this.windNow = windFor(this.windSetting, airport.id, airport.runways[0].headingDeg, timeS)
+    if (dt > 0) {
+      const air = this.air
+      air.update(this.physics.state, this.windNow, this.terrain, this.liftSun, this.isGlider, dt)
+      this.updraftNow = air.vertical
+      this.physics.setUpdraft(air.vertical)
+      const speed = Math.hypot(air.windX, air.windZ)
+      if (speed > 0) {
+        const fromDeg = (Math.atan2(-air.windX, air.windZ) * 180 / Math.PI + 360) % 360
+        this.windNow = { x: air.windX, z: air.windZ, speed, fromDeg }
+      }
+    }
     this.physics.setWind(this.windNow.x, this.windNow.z)
   }
 
@@ -307,6 +322,9 @@ export class FlightSession {
     this.arrested = false
     this.place = place
     // Wind first, so an airborne spawn keeps its airspeed.
+    this.air.reset()
+    this.physics.setUpdraft(0)
+    this.updraftNow = 0
     this.applyWind(0)
     this.physics.reset(this.spawnAt(mode, place))
     this.timestep.reset()
@@ -377,6 +395,8 @@ export class FlightSession {
     this.launchAssistUntil = null
     this.launchArmed = false
     this.wreck = null
+    this.breakup = false
+    this.captureMotion()
     this.launchSeen = this.keyboard.launchPresses
     if (isCarrierId(place.airportId) && (mode === 'takeoff' || mode === 'freeFlight' || mode === 'job') && this.physics.state.onGround) {
       // On the cat: held by the shuttle until the pilot has full power and calls for the shot.
@@ -394,6 +414,12 @@ export class FlightSession {
     this.publish()
   }
 
+  applyCrash(reason: string, destroyed: boolean): void {
+    if (this.physics.state.crashed) return
+    this.breakup = destroyed && !this.physics.state.onGround
+    this.physics.forceCrash(reason)
+  }
+
   /** Called once per rendered frame. While frozen (paused, results) nothing advances. */
   frame(frameDt: number, frozen: boolean): void {
     this.renderState.frozen = frozen
@@ -401,7 +427,8 @@ export class FlightSession {
     const alpha = this.timestep.advance(frameDt, this.stepOnce)
     if (this.physics.state.crashed) {
       this.wreck ??= this.startWreck()
-      this.wreck.step(frameDt)
+      this.wreck.step(Math.min(frameDt, 0.1))
+      fxBus.crash.hits = this.wreck.hits
     }
     this.syncRenderState(alpha)
 
@@ -1020,11 +1047,6 @@ export class FlightSession {
 
   private readonly stepOnce = (dt: number): void => {
     const controls = this.keyboard.update(dt)
-    if (this.isGlider) {
-      const g = this.physics.state
-      this.updraftNow = updraftAt(g.position.x, g.position.z, g.heightAboveGround, this.terrain, this.windNow.x, this.windNow.z, this.liftSun)
-      this.physics.setUpdraft(this.updraftNow)
-    }
     if (this.launchArmed) {
       // It leaves the ground only at the end of the deck: until the last 8 m the stick stays as the pilot has it, then the nose is brought up.
       const st = this.physics.state
@@ -1086,21 +1108,8 @@ export class FlightSession {
       if (this.pushback.done) this.finishPushback()
     }
     this.physics.setControls(controls)
-    this.applyWind(this.physics.state.simTime)
-    {
-      const l = this.lastLive
-      const st = this.physics.state
-      l.px = st.position.x
-      l.py = st.position.y
-      l.pz = st.position.z
-      l.vx = st.velocity.x
-      l.vy = st.velocity.y
-      l.vz = st.velocity.z
-      l.qx = st.orientation.x
-      l.qy = st.orientation.y
-      l.qz = st.orientation.z
-      l.qw = st.orientation.w
-    }
+    this.applyWind(this.physics.state.simTime, dt)
+    if (!this.physics.state.crashed) this.captureMotion()
     this.physics.step()
     const prev = this.physics.previousState
     if (this.physics.state.onGround && !prev.onGround) {
@@ -1397,19 +1406,37 @@ export class FlightSession {
     this.keyboard.reset({ throttle: c.throttle, flaps: c.flaps, trim: c.trim, gear: c.gear, speedbrake: c.speedbrake })
   }
 
+  private captureMotion(): void {
+    const l = this.lastLive
+    const st = this.physics.state
+    l.px = st.position.x
+    l.py = st.position.y
+    l.pz = st.position.z
+    l.vx = st.velocity.x
+    l.vy = st.velocity.y
+    l.vz = st.velocity.z
+    l.qx = st.orientation.x
+    l.qy = st.orientation.y
+    l.qz = st.orientation.z
+    l.qw = st.orientation.w
+  }
+
   /** The crash has just happened: work out what kind it was, start the wreck on its way and tell the effects. */
   private startWreck(): Wreck {
     const s = this.physics.state
     const l = this.lastLive
     const speed = Math.hypot(l.vx, l.vz)
-    const kind = classifyCrash(s.crashReason, speed, Math.max(0, -l.vy))
     const size = getAircraft(this.aircraftId).geometry.length
+    const airborne = l.py - Math.max(0, this.terrainTarget.heightAt(l.px, l.pz)) > Math.max(8, size * 0.3)
+    const kind = airborne || this.breakup ? 'impact' : classifyCrash(s.crashReason, speed, Math.max(0, -l.vy))
+    // Once the airframe separates, the camera follows the centre of the debris cloud.
+    const carry = this.breakup ? Math.min(0.18, 18 / Math.max(1, Math.hypot(speed, l.vy))) : 1
     const wreck = new Wreck({
       kind,
       reason: s.crashReason,
       position: { x: l.px, y: l.py, z: l.pz },
       orientation: { x: l.qx, y: l.qy, z: l.qz, w: l.qw },
-      velocity: { x: l.vx, y: l.vy, z: l.vz },
+      velocity: { x: l.vx * carry, y: l.vy * carry, z: l.vz * carry },
       size,
       heightAt: (x, z) => this.terrainTarget.heightAt(x, z),
       seed: Math.round(l.px * 7 + l.pz * 13) | 0,
@@ -1417,6 +1444,10 @@ export class FlightSession {
     const e = fxBus.crash
     e.id++
     e.kind = kind
+    e.breakup = this.breakup
+    e.hits = 0
+    e.vx = l.vx
+    e.vz = l.vz
     e.x = l.px
     e.y = l.py
     e.z = l.pz
@@ -1440,9 +1471,10 @@ export class FlightSession {
       r.orientation.z = w.orientation.z
       r.orientation.w = w.orientation.w
     }
-    r.velocity.x = s.velocity.x
-    r.velocity.y = s.velocity.y
-    r.velocity.z = s.velocity.z
+    const velocity = this.wreck?.velocity ?? s.velocity
+    r.velocity.x = velocity.x
+    r.velocity.y = velocity.y
+    r.velocity.z = velocity.z
     r.surfaces.elevator = s.surfaces.elevator
     r.surfaces.aileron = s.surfaces.aileron
     r.surfaces.rudder = s.surfaces.rudder

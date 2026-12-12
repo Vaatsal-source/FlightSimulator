@@ -160,7 +160,6 @@ export class Wreck {
       return
     }
 
-    const ground = this.heightAt(p.x, p.z)
     // A tumbling, breaking-up wreck sheds speed far faster than a belly skid.
     const slide = this.kind === 'impact' ? 1.1 : 0.42
     // Gravity, and the ground.
@@ -168,7 +167,7 @@ export class Wreck {
     p.x += v.x * dt
     p.y += v.y * dt
     p.z += v.z * dt
-    const floor = ground + this.clearance
+    const floor = this.heightAt(p.x, p.z) + this.clearance
     let touching = false
     if (p.y <= floor) {
       touching = true
@@ -177,7 +176,7 @@ export class Wreck {
         // A real hit: it bounces, and costs spin and a little speed.
         this.hits++
         const e = this.kind === 'impact' ? 0.3 : 0.12
-        v.y = -v.y * e
+        v.y = Math.min(12, -v.y * e)
         if (v.y < 1.6) v.y = 0
         w.x *= 0.7
         w.z *= 0.7

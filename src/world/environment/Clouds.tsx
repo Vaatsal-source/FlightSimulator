@@ -1,3 +1,7 @@
+import { useAir } from './airContext'
+import { WORLD } from '../../config/world'
+import { CLOUD_BANDS, smooth } from '../../simulation/airMass'
+import { mulberry32 } from '../util/random'
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
@@ -18,6 +22,7 @@ import { environmentFor } from './constants'
 import { generateClouds, puffLight, type CloudSpec } from './envMath'
 
 /** Clouds are grouped into square cells of this size (m), each one instanced mesh. */
+const wrap = (v: number, size: number) => v - Math.round(v / size) * size
 const CELL = 20000
 /** Half the diagonal of a cell, plus cloud extent: a cell is skipped when even its nearest edge is out of range. */
 const CELL_RADIUS = CELL * 0.72
@@ -40,7 +45,7 @@ void main() {
   // Face the camera, and thin out when the camera is inside or very close to a puff.
   mvPosition.xy += position.xy * size;
   // (Fully gone inside about a third of its size: a screen-filling puff close up is the most expensive thing the clouds can do.)
-  vFade = smoothstep(0.3, 1.0, d / (size.x * 0.9));
+  vFade = smoothstep(0.3, 1.0, d / max(0.01, size.x * 0.9));
   gl_Position = projectionMatrix * mvPosition;
   #include <logdepthbuf_vertex>
   #include <fog_vertex>
@@ -122,6 +127,7 @@ interface Cell {
  * the fog distance are hidden.
  */
 export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: QualityProfile; timeOfDay: TimeOfDay; weather?: Weather }) {
+  const air = useAir()
   const camera = useThree((s) => s.camera)
   const count = Math.round(profile.cloudCount * environmentFor(timeOfDay, weather).cloudScale)
   const cullDistance = profile.fogFar * 1.05
@@ -133,7 +139,7 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
     const material = new ShaderMaterial({
       uniforms: UniformsUtils.merge([
         UniformsLib.fog,
-        { uMap: { value: texture }, uLit: { value: new Color(0xffffff) }, uShade: { value: new Color(0x8394a8) }, uOpacity: { value: 0.92 } },
+        { uMap: { value: null }, uLit: { value: new Color(0xffffff) }, uShade: { value: new Color(0x8394a8) }, uOpacity: { value: 0.92 } },
       ]),
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -159,13 +165,27 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
       const mesh = new InstancedMesh(geometry, material, puffCount * 2)
       cells.push({ mesh, cx: (ix + 0.5) * CELL, cz: (iz + 0.5) * CELL, clouds: list, puffCount })
     }
-    return { geometry, material, texture, cells }
-  }, [count])
+    // One instanced draw for wind-borne filaments from 15 to 550 metres away.
+    const random = mulberry32(2853)
+    const seeds = Array.from({ length: profile.shadows ? 96 : 48 }, () => ({
+      x: random() * 1100, y: random() * 500, z: random() * 1100, width: 28 + random() * 130,
+    }))
+    const wisps = new InstancedMesh(geometry.clone(), material.clone(), seeds.length)
+    material.uniforms.uMap.value = texture
+    wisps.material.uniforms.uMap.value = texture
+    wisps.frustumCulled = false
+    wisps.renderOrder = 2
+    const brightness = new Float32Array(seeds.length).fill(0.72)
+    wisps.geometry.setAttribute('aLight', new InstancedBufferAttribute(brightness, 1))
+    return { geometry, material, texture, cells, seeds, wisps, dummy: new Object3D() }
+  }, [count, profile.shadows])
 
   // Placement and lighting depend on the sun, so they are redone per time of day.
   useEffect(() => {
     const look = environmentFor(timeOfDay, weather)
     const u = resources.material.uniforms
+    resources.wisps.material.uniforms.uLit.value.set(look.cloudColor)
+    resources.wisps.material.uniforms.uShade.value.set(look.cloudShade)
     u.uLit.value.set(look.cloudColor)
     u.uShade.value.set(look.cloudShade)
     const d = new Object3D()
@@ -198,6 +218,7 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
         }
       }
       // One light value per instance, as an instanced attribute of this mesh's own geometry copy.
+      if (mesh.geometry !== resources.geometry) mesh.geometry.dispose()
       mesh.geometry = resources.geometry.clone()
       mesh.geometry.setAttribute('aLight', new InstancedBufferAttribute(light, 1))
       mesh.instanceMatrix.needsUpdate = true
@@ -207,6 +228,9 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
 
   useEffect(
     () => () => {
+      resources.wisps.material.dispose()
+      resources.wisps.geometry.dispose()
+      resources.wisps.dispose()
       resources.geometry.dispose()
       resources.material.dispose()
       resources.texture.dispose()
@@ -220,17 +244,41 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
 
   useFrame(() => {
     const p = camera.position
+    const { wisps, seeds, dummy } = resources
+    const band = CLOUD_BANDS.find((layer) => Math.abs(p.y - layer.height) < layer.depth + 300)
+    const drift = band?.drift ?? 1
+    const fringe = band ? 1 - smooth(0.65, 1.28, Math.abs(p.y - band.height) / band.depth) : 0
+    const strength = Math.min(1, air.density * 2.5 + air.rain * 0.5 + fringe * 0.22)
+    wisps.visible = strength > 0.005
+    if (wisps.visible) {
+      wisps.material.uniforms.uOpacity.value = 0.24 * strength
+      for (let i = 0; i < seeds.length; i++) {
+        const seed = seeds[i]
+        const x = wrap(seed.x + air.dx * drift - p.x, 1100)
+        const y = wrap(seed.y - p.y, 500)
+        const z = wrap(seed.z + air.dz * drift - p.z, 1100)
+        const fade = (1 - smooth(360, 550, Math.hypot(x, z))) * (1 - smooth(170, 250, Math.abs(y)))
+        dummy.position.set(p.x + x, p.y + y, p.z + z)
+        dummy.scale.set(seed.width * fade, seed.width * 0.32 * fade, 1)
+        dummy.updateMatrix()
+        wisps.setMatrixAt(i, dummy.matrix)
+      }
+      wisps.instanceMatrix.needsUpdate = true
+    }
     const reach = cullDistance + CELL_RADIUS
     const reach2 = reach * reach
     for (const c of resources.cells) {
-      const dx = c.cx - p.x
-      const dz = c.cz - p.z
+      // Wrap the cloud field as the prevailing wind carries it over the map.
+      const dx = wrap(c.cx + air.dx - p.x, WORLD.terrainSize)
+      const dz = wrap(c.cz + air.dz - p.z, WORLD.terrainSize)
+      c.mesh.position.set(p.x + dx - c.cx, 0, p.z + dz - c.cz)
       c.mesh.visible = dx * dx + dz * dz < reach2
     }
   })
 
   return (
     <group>
+      <primitive object={resources.wisps} />
       {resources.cells.map((c, i) => (
         <primitive key={i} object={c.mesh} />
       ))}

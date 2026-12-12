@@ -288,8 +288,8 @@ export function ModeHud() {
             {solo && <span title="Score">Score {view.score}</span>}
           </div>
           <p className={`mp-lock ${view.lock >= 1 ? 'locked' : view.lock > 0 ? 'tracking' : ''}`}>
-            {view.lock >= 1 ? 'LOCKED: U fires a guided missile' : view.lock > 0 ? 'Tracking…' : 'No lock: nose on the enemy'}
-            {view.missileWait > 0 && ` · missile ready in ${Math.ceil(view.missileWait)} s`}
+            {view.lock >= 1 ? 'Locked' : view.lock > 0 ? 'Locking…' : 'No lock'}
+            {view.missiles_left <= 0 ? ' · Empty' : view.missileWait > 0 ? ` · Cooldown ${Math.ceil(view.missileWait)} s` : ' · Ready'}
           </p>
           {view.inbound && <p className="mp-warn flash">MISSILE INBOUND: flares (O)</p>}
         </>

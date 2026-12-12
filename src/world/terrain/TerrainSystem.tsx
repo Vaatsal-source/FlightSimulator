@@ -1,3 +1,4 @@
+import { useAir } from '../environment/airContext'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { Group } from 'three'
@@ -27,6 +28,7 @@ export function TerrainSystem({
   weather?: Weather
   timeOfDay?: TimeOfDay
 }) {
+  const air = useAir()
   const { terrainViewDistance, terrainLodBias, shadows } = profile
   const material = useMemo(() => createTerrainMaterial(profile.terrainDetail, profile.waterDetail === 'animated'), [profile.terrainDetail, profile.waterDetail])
   const root = useRef<Group>(null)
@@ -63,12 +65,8 @@ export function TerrainSystem({
   }, [])
 
   // Default priority (0): runs after the camera rig, which is mounted earlier.
-  // Cloud shadows need a sun and clouds: strong on a clear day, soft under overcast, none in fog or at night.
-  // Off: the old ground look has no cloud shadows (and skipping them saves two noise lookups per pixel).
-  void weather
-  void timeOfDay
-  const shade = 0
-  useFrame(({ camera, clock }) => {
+  const shade = timeOfDay === 'night' || weather === 'fog' ? 0 : weather === 'clear' ? 0.29 : 0.13
+  useFrame(({ camera }) => {
     const sr = streamer.current
     sr?.update(camera.position.x, camera.position.y, camera.position.z)
     if (sr) {
@@ -87,9 +85,11 @@ export function TerrainSystem({
         if (g.steady >= 4 || performance.now() - g.closedAt > 15000) useTerrainLoad.getState().setReady(true)
       }
     }
-    const live = material.userData.live as { uTime: { value: number }; uCloudShade: { value: number } } | undefined
+    const live = material.userData.live as { uTime: { value: number }; uCloudShade: { value: number }; uDrift: { value: import('three').Vector2 }; uCut: { value: number } } | undefined
     if (live) {
-      live.uTime.value = clock.elapsedTime
+      live.uTime.value = air.time
+      live.uDrift.value.set(air.dx, air.dz)
+      live.uCut.value = air.cut
       live.uCloudShade.value = shade
     }
   })

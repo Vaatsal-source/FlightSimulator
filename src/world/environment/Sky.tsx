@@ -1,6 +1,7 @@
+import { useAir } from '../environment/airContext'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BackSide, LinearFilter, Mesh, ShaderMaterial, SphereGeometry, Texture, TextureLoader } from 'three'
+import { BackSide, Vector2, LinearFilter, Mesh, ShaderMaterial, SphereGeometry, Texture, TextureLoader } from 'three'
 import type { TimeOfDay, Weather } from '../types'
 import { getNoiseTexture, NOISE_GLSL } from './noiseTexture'
 import { displayColor, environmentFor, SKY_RADIUS } from './constants'
@@ -24,7 +25,9 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uStars;
 uniform float uCirrus;
-uniform float uTime;
+uniform float uMist;
+uniform vec3 uMistColor;
+uniform vec2 uDrift;
 uniform sampler2D tPano;
 uniform float uPano;
 uniform float uPanoLight;
@@ -67,7 +70,7 @@ void main() {
   col = mix(col, vec3(1.0, 0.98, 0.92), disc);
   // High cirrus: thin streaks, projected onto a plane overhead so they thin out towards the horizon.
   if (uCirrus > 0.0 && d.y > 0.03) {
-    vec2 p = d.xz / (d.y + 0.12) * vec2(1.4, 3.4) + vec2(uTime * 0.012, 0.0);
+    vec2 p = d.xz / (d.y + 0.12) * vec2(1.4, 3.4) + (cameraPosition.xz - uDrift) * vec2(0.00012, 0.00028);
     float f = 0.55 * n2(p) + 0.3 * n2(p * 2.3 + 7.0) + 0.15 * n2(p * 5.1 + 3.0);
     float c = smoothstep(0.5, 0.82, f) * smoothstep(0.03, 0.3, d.y) * 0.6;
     vec3 cir = mix(uHorizon, vec3(1.0), 0.65) * (0.65 + 0.35 * clamp(uSunDir.y + 0.3, 0.0, 1.0));
@@ -82,7 +85,7 @@ void main() {
   }
   // A touch of noise stops the smooth gradient from banding.
   col += (h21(gl_FragCoord.xy) - 0.5) / 255.0;
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(mix(col, uMistColor, uMist), 1.0);
 }
 `
 
@@ -92,6 +95,7 @@ void main() {
  * 60 km camera far plane never clips it.
  */
 export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfDay: TimeOfDay; weather?: Weather; detail?: 'lite' | 'mid' | 'full' }) {
+  const air = useAir()
   const ref = useRef<Mesh>(null)
   const camera = useThree((s) => s.camera)
   const panoReady = useRef(false)
@@ -107,7 +111,9 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
         uSunColor: { value: displayColor(look.sunColor) },
         uStars: { value: 0 },
         uCirrus: { value: detail === 'lite' ? 0 : 1 },
-        uTime: { value: 0 },
+        uMist: { value: 0 },
+        uMistColor: { value: displayColor(look.cloudColor) },
+        uDrift: { value: new Vector2() },
         uNoiseTex: { value: getNoiseTexture() },
         tPano: { value: null as Texture | null },
         uPano: { value: 0 },
@@ -127,6 +133,7 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
   useEffect(() => {
     const look = environmentFor(timeOfDay, weather)
     const u = resources.material.uniforms
+    u.uMistColor.value.copy(displayColor(look.cloudColor))
     u.uHorizon.value.copy(displayColor(look.horizonColor))
     u.uZenith.value.copy(displayColor(look.zenithColor))
     u.uSunDir.value.copy(look.sunDirection)
@@ -165,12 +172,25 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     [resources],
   )
 
-  useFrame(({ clock }) => {
-    resources.material.uniforms.uTime.value = clock.elapsedTime
-    // Above about 3.5 km the panorama starts to show; by 6.5 km it is the whole sky.
+  const clear = useMemo(() => {
+    const sky = environmentFor(timeOfDay)
+    return { horizon: displayColor(sky.horizonColor), zenith: displayColor(sky.zenithColor) }
+  }, [timeOfDay])
+  const base = useMemo(() => {
+    const sky = environmentFor(timeOfDay, weather)
+    return { horizon: displayColor(sky.horizonColor), zenith: displayColor(sky.zenithColor) }
+  }, [timeOfDay, weather])
+  useFrame(() => {
+    const u = resources.material.uniforms
+    const above = Math.min(1, Math.max(0, (camera.position.y - 1600) / 1000))
+    u.uHorizon.value.copy(base.horizon).lerp(clear.horizon, above)
+    u.uZenith.value.copy(base.zenith).lerp(clear.zenith, above)
+    u.uMist.value = 1 - (1 - air.density) ** 3
+    u.uDrift.value.set(air.dx * 1.65, air.dz * 1.65)
+    // Above about 3.5 km the panorama starts to show; by 6.5 km it adds a faint distant backdrop.
     const alt = camera.position.y
     const k = Math.min(1, Math.max(0, (alt - 3500) / 3000))
-    resources.material.uniforms.uPano.value = panoReady.current ? k * k * (3 - 2 * k) : 0
+    resources.material.uniforms.uPano.value = panoReady.current ? 0.18 * k * k * (3 - 2 * k) : 0
     if (ref.current) ref.current.position.copy(camera.position)
   })
 

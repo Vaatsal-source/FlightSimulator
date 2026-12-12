@@ -657,7 +657,7 @@ export function GameUI() {
           {inDogfight && <DogfightRadar />}
           {inDogfight && <LockWarning />}
           {inDogfight && <BattleVerdict />}
-          {inDogfight && <LockReticle />}
+          {inDogfight && terrainReady && !paused && overlay === 'none' && <LockReticle />}
           {inDogfight && <CombatFeedback />}
           {paused && <PauseMenu />}
         </>

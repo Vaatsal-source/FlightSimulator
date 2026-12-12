@@ -29,6 +29,8 @@ import { GateVehicles } from './airport/GateVehicles'
 import { TaxiRoute } from './airport/TaxiRoute'
 import { CameraRig } from './camera/CameraRig'
 import { CockpitModel } from './cockpit/CockpitModel'
+import { AirContext } from './environment/airContext'
+import { CloudLayers } from './environment/CloudLayers'
 import { Clouds } from './environment/Clouds'
 import { environmentFor } from './environment/constants'
 import { Lighting } from './environment/Lighting'
@@ -50,7 +52,11 @@ import type { FlightWorldProps } from './types'
  * builds a fresh one.
  */
 export function FlightWorld(props: FlightWorldProps) {
-  return <WorldContent key={props.quality} {...props} />
+  return (
+    <AirContext.Provider value={props.air}>
+      <WorldContent key={props.quality} {...props} />
+    </AirContext.Provider>
+  )
 }
 
 function WorldContent({
@@ -100,6 +106,7 @@ function WorldContent({
       <TaxiRoute />
       <JetBridge />
       <GateVehicles renderState={renderState} />
+      <CloudLayers profile={profile} timeOfDay={timeOfDay} weather={weather} />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
       {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}
       {rings && <Rings course={rings} />}

@@ -140,6 +140,18 @@ describe('multiplayer store', () => {
     expect(mp().pendingCrash).toBeNull()
   })
 
+  it('requests destruction only after a fatal incoming hit', () => {
+    const s = joinSky()
+    const hit = { t: 'hit', by: 'p2', target: 'p1', weapon: 'missile' } as const
+    s.receive({ ...hit, health: 20, killed: false })
+    expect(mp().pendingCrash).toBeNull()
+    expect(mp().pendingDestruction).toBe(false)
+    s.receive({ ...hit, health: 0, killed: true })
+    expect(mp().pendingDestruction).toBe(true)
+    mp().consumeCrash()
+    expect(mp().pendingDestruction).toBe(false)
+  })
+
   it('a collision between other players is ignored', () => {
     const s = joinSky()
     s.receive({ t: 'collision', a: 'p2', b: 'p3' })

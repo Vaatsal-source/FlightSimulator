@@ -6,6 +6,7 @@ import type { CameraMode } from '../../game/types'
 import type { AircraftRenderState } from '../../simulation/types'
 import { createAircraftRig } from './index'
 import type { AircraftRig } from './rigTypes'
+import { fxBus } from '../../state/fxBus'
 
 interface Current {
   id: AircraftId
@@ -45,6 +46,7 @@ export function AircraftModel({
 
   useFrame((_, dt) => {
     const rs = renderState
+    holder.visible = !(rs.crashed && fxBus.crash.breakup)
     let c = current.current
     if (!c || c.id !== rs.aircraftId || c.shadows !== shadows) {
       if (c) {
@@ -55,7 +57,7 @@ export function AircraftModel({
       holder.add(c.rig.root)
       current.current = c
     }
-    c.rig.update(rs, cameraMode, dt)
+    c.rig.update(rs, rs.crashed ? 'chase' : cameraMode, dt)
   })
 
   return <primitive object={holder} />
