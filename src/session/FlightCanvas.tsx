@@ -155,6 +155,8 @@ export function FlightCanvas() {
         if (e.repeat || session.keyboard.isHeld(e.code)) e.preventDefault()
         return
       }
+      const mp = useMultiplayerStore.getState()
+      if (e.code === 'ShiftLeft' && mp.mode === 'dogfight' && (mp.status === 'inSky' || mp.status === 'reconnecting')) return
       session.keyboard.keyDown(e.code, e.repeat, e.shiftKey)
       e.preventDefault()
     }

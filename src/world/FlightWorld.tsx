@@ -2,6 +2,8 @@ import { MaritimeTraffic } from './traffic/MaritimeTraffic'
 import { QUALITY_PROFILES } from '../config/quality'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { RemoteAircraft } from './remote/RemoteAircraft'
+import { useState } from 'react'
+import { Flyby } from './remote/Flyby'
 import { RaceCourseView } from './race/RaceCourse'
 import { AircraftModel } from './aircraft/AircraftModel'
 import { Airports } from './airport/Airports'
@@ -70,6 +72,7 @@ function WorldContent({
   weather,
 }: FlightWorldProps) {
   const profile = QUALITY_PROFILES[quality]
+  const [flyby] = useState(() => new Flyby())
   const env = environmentFor(timeOfDay, weather)
   // Multiplayer only: the roster is empty in single player, so nothing extra mounts.
   const hasOtherPilots = useMultiplayerStore((s) => s.roster.length > 1)
@@ -80,7 +83,7 @@ function WorldContent({
       <fog attach="fog" args={[env.fogColor, profile.fogFar * env.fogScale * 0.25, profile.fogFar * env.fogScale]} />
 
       {/* The camera rig runs first so everything that follows the camera sees its final pose. */}
-      <CameraRig renderState={renderState} terrain={terrain} mode={cameraMode} mouseSensitivity={mouseSensitivity} />
+      <CameraRig flyby={flyby} renderState={renderState} terrain={terrain} mode={cameraMode} mouseSensitivity={mouseSensitivity} />
       <Sky timeOfDay={timeOfDay} weather={weather} detail={profile.terrainDetail} />
       <EdgeBackdrop timeOfDay={timeOfDay} weather={weather} />
       <Lighting renderState={renderState} profile={profile} timeOfDay={timeOfDay} weather={weather} />
@@ -113,14 +116,14 @@ function WorldContent({
       <AircraftModel renderState={renderState} cameraMode={cameraMode} shadows={profile.shadows} />
       <CrashEffects renderState={renderState} terrain={terrain} />
       <CombatEffects renderState={renderState} />
-      <SpeedStreaks renderState={renderState} quality={quality} />
+      <SpeedStreaks flyby={flyby} renderState={renderState} quality={quality} />
       <SonicEffects renderState={renderState} />
       <WaterSpray renderState={renderState} />
       <WaterWash renderState={renderState} terrain={terrain} />
       <StrikeRangeView terrain={terrain} />
       {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
-      {hasOtherPilots && <RemoteAircraft terrain={terrain} shadows={profile.shadows} />}
+      {hasOtherPilots && <RemoteAircraft flyby={flyby} player={renderState} terrain={terrain} shadows={profile.shadows} />}
       <RaceCourseView terrain={terrain} shadows={profile.shadows} />
     </>
   )

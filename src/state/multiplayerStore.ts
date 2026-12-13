@@ -560,9 +560,16 @@ export function inMultiplayer(): boolean {
   return status === 'inSky' || status === 'reconnecting'
 }
 
-/** Upload the local aircraft pose (throttled); a no-op outside the sky. */
+/** Feed the local battle or upload the pose to the server. */
 export function sendLocalPose(pose: LocalPose): void {
-  if (solo) return solo.setPlayer(pose)
+  if (solo) {
+    solo.setPlayer(pose)
+    if (pose.crashed && !solo.winner && !solo.playerEjected && solo.playerHealth > 0) {
+      solo.playerCrashed()
+      soloEvents([{ type: 'matchEnd', winner: 'ai' }])
+    }
+    return
+  }
   if (client && useMultiplayerStore.getState().status === 'inSky') client.sendPose(pose, now())
 }
 
@@ -780,6 +787,7 @@ export function soloSnapshot(): SoloView | null {
     missiles: onlineFlight.missiles.map((m) => ({
       id: m.id,
       owner: m.owner === st.myId ? 'player' : 'ai',
+      displayAircraft: st.roster.find((pilot) => pilot.id === m.owner)?.aircraftId,
       pos: { x: m.p.x + m.d.x * m.s * dt, y: m.p.y + m.d.y * m.s * dt, z: m.p.z + m.d.z * m.s * dt },
       dir: m.d,
       decoyed: false,

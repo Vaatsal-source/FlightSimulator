@@ -107,8 +107,9 @@ export function useHotkeys(): void {
         e.preventDefault()
         return
       }
-      if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextInput(e.target)) {
-        setFiring(true)
+      if (e.code === 'ShiftLeft' && inDogfight() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextInput(e.target)) {
+        const game = useGameStore.getState()
+        if (game.screen === 'flight' && !game.paused && game.overlay === 'none') setFiring(true)
         return
       }
       // Flares stream while the key is held (key repeat), so O is the one key whose repeats count.
@@ -117,7 +118,7 @@ export function useHotkeys(): void {
       if (handleHotkey(e.code)) e.preventDefault()
     }
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'KeyJ') setFiring(false)
+      if (e.code === 'ShiftLeft') setFiring(false)
       if (e.code === 'Backspace') holdEject(false)
       if (handleBoardKey(e.code, false)) e.preventDefault()
     }
@@ -131,6 +132,7 @@ export function useHotkeys(): void {
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
     return () => {
+      setFiring(false)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)

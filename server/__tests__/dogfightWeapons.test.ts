@@ -12,6 +12,22 @@ const fighter = (id: string, z: number, over: Partial<Combatant> = {}): Combatan
 })
 
 describe('dogfight weapons (server)', () => {
+  it('clears both lock displays on respawn and holds them at zero during grace', () => {
+    const w = new DogfightWeapons(() => 0.5)
+    const a = fighter('a', 0)
+    const b = fighter('b', -2500, { q: { x: 0, y: 1, z: 0, w: 0 } })
+    for (let i = 0; i < 40; i++) w.step(0.05, [a, b])
+    expect(w.armsView('a').lock).toBe(1)
+    expect(w.armsView('b').lock).toBe(1)
+    w.reset('b')
+    for (let i = 0; i < 60; i++) w.step(0.05, [a, { ...b, lockPaused: true, targetable: false }])
+    expect(w.armsView('a').lock).toBe(0)
+    expect(w.armsView('b').lock).toBe(0)
+    w.step(0.05, [a, b])
+    expect(w.armsView('a').lock).toBeGreaterThan(0)
+    expect(w.armsView('b').lock).toBeGreaterThan(0)
+  })
+
   it('a flare can pull a guided missile off its target (one chance per flare)', () => {
     const w = new DogfightWeapons(() => 0) // every chance taken
     const a = fighter('a', 0)

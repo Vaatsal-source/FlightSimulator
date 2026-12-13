@@ -6,9 +6,9 @@ import type { AircraftState, TerrainSampler } from './types'
 
 // Centre and half-depth in metres. Higher air moves faster across the ground.
 export const CLOUD_BANDS = [
-  { height: 1550, depth: 720, drift: 1, scale: 3200, stretch: 1, offset: 0, opacity: 1 },
-  { height: 4800, depth: 540, drift: 1.32, scale: 2300, stretch: 1.6, offset: 31, opacity: 0.72 },
-  { height: 10400, depth: 840, drift: 1.65, scale: 1900, stretch: 3.5, offset: 73, opacity: 0.38 },
+  { height: 3720, depth: 720, drift: 1, scale: 3200, stretch: 1, offset: 0, opacity: 1 },
+  { height: 6540, depth: 540, drift: 1.32, scale: 2300, stretch: 1.6, offset: 31, opacity: 0.72 },
+  { height: 10840, depth: 840, drift: 1.65, scale: 1900, stretch: 3.5, offset: 73, opacity: 0.38 },
 ]
 
 const threshold: Record<Weather, number> = { clear: 0.59, fog: 0.52, overcast: 0.18, thunderstorm: 0.12 }

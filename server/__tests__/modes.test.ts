@@ -362,7 +362,31 @@ describe('dogfight rules: crashes, runways and rooms', () => {
     return f
   }
 
-  it('a pilot who crashes loses the match: the other one wins at once', () => {
+  it('restarts the whole room lock pause when a third pilot respawns', () => {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit')
+    const c = join(s, 'Third')
+    const refresh = () => {
+      a.pose(0, 1000, 0)
+      b.pose(0, 1000, -2500)
+      s.tick()
+      s.tick()
+      return a.last('arms')?.lock
+    }
+    clock += 4000
+    expect(refresh()).toBeGreaterThan(0)
+    c.send({ t: 'respawn' })
+    expect(refresh()).toBe(0)
+    clock += 10000
+    c.send({ t: 'respawn' })
+    clock += 14999
+    expect(refresh()).toBe(0)
+    clock += 2
+    expect(refresh()).toBeGreaterThan(0)
+  })
+
+  it('a crash counts once towards the kill limit', () => {
     const s = server('dogfight')
     const a = join(s, 'Ace')
     const b = join(s, 'Bandit')
@@ -372,7 +396,8 @@ describe('dogfight rules: crashes, runways and rooms', () => {
     b.send({ t: 'pose', seq: 2, p: { x: 0, y: 0, z: -400 }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: -50, z: 0 }, onGround: true, crashed: true })
     s.tick()
     const combat = a.last('combat')!
-    expect(combat.winner).toBe(a.id)
+    expect(combat.winner).toBeNull()
+    expect(combat.entries.find((e) => e.id === a.id)!.kills).toBe(1)
     expect(combat.entries.find((e) => e.id === b.id)!.deaths).toBe(1)
   })
 

@@ -19,7 +19,7 @@ import {
 import type { QualityProfile } from '../../config/quality'
 import type { TimeOfDay, Weather } from '../types'
 import { environmentFor } from './constants'
-import { generateClouds, puffLight, type CloudSpec } from './envMath'
+import { CLOUD_MIN_ALT, generateClouds, puffLight, type CloudSpec } from './envMath'
 
 /** Clouds are grouped into square cells of this size (m), each one instanced mesh. */
 const wrap = (v: number, size: number) => v - Math.round(v / size) * size
@@ -120,7 +120,7 @@ interface Cell {
 }
 
 /**
- * Deterministic soft clouds between 800 and 2500 m over the whole world.
+ * Deterministic soft clouds around the lowest cloud layer over the whole world.
  * Each puff is a camera-facing sprite with a shaded base and a sunlit
  * highlight (two triangles each). Clouds are split into 20 km cells (one
  * instanced mesh each), so the frustum culls cells off-screen and cells beyond
@@ -248,7 +248,8 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
     const band = CLOUD_BANDS.find((layer) => Math.abs(p.y - layer.height) < layer.depth + 300)
     const drift = band?.drift ?? 1
     const fringe = band ? 1 - smooth(0.65, 1.28, Math.abs(p.y - band.height) / band.depth) : 0
-    const strength = Math.min(1, air.density * 2.5 + air.rain * 0.5 + fringe * 0.22)
+    const strength = smooth(CLOUD_MIN_ALT, CLOUD_MIN_ALT + 100, p.y)
+      * Math.min(1, air.density * 2.5 + air.rain * 0.5 + fringe * 0.22)
     wisps.visible = strength > 0.005
     if (wisps.visible) {
       wisps.material.uniforms.uOpacity.value = 0.24 * strength
@@ -258,6 +259,7 @@ export function Clouds({ profile, timeOfDay, weather = 'clear' }: { profile: Qua
         const y = wrap(seed.y - p.y, 500)
         const z = wrap(seed.z + air.dz * drift - p.z, 1100)
         const fade = (1 - smooth(360, 550, Math.hypot(x, z))) * (1 - smooth(170, 250, Math.abs(y)))
+          * smooth(CLOUD_MIN_ALT, CLOUD_MIN_ALT + seed.width * 0.32, p.y + y)
         dummy.position.set(p.x + x, p.y + y, p.z + z)
         dummy.scale.set(seed.width * fade, seed.width * 0.32 * fade, 1)
         dummy.updateMatrix()

@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe('the dogfight keys, pressed for real', () => {
   for (const onGround of [false, true]) {
-    it(`J fires the guns, U a missile and O flares (${onGround ? 'on the runway' : 'in the air'})`, () => {
+    it(`Left Shift fires the guns, U a missile and O flares (${onGround ? 'on the runway' : 'in the air'})`, () => {
       const seen: CombatEvent[] = []
       const off = onCombat((e) => seen.push(e))
       render(<Keys />)
@@ -40,9 +40,14 @@ describe('the dogfight keys, pressed for real', () => {
         vi.advanceTimersByTime(200)
       })
       act(() => {
+        const before = seen.length
         press('KeyJ')
-        vi.advanceTimersByTime(400)
         release('KeyJ')
+        expect(seen).toHaveLength(before)
+        expect(seen.some((e) => e.kind === 'gunFire')).toBe(false)
+        press('ShiftLeft')
+        vi.advanceTimersByTime(400)
+        release('ShiftLeft')
       })
       expect(seen.filter((e) => e.kind === 'gunFire').length).toBeGreaterThan(0)
       act(() => press('KeyU'))

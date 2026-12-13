@@ -51,6 +51,7 @@ describe('generateClouds', () => {
   })
 
   it('keeps every puff inside the altitude band and the world', () => {
+    expect(CLOUD_MIN_ALT).toBe(3000)
     const clouds = generateClouds(160)
     expect(clouds).toHaveLength(160)
     for (const c of clouds) {
