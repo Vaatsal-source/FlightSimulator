@@ -89,6 +89,8 @@ export class GateServices {
   private paxMoving = false
   private loading: Loading
   private targetFuel: number
+  /** The tanks have been filled to the target (and the target has not changed since): burning fuel while taxiing does not undo it. */
+  private fuelReached = false
   private targetPax: number
   private paxFraction = 0
   private notice: string | null = null
@@ -105,6 +107,7 @@ export class GateServices {
     this.limits = limits
     this.loading = { ...initial }
     this.targetFuel = opts.target?.fuelKg ?? initial.fuelKg
+    this.fuelReached = Math.abs(initial.fuelKg - this.targetFuel) < 1
     this.targetPax = opts.target?.pax ?? initial.pax
     // An arrival comes in with the beacon and the seat-belt sign on, and the battery of course.
     this.battery = this.beacon = this.seatbelt = opts.switchesOn ?? false
@@ -188,6 +191,7 @@ export class GateServices {
         break
       case 'setFuel':
         this.targetFuel = Math.max(0, Math.min(this.limits.maxFuel, c.kg))
+        this.fuelReached = false
         break
       case 'setPax':
         this.targetPax = Math.round(Math.max(0, Math.min(this.limits.maxPax, c.pax)))
@@ -232,6 +236,7 @@ export class GateServices {
       if (Math.abs(this.targetFuel - this.loading.fuelKg) < 1e-6) {
         this.loading.fuelKg = this.targetFuel
         this.refuelling = false
+        this.fuelReached = true
       }
     }
     if (this.paxMoving) {
@@ -263,7 +268,7 @@ export class GateServices {
       seatbelt: this.seatbelt,
       boarded: this.targetPax > 0 && Math.round(this.loading.pax) === this.targetPax && !this.paxMoving,
       deplaned: Math.round(this.loading.pax) === 0 && !this.paxMoving,
-      fuelled: Math.abs(this.loading.fuelKg - this.targetFuel) < 1 && !this.refuelling,
+      fuelled: !this.refuelling && (Math.abs(this.loading.fuelKg - this.targetFuel) < 1 || (this.fuelReached && this.loading.fuelKg < this.targetFuel)),
       doorsOpen: this.doorsOpen,
       refuelling: this.refuelling,
       paxService: this.paxMoving ? direction : 'idle',

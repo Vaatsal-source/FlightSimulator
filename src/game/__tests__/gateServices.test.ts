@@ -120,6 +120,18 @@ describe('refuelling and boarding', () => {
     expect(s.view.loading.pax).toBe(10)
   })
 
+  it('stays fuelled when the engines burn fuel on the taxi, until the target is changed', () => {
+    const s = services()
+    s.command({ type: 'setFuel', kg: s.view.loading.fuelKg + 3000 }, PARKED)
+    s.command({ type: 'refuel' }, PARKED)
+    advance(s, 80)
+    expect(s.view.fuelled).toBe(true)
+    s.burnFuel(120)
+    expect(s.view.fuelled).toBe(true)
+    s.command({ type: 'setFuel', kg: s.view.loading.fuelKg + 1000 }, PARKED)
+    expect(s.view.fuelled).toBe(false)
+  })
+
   it('refuels to the chosen amount at a steady rate, only with the aircraft parked and the engines off', () => {
     const s = services()
     const start = s.view.loading.fuelKg
