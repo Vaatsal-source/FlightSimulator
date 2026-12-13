@@ -25,7 +25,7 @@ export function AircraftModel({
   cameraMode,
   shadows,
 }: {
-  renderState: AircraftRenderState
+  renderState: AircraftRenderState & { displayScale?: number }
   cameraMode: CameraMode
   shadows: boolean
 }) {
@@ -58,6 +58,7 @@ export function AircraftModel({
       current.current = c
     }
     c.rig.update(rs, rs.crashed ? 'chase' : cameraMode, dt)
+    if (rs.displayScale !== undefined) c.rig.root.scale.setScalar(rs.displayScale)
   })
 
   return <primitive object={holder} />

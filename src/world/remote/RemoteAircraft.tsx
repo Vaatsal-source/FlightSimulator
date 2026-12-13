@@ -1,20 +1,23 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CanvasTexture, Group, Sprite, SpriteMaterial, SRGBColorSpace } from 'three'
+import { CanvasTexture, Group, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 } from 'three'
+import type { Flyby } from './Flyby'
 import type { AircraftId } from '../../config/aircraftCatalog'
 import { createRemotePose } from '../../net/remotePoses'
 import type { RosterEntry } from '../../net/protocol'
 import type { AircraftRenderState, TerrainSampler } from '../../simulation/types'
 import { remotePoses, useMultiplayerStore } from '../../state/multiplayerStore'
 import { AircraftModel } from '../aircraft/AircraftModel'
+import { opponentScale, opponentTagScale } from './opponentScale'
 
 /** Below this height above the ground a remote aircraft is drawn with its gear down. */
 const GEAR_DOWN_HEIGHT = 150
 /** Label height above the aircraft's centre (m). */
 const LABEL_LIFT = 7
 
-function remoteRenderState(aircraftId: AircraftId): AircraftRenderState {
+function remoteRenderState(aircraftId: AircraftId): AircraftRenderState & { displayScale: number } {
   return {
+    displayScale: 1,
     position: { x: 0, y: 0, z: 0 },
     orientation: { x: 0, y: 0, z: 0, w: 1 },
     velocity: { x: 0, y: 0, z: 0 },
@@ -95,7 +98,15 @@ export function useNameTag(name: string) {
   return tag
 }
 
-function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain: TerrainSampler; shadows: boolean }) {
+interface RemoteProps {
+  player: AircraftRenderState
+  flyby: Flyby
+  terrain: TerrainSampler
+  shadows: boolean
+}
+
+function RemotePlane({ entry, terrain, shadows, player, flyby }: RemoteProps & { entry: RosterEntry }) {
+  const right = useMemo(() => new Vector3(), [])
   const [rs] = useState(() => remoteRenderState(entry.aircraftId))
   const [pose] = useState(createRemotePose)
   const group = useRef<Group>(null)
@@ -104,7 +115,7 @@ function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain:
   const drawn = useRef('')
 
   // Priority -1: before AircraftModel (priority 0) reads the render state.
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const g = group.current
     if (!g) return
     const known = remotePoses.sample(entry.id, performance.now(), pose)
@@ -123,6 +134,7 @@ function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain:
     rs.onGround = pose.onGround
     rs.crashed = pose.crashed
     rs.frozen = pose.crashed
+    if (!player.frozen) flyby.observe(player, rs, right.set(1, 0, 0).applyQuaternion(camera.quaternion))
     rs.airspeed = Math.hypot(pose.velocity.x, pose.velocity.y, pose.velocity.z)
     const running = !pose.crashed
     rs.engineRpm = running ? (pose.onGround ? 900 : 2300) : 0
@@ -130,8 +142,13 @@ function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain:
     const height = pose.position.y - terrain.heightAt(pose.position.x, pose.position.z)
     rs.gearPosition = pose.onGround || height < GEAR_DOWN_HEIGHT ? 1 : 0
 
-    tag.sprite.position.set(pose.position.x, pose.position.y + LABEL_LIFT, pose.position.z)
-    const combat = useMultiplayerStore.getState().combat
+    const { combat, mode } = useMultiplayerStore.getState()
+    const distance = camera.position.distanceTo(pose.position)
+    const opponent = mode === 'dogfight' && !pose.crashed
+    rs.displayScale = opponent && !pose.onGround ? opponentScale(distance, height) : 1
+    const tagScale = opponent ? opponentTagScale(distance) : 1
+    tag.sprite.scale.set(0.16 * tagScale, 0.06 * tagScale, 1)
+    tag.sprite.position.set(pose.position.x, pose.position.y + LABEL_LIFT * rs.displayScale, pose.position.z)
     const health = combat ? (combat.entries.find((e) => e.id === entry.id)?.health ?? null) : null
     const key = `${pose.crashed}:${health === null ? '-' : Math.round(health)}`
     if (drawn.current !== key) {
@@ -149,7 +166,7 @@ function RemotePlane({ entry, terrain, shadows }: { entry: RosterEntry; terrain:
 }
 
 /** Every other pilot in the multiplayer room. Mounted only while in a room. */
-export function RemoteAircraft({ terrain, shadows }: { terrain: TerrainSampler; shadows: boolean }) {
+export function RemoteAircraft(props: RemoteProps) {
   const roster = useMultiplayerStore((s) => s.roster)
   const myId = useMultiplayerStore((s) => s.myId)
   return (
@@ -157,7 +174,7 @@ export function RemoteAircraft({ terrain, shadows }: { terrain: TerrainSampler; 
       {roster
         .filter((p) => p.id !== myId)
         .map((p) => (
-          <RemotePlane key={`${p.id}:${p.aircraftId}`} entry={p} terrain={terrain} shadows={shadows} />
+          <RemotePlane key={`${p.id}:${p.aircraftId}`} entry={p} {...props} />
         ))}
     </>
   )

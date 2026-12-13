@@ -6,6 +6,9 @@ import { getAircraft, isFighter, type AircraftId } from '../../config/aircraftCa
 import type { CameraMode } from '../../game/types'
 import type { AircraftRenderState, TerrainSampler } from '../../simulation/types'
 import { fxBus } from '../../state/fxBus'
+import { playFlyby } from '../../audio/combatSounds'
+import { useGameStore } from '../../state/gameStore'
+import type { Flyby } from '../remote/Flyby'
 import { getTelemetry } from '../../state/telemetry'
 import { HeadMotion, LOOK_PITCH_MAX, LOOK_PITCH_MIN, LOOK_YAW_LIMIT } from '../cockpit/headMotion'
 
@@ -62,6 +65,7 @@ interface RigState {
 }
 
 interface CameraRigProps {
+  flyby: Flyby
   renderState: AircraftRenderState
   terrain: TerrainSampler
   mode: CameraMode
@@ -69,7 +73,7 @@ interface CameraRigProps {
 }
 
 /** Drives the R3F default camera (chase / cockpit / free orbit). Place before Sky/Ocean so they follow the final camera pose. */
-export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: CameraRigProps) {
+export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby }: CameraRigProps) {
   const air = useAir()
   const camera = useThree((s) => s.camera) as PerspectiveCamera
   const gl = useThree((s) => s.gl)
@@ -186,7 +190,11 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
     // airliner keeps depth precision at 100 m while the cockpit stays tight.
     const sp = rs.crashed ? 0 : Math.max(0, Math.min(1, (rs.airspeed - SPEED_FOV_FROM) / (SPEED_FOV_TO - SPEED_FOV_FROM)))
     r.fovKick += (SPEED_FOV[mode] * sp * sp * (3 - 2 * sp) - r.fovKick) * (1 - Math.exp(-2.2 * dt))
-    const fov = FOV[mode] + r.fovKick
+    if (flyby.advance(dt, rs.frozen || rs.crashed || rs.teleportId !== r.teleportId)) {
+      playFlyby(useGameStore.getState().settings.masterVolume * flyby.volume, flyby.pan)
+    }
+    const pass = mode === 'free' ? 0 : flyby.strength
+    const fov = FOV[mode] + r.fovKick + pass * (mode === 'cockpit' ? 2 : 3.5)
     const near = mode === 'cockpit' ? 0.15 : Math.min(1, Math.max(0.2, length * 0.012))
     if (camera.fov !== fov || camera.near !== near || camera.far !== FAR_PLANE) {
       camera.fov = fov
@@ -315,6 +323,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity }: Came
       camera.rotateZ(air.gust * 0.006)
       camera.rotateX(air.gust * 0.003)
     }
+    if (pass > 0) camera.rotateZ(-flyby.pan * pass * 0.012)
     r.mode = mode
   })
 

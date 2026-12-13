@@ -18,6 +18,7 @@ import {
   PROTOCOL_VERSION,
   SERVER_TICK_HZ,
   SPAWN_GRACE_S,
+  RESPAWN_LOCK_PAUSE_S,
   type ErrorCode,
   type GradeKind,
   type CombatEntry,
@@ -212,6 +213,7 @@ export class SkyServer {
   private roundOverAt: number | null = null
   private matchWinner: string | null = null
   private matchOverAt = 0
+  private locksResumeAt = 0
 
   constructor(opts: SkyServerOptions = {}) {
     this.mode = opts.mode ?? 'free'
@@ -412,7 +414,7 @@ export class SkyServer {
             p.crashCounted = true
             this.resetScore(p)
             this.sendLeaderboard()
-            if (this.mode === 'dogfight') this.crashLoses(p, now)
+            if (this.mode === 'dogfight') this.scoreCrash(p, now)
           }
         } else if (prev && !prev.crashed && now >= p.suspectUntil) {
           this.detectPhase(p, prev, next)
@@ -444,6 +446,7 @@ export class SkyServer {
         p.lastRespawnAt = now
         p.health = 100
         this.weapons.reset(p.id)
+        if (this.mode === 'dogfight') this.locksResumeAt = now + RESPAWN_LOCK_PAUSE_S * 1000
         if (this.mode === 'race') this.restartRacer(p)
         p.graceUntil = now + SPAWN_GRACE_S * 1000
         if (moved) this.sendRoster()
@@ -740,19 +743,23 @@ export class SkyServer {
   }
 
   /**
-   * Dogfight rule: a pilot who crashes (into the ground, the sea, a hard landing) loses the match on the spot, and the other pilot wins.
+   * A crash awards one kill, subject to the same match limit as any other kill.
    * With several opponents the one with the most kills wins (the first of them on a tie). Nothing happens with nobody else to win,
    * or once the match is already decided. A mid-air collision takes both pilots down together and is not counted.
    */
-  private crashLoses(p: Player, now: number): void {
+  private scoreCrash(p: Player, now: number): void {
     if (this.matchWinner) return
     const others = this.players.filter((o) => o !== p && o.joined)
     if (others.length === 0) return
     const winner = others.reduce((best, o) => (o.kills > best.kills ? o : best), others[0])
     p.deaths++
     winner.kills++
-    this.matchWinner = winner.id
-    this.matchOverAt = now
+    p.health = 0
+    p.awaitingRespawn = true
+    if (winner.kills >= DOGFIGHT_KILL_TARGET) {
+      this.matchWinner = winner.id
+      this.matchOverAt = now
+    }
     this.sendCombat()
   }
 
@@ -802,6 +809,7 @@ export class SkyServer {
       q: pose?.q ?? { x: 0, y: 0, z: 0, w: 1 },
       targetable: flying && now >= p.graceUntil && !this.matchWinner,
       armed: flying && !this.matchWinner,
+      lockPaused: now < this.locksResumeAt || now < p.graceUntil,
     }
   }
 

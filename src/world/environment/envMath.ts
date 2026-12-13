@@ -1,9 +1,10 @@
 import { WORLD } from '../../config/world'
+import { CLOUD_BANDS } from '../../simulation/airMass'
 import { mulberry32 } from '../util/random'
 
 /** Cloud layer limits (m above sea level). Every puff lies fully inside this band. */
-export const CLOUD_MIN_ALT = 800
-export const CLOUD_MAX_ALT = 2500
+export const CLOUD_MIN_ALT = CLOUD_BANDS[0].height - CLOUD_BANDS[0].depth
+export const CLOUD_MAX_ALT = CLOUD_BANDS[0].height + CLOUD_BANDS[0].depth
 
 /** Largest vertical half-extent of a puff plus its offset from the cloud centre. */
 const PUFF_VERTICAL_MARGIN = 230

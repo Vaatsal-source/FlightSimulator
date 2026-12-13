@@ -6,7 +6,7 @@
  * health goes up is a new aircraft arriving. Pure: no React, no clock, no network.
  */
 
-import { collisionRadius, GUN_DAMAGE, SPAWN_GRACE_S, type PoseData } from './protocol'
+import { collisionRadius, GUN_DAMAGE, MISSILE_SPEED, RESPAWN_LOCK_PAUSE_S, SPAWN_GRACE_S, type PoseData } from './protocol'
 import type { AircraftId } from '../config/aircraftCatalog'
 import { AircraftPhysics } from '../simulation/AircraftPhysics'
 import type { Quat, TerrainSampler, Vec3 } from '../simulation/types'
@@ -43,7 +43,6 @@ const LOCK_TIME_S = 1.0
 const LOCK_CONE_DEG = 22
 const LOCK_MIN_RANGE_M = 300
 const LOCK_MAX_RANGE_M = 5500
-const MISSILE_SPEED = 520
 const MISSILE_BURN_S = 4
 const MISSILE_TURN_RATE = 65 * DEG
 const MISSILE_LIFE_S = 14
@@ -157,7 +156,7 @@ export interface Flare {
 
 /** What the screen needs: the weapons in flight, the lock, the ammunition and the score. */
 export interface SoloView {
-  missiles: { id: number; owner: 'player' | 'ai'; pos: Vec3; dir: Vec3; decoyed: boolean; guided: boolean }[]
+  missiles: { id: number; owner: 'player' | 'ai'; displayAircraft?: AircraftId; pos: Vec3; dir: Vec3; decoyed: boolean; guided: boolean }[]
   flares: { id: number; pos: Vec3; age: number }[]
   /** Lock-on progress 0..1 on the AI (1 = locked: a missile will track). */
   lock: number
@@ -184,6 +183,7 @@ export interface BanditView {
 /** What the store needs of a single-player battle: one bandit (SoloDogfight) or a squadron of them (SoloSquad). */
 export interface SoloGame {
   readonly mode: SoloMode
+  readonly playerEjected: boolean
   readonly difficulty: Difficulty
   playerHealth: number
   readonly aiHealth: number
@@ -305,6 +305,7 @@ export class SoloDogfight implements SoloGame {
   private speed = 200
   private bank = 0
   private aiDown = 0
+  private lockPause = 0
   private playerGrace = SPAWN_GRACE_S
   private aiCooldown = 0
   private playerCooldown = 0
@@ -374,6 +375,7 @@ export class SoloDogfight implements SoloGame {
   respawnPlayer(): void {
     this.playerHealth = 100
     this.playerGrace = SPAWN_GRACE_S
+    this.lockPause = RESPAWN_LOCK_PAUSE_S
     // A new aircraft: full of missiles and flares again, and nothing chasing it.
     this.playerEjected = false
     this.playerMissiles = MISSILE_MAGAZINE
@@ -545,6 +547,7 @@ export class SoloDogfight implements SoloGame {
   /** Advance the AI by dt seconds and return what happened. */
   step(dt: number): SoloEvent[] {
     const events: SoloEvent[] = []
+    this.lockPause = Math.max(0, this.lockPause - dt)
     this.playerGrace = Math.max(0, this.playerGrace - dt)
     this.aiCooldown = Math.max(0, this.aiCooldown - dt)
     this.playerCooldown = Math.max(0, this.playerCooldown - dt)
@@ -577,6 +580,8 @@ export class SoloDogfight implements SoloGame {
       if (this.aiDown <= 0) {
         // A new aircraft takes its place: the one that was shot down is not repaired, it is replaced.
         this.aiHealth = 100
+        this.lockPause = RESPAWN_LOCK_PAUSE_S
+        this.lock = this.aiLock = 0
         this.place(p.position)
         events.push({ type: 'banditSpawn', n: ++this.banditNo })
       }
@@ -624,11 +629,14 @@ export class SoloDogfight implements SoloGame {
     this.speed = st.airspeed
     this.bank = st.bankDeg * DEG
     if (st.crashed) {
-      // It flew into the ground: lost, with no kill for the player.
+      // A terrain loss counts once, without inventing a hit.
+      this.playerKills++
+      this.score += SCORE_KILL
       this.aiHealth = 0
       this.aiDown = RESPAWN_DELAY_S
       this.missiles = this.missiles.filter((m) => m.target !== 'ai')
       events.push({ type: 'explosion', who: 'ai', at: { ...this.pos }, penalty: 0 })
+      if (this.mode === 'duel') events.push(this.endMatch('player'))
       this.phys = null
       return events
     }
@@ -719,8 +727,11 @@ export class SoloDogfight implements SoloGame {
     return this.damageAi(GUN_DAMAGE, 'gun')
   }
 
-  /** The player crashed (into the ground, say): the aircraft is gone, with no kill for the AI. */
+  /** Award one loss even when the crashed pose repeats. */
   playerCrashed(): void {
+    if (this.winner || this.playerEjected || this.playerHealth <= 0) return
+    this.aiKills++
+    this.endMatch('ai')
     this.playerHealth = 0
     this.missiles = this.missiles.filter((m) => m.target !== 'player')
   }
@@ -800,7 +811,7 @@ export class SoloDogfight implements SoloGame {
   /** The weapons in flight, the lock and the ammunition, for the screen. */
   view(): SoloView {
     return {
-      missiles: this.missiles.map((m) => ({ id: m.id, owner: m.owner, pos: m.pos, dir: m.dir, decoyed: m.target !== null && typeof m.target === 'object', guided: m.target !== null })),
+      missiles: this.missiles.map((m) => ({ id: m.id, owner: m.owner, displayAircraft: m.owner === 'ai' ? this.opts.aircraft : undefined, pos: m.pos, dir: m.dir, decoyed: m.target !== null && typeof m.target === 'object', guided: m.target !== null })),
       flares: this.flares.map((f) => ({ id: f.id, pos: f.pos, age: f.age })),
       lock: this.lock,
       tracked: this.aiLock,
@@ -845,7 +856,7 @@ export class SoloDogfight implements SoloGame {
     ;[this.aiFlares, this.aiFlareRegen] = regen(this.aiFlares, this.skill.flares, this.aiFlareRegen, 10)
 
     // Lock: how long the AI has been on the player's nose.
-    const aiUp = this.placed && this.aiDown <= 0 && !this.winner && this.phase === 'air'
+    const aiUp = this.lockPause <= 0 && this.placed && this.aiDown <= 0 && !this.winner && this.phase === 'air'
     const f = forwardOf(p.orientation)
     const toAi = { x: this.pos.x - p.position.x, y: this.pos.y - p.position.y, z: this.pos.z - p.position.z }
     const dAi = len(toAi)
@@ -1100,7 +1111,9 @@ export class SoloSquad implements SoloGame {
   }
 
   playerCrashed(): void {
-    for (const f of this.fights) f.playerCrashed()
+    if (this.winner || this.playerEjected || this.crashed) return
+    this.fights.find((f) => !f.winner)?.playerCrashed()
+    this.winner = 'ai'
     this.crashed = true
     this.playerHealth = 0
   }

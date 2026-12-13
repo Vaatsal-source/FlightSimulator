@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Color, PerspectiveCamera, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three'
+import { Color, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three'
+import { getAircraft } from '../../config/aircraftCatalog'
 import { onCombat } from '../../state/combatFx'
 import type { AircraftRenderState } from '../../simulation/types'
 import { soloSnapshot, useMultiplayerStore } from '../../state/multiplayerStore'
 import { useAir } from '../environment/airContext'
-import { projectileArt, projectileScale } from './projectileArt'
-import { loadMissileGeometry, MISSILE_TAIL } from './missileModel'
+import { projectileArt, projectileDisplayScale, TRAIL_START } from './projectileArt'
 import { spawnBlast } from './blast'
 import { PuffSystem } from './PuffSystem'
 import { HitBurst } from './HitBurst'
@@ -42,20 +42,7 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     mesh.count = 0
     return { geo, mat, mesh }
   }, [])
-  // The real model replaces the painted stand-in once it has loaded.
-  useEffect(() => {
-    let live = true
-    void loadMissileGeometry().then((g) => {
-      if (!live || !g) return
-      const old = body.mesh.geometry
-      body.mesh.geometry = g
-      old.dispose()
-    })
-    return () => {
-      live = false
-    }
-  }, [body])
-  const st = useMemo(() => ({ back: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, tp: -1, combatAt: null as unknown, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), scale: new Vector3(1, 1, 1), acc: 0, tick: 0 }), [])
+  const st = useMemo(() => ({ back: new Vector3(), scale: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, tp: -1, combatAt: null as unknown, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), acc: 0, tick: 0 }), [])
 
   useEffect(
     () =>
@@ -136,12 +123,13 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
       sys.glow.dispose()
       sys.blast.dispose()
       body.mesh.dispose()
+      body.geo.dispose()
       body.mat.dispose()
     },
     [sys, body],
   )
 
-  useFrame(({ camera }, rawDt) => {
+  useFrame((_, rawDt) => {
     if (renderState.frozen) return
     const dt = Math.min(rawDt, 0.05)
     sys.hit.update(renderState, sys, dt)
@@ -156,21 +144,22 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
         st.pos.set(m.pos.x, m.pos.y, m.pos.z)
         st.dir.set(m.dir.x, m.dir.y, m.dir.z)
         st.q.setFromUnitVectors(FORWARD, st.dir)
-        // Slight screen-space compensation at range affects only the drawing.
-        const distance = st.pos.distanceTo(camera.position)
-        st.scale.setScalar(projectileScale(distance, camera instanceof PerspectiveCamera ? camera.fov : 60))
-        st.m.compose(st.pos, st.q, st.scale)
+        const aircraft = getAircraft(m.displayAircraft ?? renderState.aircraftId)
+        const scale = projectileDisplayScale(aircraft.geometry.length)
+        // Retain a readable rear silhouette on smaller fighters.
+        const width = Math.sqrt(scale)
+        st.m.compose(st.pos, st.q, st.scale.set(width, width, scale))
         body.mesh.setMatrixAt(n++, st.m)
         if (emit) {
-          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -MISSILE_TAIL * st.scale.z)
+          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -TRAIL_START * scale)
           sys.glow.spawn({
             x: tail.x, y: tail.y, z: tail.z, vx: 0, vy: 0, vz: 0,
-            size0: 1.85 * st.scale.x, size1: 0.6, life: 0.14, alpha: 0.9,
+            size0: 0.85 * width, size1: 0.45, life: 0.11, alpha: 0.72,
             color0: FLARE_WHITE, color1: FLARE_ORANGE,
           })
           sys.smoke.spawn({
             x: tail.x, y: tail.y, z: tail.z, vx: air.windX, vy: rnd(-1, 1), vz: air.windZ,
-            size0: 1.2 * st.scale.x, size1: 9, life: 2.6, alpha: 0.48,
+            size0: 0.65 * width, size1: 9, life: 2.6, alpha: 0.32,
             color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.7,
           })
         }

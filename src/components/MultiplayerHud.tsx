@@ -154,7 +154,7 @@ export function CrashPanel() {
         <h2>{ejected ? 'You ejected' : destroyed ? 'Aircraft destroyed' : 'Crashed'}</h2>
         <p>{reason}</p>
         {!solo && (
-          <p className="mp-intro">{midAir ? 'Both pilots crashed and both scores were reset.' : 'Your score was reset.'}</p>
+          <p className="mp-intro">{online ? 'Locks pause for everyone for 15 seconds after any respawn.' : midAir ? 'Both pilots crashed and both scores were reset.' : 'Your score was reset.'}</p>
         )}
         {online && (
           <div className="mp-respawn-where">
@@ -341,7 +341,7 @@ export function ModeHud() {
       )}
       {shown && <p className="mp-grade">{shown}</p>}
       {said && <p className="mp-grade bad">{said}</p>}
-      <p className="mp-panel-note">J guns · U missile · O flares{solo ? ' · hold Backspace to eject' : ''}</p>
+      <p className="mp-panel-note">Left Shift guns · U missile · O flares{solo ? ' · hold Backspace to eject' : ''}</p>
       {solo && (
         <button
           type="button"

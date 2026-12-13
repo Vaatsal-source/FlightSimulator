@@ -144,7 +144,7 @@ export function MultiplayerLobby() {
             </div>
           </>
         )}
-        {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Take off, find it and hold J to fire the guns when it is on your nose. It shoots back. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
+        {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Hold Left Shift for guns. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
         {mode === 'dogfight' && (
           <div className="mp-intro af-chip" aria-label="Military rank">
             <AirForceBadge rank={afRank} size={44} />
@@ -153,7 +153,7 @@ export function MultiplayerLobby() {
             </span>
           </div>
         )}
-        {mode === 'dogfight' && !solo && <p className="mp-intro">Fighter jets only. Hold J to fire the guns at whatever is on your nose. First to 10 kills wins the match.</p>}
+        {mode === 'dogfight' && !solo && <p className="mp-intro">Fighter jets only. Left Shift for guns. Crashes count as one kill. Locks pause for everyone for 15 seconds after any respawn. First to 10 kills wins the match.</p>}
         {mode === 'free' && <p className="mp-intro">
           One sky for everyone online. Your score is flying time times your multiplier: clean take-offs and soft
           landings raise it. Crash or touch another aircraft and it resets to zero. Hold Tab in flight to see

@@ -6,6 +6,7 @@
  * hit from their own browser. Pure: no network, no clock.
  */
 
+import { MISSILE_SPEED } from '../src/net/protocol'
 import type { Quat, Vec3 } from '../src/simulation/types'
 
 const DEG = Math.PI / 180
@@ -19,7 +20,6 @@ const LOCK_TIME_S = 1.0
 const LOCK_CONE_DEG = 22
 const LOCK_MIN_RANGE_M = 300
 const LOCK_MAX_RANGE_M = 5500
-const MISSILE_SPEED = 520
 const MISSILE_BURN_S = 4
 const MISSILE_TURN_RATE = 65 * DEG
 const MISSILE_LIFE_S = 14
@@ -45,6 +45,7 @@ export interface Combatant {
   /** Flying and fair game: alive, off the ground and out of its spawn grace. */
   targetable: boolean
   /** May use its weapons (alive and airborne). */
+  lockPaused?: boolean
   armed: boolean
 }
 
@@ -139,6 +140,11 @@ export class DogfightWeapons {
   /** A new aircraft (a respawn or a new match): full magazines, no lock, and nothing still chasing it. */
   reset(id: string): void {
     this.arms.set(id, freshArms())
+    for (const a of this.arms.values()) {
+      // The entire room enters the same cooldown, including unaffected pairs.
+      a.lockTarget = null
+      a.lock = 0
+    }
     this.missiles = this.missiles.filter((m) => m.target !== id && m.owner !== id)
   }
 
@@ -216,7 +222,7 @@ export class DogfightWeapons {
       } else a.missileRegen = 0
       // The lock: the enemy nearest the nose inside the cone and the range builds it; losing it (or switching) lets it go.
       let best: { id: string; angle: number } | null = null
-      if (f.armed) {
+      if (f.armed && !f.lockPaused) {
         const nose = noseOf(f.q)
         for (const t of fighters) {
           if (t.id === f.id || !t.targetable) continue

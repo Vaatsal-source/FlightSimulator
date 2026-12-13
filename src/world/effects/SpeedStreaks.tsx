@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Vector3 } from 'three'
 import type { AircraftRenderState } from '../../simulation/types'
+import type { Flyby } from '../remote/Flyby'
 
 /** Streaks per quality level at full speed. */
 const COUNT = { low: 18, medium: 28, high: 42 } as const
@@ -20,7 +21,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
  * same; with them the speed is plain. They are fixed in the world, so they pass at exactly the aircraft's real speed, and they
  * stretch with it. Nothing shows below ~100 knots. How many are drawn, and how strong, scales with speed and the quality level.
  */
-export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRenderState; quality: 'low' | 'medium' | 'high' }) {
+export function SpeedStreaks({ renderState, quality, flyby }: { renderState: AircraftRenderState; quality: 'low' | 'medium' | 'high'; flyby: Flyby }) {
   const air = useAir()
   const camera = useThree((s) => s.camera)
   const max = COUNT[quality]
@@ -70,7 +71,7 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
     right.normalize()
     up.crossVectors(right, fwd).normalize()
     const c = camera.position
-    const len = Math.min(24, 1.5 + speed * 0.045)
+    const len = Math.min(24, 1.5 + speed * 0.045) * (1 + 0.65 * flyby.strength)
     const a = sim.anchor
     const p = sim.positions
     for (let i = 0; i < n; i++) {
@@ -104,7 +105,7 @@ export function SpeedStreaks({ renderState, quality }: { renderState: AircraftRe
     }
     sim.attr.needsUpdate = true
     sim.geometry.setDrawRange(0, n * 2)
-    sim.material.opacity = (0.095 + air.density * 0.22 + air.rain * 0.08) * k
+    sim.material.opacity = (0.095 + air.density * 0.22 + air.rain * 0.08 + flyby.strength * 0.13) * k
   })
 
   return <primitive object={sim.lines} />

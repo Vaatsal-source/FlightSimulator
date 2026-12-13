@@ -7,6 +7,7 @@ const terrain = createFlatTerrain(0)
 const wind = { x: 9, z: 0, speed: 9, fromDeg: 270 }
 
 it('crosses three separated layers and emerges above the rain', () => {
+  expect(CLOUD_BANDS.map(band => band.height - band.depth)).toEqual([3000, 6000, 10000])
   const air = new AirMass()
   air.weather = 'thunderstorm'
   air.reset()
@@ -16,7 +17,7 @@ it('crosses three separated layers and emerges above the rain', () => {
     air.update(state, wind, terrain, 1, false, DT)
     expect(air.density).toBeGreaterThan(0)
     expect(air.density).toBeLessThanOrEqual(band.opacity)
-    if (band.height === 1550) expect(air.rain).toBeGreaterThan(0)
+    if (band === CLOUD_BANDS[0]) expect(air.rain).toBeGreaterThan(0)
     state.position.y = state.heightAboveGround = band.height + band.depth + 100
     air.update(state, wind, terrain, 1, false, DT)
     expect(air.density).toBe(0)

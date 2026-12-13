@@ -44,9 +44,23 @@ describe('the AI opponent', () => {
     expect(best).toBeLessThan(1200)
   })
 
+  it('credits the surviving pilot when the AI crashes during a duel', () => {
+    const g = new SoloDogfight({ ...flat, rng: () => 0, autoRestart: false })
+    g.setPlayer(player())
+    for (let t = 0; t < 400 && !g.winner; t += 0.05) {
+      g.setPlayer(player({ position: { x: 0, y: 3000, z: -250 * (t % 20) } }))
+      g.step(0.05)
+    }
+    expect(g.winner).toBe('player')
+    expect(g.playerKills).toBe(1)
+    expect(g.aiKills).toBe(0)
+  })
+
   it('the AI lands hits on a player it keeps on its nose, and a player killed counts for the AI', () => {
     const g = new SoloDogfight({ ...flat, rng: () => 0 })
     g.setPlayer(player())
+    // Isolate the kill credit from a later terrain crash that now ends a duel.
+    g.playerHealth = 5
     let hits = 0
     let killed = false
     for (let t = 0; t < 400 && !killed; t += 0.05) {
@@ -185,6 +199,19 @@ describe('missiles, flares, integrity and score', () => {
     g.setPlayer(me)
     return { g, me }
   }
+
+  it('pauses both lock displays for 15 seconds after respawn', () => {
+    const { g, me } = lined()
+    g.respawnPlayer()
+    for (let i = 0; i < 302; i++) {
+      const a = g.aiPose().p
+      // Keep the fixture at a constant relative position throughout the longer pause.
+      g.setPlayer({ ...me, position: { x: a.x - 1500, y: a.y, z: a.z } })
+      g.step(0.05)
+      if (i < 299) expect(g.view()).toMatchObject({ lock: 0, tracked: 0 })
+    }
+    expect(g.view().lock).toBeGreaterThan(0)
+  })
 
   it('a missile can be fired without a lock (it flies straight), and a lock takes a moment on the nose', () => {
     const { g, me } = lined()
@@ -516,7 +543,8 @@ describe('the AI flies like a real aircraft', () => {
         p.position = { x: Math.sin(a) * 6000, y: 3000, z: -Math.cos(a) * 6000 }
         p.velocity = { x: Math.cos(a) * 240, y: 0, z: Math.sin(a) * 240 }
         g.setPlayer(p)
-        g.step(0.05)
+        // A new match places a different aircraft. Compare consecutive poses within each flight.
+        if (g.step(0.05).some((event) => event.type === 'newMatch')) lastDir = null
         const pose = g.aiPose()
         const v = pose.v
         const sp = Math.hypot(v.x, v.y, v.z)

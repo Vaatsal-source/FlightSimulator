@@ -49,6 +49,24 @@ function tone(ctx: AudioContext, out: AudioNode, t: number, dur: number, gain: n
   o.stop(t + dur + 0.05)
 }
 
+/** Filtered wind rises on approach, then drops in pitch as the plane recedes. */
+export function playFlyby(volume: number, pan: number): void {
+  const ctx = getAudioContext()
+  if (!ctx || ctx.state !== 'running' || volume <= 0) return
+  const t = ctx.currentTime
+  const gain = ctx.createGain()
+  const stereo = ctx.createStereoPanner()
+  stereo.pan.setValueAtTime(pan * 0.25, t)
+  stereo.pan.linearRampToValueAtTime(pan * 0.92, t + 0.21)
+  stereo.pan.linearRampToValueAtTime(pan * 0.35, t + 0.8)
+  gain.gain.setValueAtTime(0, t)
+  gain.gain.linearRampToValueAtTime(volume * 0.48, t + 0.19)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.95)
+  gain.connect(stereo).connect(ctx.destination)
+  burst(ctx, gain, t, 2.2, 1, 3800, 120, 'bandpass')
+  tone(ctx, gain, t, 1.3, 0.36, 240, 42)
+}
+
 /** The sonic boom as an aircraft passes Mach 1: a deep thump with a sharp crack on top and a rolling rumble after it. */
 export function playSonicBoom(volume: number): void {
   const ctx = getAudioContext()

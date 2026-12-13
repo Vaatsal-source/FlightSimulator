@@ -22,6 +22,16 @@ afterEach(() => {
 const pose = { position: { x: 0, y: 3000, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0, y: 0, z: -250 }, onGround: false, crashed: false }
 
 describe('single-player dogfight in the store', () => {
+  it('awards one kill for repeated terrain crash frames', () => {
+    useMultiplayerStore.getState().startSoloDogfight('f22')
+    sendLocalPose(pose)
+    for (let i = 0; i < 5; i++) sendLocalPose({ ...pose, crashed: true, onGround: true })
+    const combat = useMultiplayerStore.getState().combat
+    expect(combat?.winner).toBe('ai')
+    expect(combat?.entries[0].deaths).toBe(1)
+    expect(combat?.entries[1].kills).toBe(1)
+  })
+
   it('starts a match with the AI as the other pilot and flies the player from the runway', () => {
     useMultiplayerStore.getState().startSoloDogfight('f22')
     const s = useMultiplayerStore.getState()

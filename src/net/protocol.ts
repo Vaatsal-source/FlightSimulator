@@ -26,6 +26,8 @@ export const SERVER_TICK_HZ = 20
 export const LEADERBOARD_HZ = 1
 /** Seconds after joining or respawning during which a player cannot collide. */
 export const SPAWN_GRACE_S = 3
+export const RESPAWN_LOCK_PAUSE_S = 15
+export const MISSILE_SPEED = 650
 
 // ---------------------------------------------------------------------------
 // Gameplay geometry
