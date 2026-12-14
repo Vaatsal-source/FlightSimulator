@@ -180,13 +180,16 @@ function Chat({ friend, onClose }: { friend: FriendRow; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const meId = useCareerStore((s) => s.user)
   const raceSetup = useMultiplayerStore((s) => s.raceSetup)
-  const end = useRef<HTMLDivElement>(null)
+  const log = useRef<HTMLDivElement>(null)
   const refresh = useSocialStore((s) => s.refresh)
 
   const load = useCallback(async () => {
     try {
       const token = await getToken()
-      if (token) setMessages(await chatMessages(token, friend.id))
+      if (token) {
+        const list = await chatMessages(token, friend.id)
+        setMessages(Array.isArray(list) ? list : [])
+      }
     } catch {
       // keep what is shown
     }
@@ -196,7 +199,12 @@ function Chat({ friend, onClose }: { friend: FriendRow; onClose: () => void }) {
     const t = setInterval(() => void load(), 5000)
     return () => clearInterval(t)
   }, [load, refresh])
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length])
+  // Scroll the message list itself to its newest message. (scrollIntoView would also scroll the page's hidden outer containers, which
+  // moves the whole screen out of sight.)
+  useEffect(() => {
+    const el = log.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [messages.length])
 
   const send = async (body: string, invite?: InviteData) => {
     try {
@@ -220,7 +228,7 @@ function Chat({ friend, onClose }: { friend: FriendRow; onClose: () => void }) {
           Close
         </button>
       </div>
-      <div className="chat-log" aria-live="polite">
+      <div className="chat-log" aria-live="polite" ref={log}>
         {messages.length === 0 && <p className="note">No messages yet. Say hello.</p>}
         {messages.map((m) => (
           <div key={m.id} className={`chat-msg ${m.from === friend.id ? 'them' : 'me'}`}>
@@ -228,7 +236,6 @@ function Chat({ friend, onClose }: { friend: FriendRow; onClose: () => void }) {
             {m.invite && <em className="chat-invite">Invitation: {inviteLabel(m.invite)}</em>}
           </div>
         ))}
-        <div ref={end} />
       </div>
       {!friend.online && <p className="note">{friend.name} is offline: they will see your message when they are back.</p>}
       <form
