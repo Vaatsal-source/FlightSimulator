@@ -105,9 +105,10 @@ export function fill(b: GeoBuilder, secs: Sec[], u0: number, ranges: Range[], to
 
 /** The photographic airframes (photoBody.ts): the file, how to turn it nose-forward, and whether it has its own landing gear. */
 const PHOTO: Partial<Record<AircraftId, Pick<PhotoBodyCfg, 'file' | 'hiFile' | 'rotY' | 'modelHasGear' | 'clearance' | 'gearFold'>>> = {
-  a220: { file: 'a220.glb', hiFile: 'a220-hi.glb', rotY: 0, modelHasGear: true, clearance: 0, gearFold: { mainAxis: 'z', mainLeftSign: 1, noseAxis: 'x', noseSign: -1 } },
+  // (Both are the airline-liveried Sketchfab models with their own landing gear cut out: the rig's animated gear is used.)
+  a220: { file: 'a220.glb', rotY: 0, modelHasGear: false, clearance: 0.46 },
   a320: { file: 'a320.glb', hiFile: 'a320-hi.glb', rotY: -Math.PI / 2, modelHasGear: true, clearance: 0, gearFold: { mainAxis: 'x', mainLeftSign: -1, noseAxis: 'z', noseSign: 1 } },
-  a350: { file: 'a350.glb', rotY: Math.PI, modelHasGear: false, clearance: 1.3 },
+  a350: { file: 'a350.glb', rotY: 0, modelHasGear: false, clearance: 1.0 },
   global8000: { file: 'global8000.glb', rotY: Math.PI, modelHasGear: false, clearance: 1.0 },
 }
 

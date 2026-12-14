@@ -1,5 +1,5 @@
 /**
- * The photographic F-22 body (a CC BY-NC-SA 4.0 Sketchfab model, see public/models/f22/LICENSE.txt) fitted over the
+ * The photographic F-22 body ("Lockheed Martin F-22 Raptor" by andertan, a CC BY 4.0 Sketchfab model, see public/models/f22/LICENSE.txt) fitted over the
  * procedural rig: it replaces the fuselage, wings, fins and canopy, while the rig keeps its animated landing gear,
  * afterburner nozzles and lights. Loaded once and shared; until it arrives (or if it cannot load) the procedural body shows.
  */
@@ -8,11 +8,17 @@ import { DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, type Material
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { JetAssembly } from './jetKit'
 
-/** The file's units: 10 per metre, nose along +X. These put its nose and tail where the procedural fuselage has them. */
-const SCALE = 0.1
-const OFFSET = { y: -0.2, z: 3.55 }
-/** Parts of the file that are not wanted: its own landing gear and light cones (the rig animates its own gear). */
-const DROP = /landing|hud|instrglass/i
+/** The file is 12.1 units long, nose at the low end of X: scaled to the aircraft's 18.9 m, with the nose where the procedural fuselage has it. */
+const SCALE = 18.92 / 12.11
+const OFFSET = { y: 0, z: -9.9 }
+/** Parts of the file that are not wanted, by part name or by material name: the afterburner plumes (the rig draws its own flames) and any landing gear. */
+const DROP = /landing|hud|instrglass|plumes/i
+/**
+ * The model's own cockpit (canopy glass, seat, panel, displays, canopy frame), by material name: hidden in the cockpit view, where the game's own
+ * deck is drawn. (The outer skin materials, f22_top / f22_bottom / Grey, are kept: the wings and tail show through the canopy.)
+ */
+const COCKPIT_PARTS = /canopy|cockpit|^(glass|screen|glowing_green|darkness|nato_black|darker_paint|whitish_grey|grey|dark)\b/i
+const materialNames = (m: Mesh): string => (Array.isArray(m.material) ? m.material : [m.material]).map((x) => x.name).join(' ')
 
 let cache: Promise<Object3D | null> | null = null
 
@@ -22,7 +28,7 @@ function loadBody(): Promise<Object3D | null> {
     .then((gltf) => {
       const drop: Object3D[] = []
       gltf.scene.traverse((o) => {
-        if (DROP.test(o.name)) drop.push(o)
+        if (DROP.test(o.name) || ((o as Mesh).isMesh && DROP.test(materialNames(o as Mesh)))) drop.push(o)
       })
       for (const o of drop) o.parent?.remove(o)
       gltf.scene.traverse((o) => {
@@ -66,7 +72,7 @@ export function attachPhotoBody(asm: JetAssembly, alsoHide: Object3D[] = []): vo
     const wrap = new Group()
     wrap.name = 'f22-photo-body'
     wrap.scale.setScalar(SCALE)
-    wrap.rotation.y = Math.PI / 2
+    wrap.rotation.y = -Math.PI / 2
     wrap.position.set(0, OFFSET.y, OFFSET.z)
     const body = template.clone(true)
     body.traverse((o) => {
@@ -83,10 +89,13 @@ export function attachPhotoBody(asm: JetAssembly, alsoHide: Object3D[] = []): vo
     body.traverse((o) => {
       const mesh = o as Mesh
       if (!mesh.isMesh) return
-      if (/canopy|cockpit/i.test(mesh.parent?.name ?? '') || /canopy|cockpit/i.test(mesh.name)) inner.push(mesh)
+      if (COCKPIT_PARTS.test(mesh.parent?.name ?? '') || COCKPIT_PARTS.test(mesh.name) || COCKPIT_PARTS.test(materialNames(mesh))) inner.push(mesh)
       else if (!Array.isArray(mesh.material)) skins.push(mesh.material as MeshStandardMaterial)
     })
     asm.extra.push((_rs, cockpit) => {
+      // Like every other fighter, the model is not drawn from the cockpit: the game's own cockpit deck is there, and this model's own
+      // interior and shell would cover it.
+      wrap.visible = !cockpit
       for (const o of proceduralBody) o.visible = false
       for (const m of inner) m.visible = !cockpit
       for (const s of skins) if (s.side !== (cockpit ? FrontSide : DoubleSide)) s.side = cockpit ? FrontSide : DoubleSide

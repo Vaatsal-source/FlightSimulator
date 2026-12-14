@@ -18,7 +18,7 @@ import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/t
 
 /** The Multiplayer menu has three pages: the modes, the dogfight choices (single player / online / leaderboard) and the leaderboard. */
 export type HubView = 'modes' | 'dogfight' | 'onlineMode' | 'raceMode' | 'board'
-export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'keybindings' | 'settings' | 'flight' | 'results'
+export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'credits' | 'keybindings' | 'settings' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -120,6 +120,7 @@ export interface GameState {
   /** Career mode: profile, missions, licences, achievements and the league. */
   goToCareer(): void
   goToManual(): void
+  goToCredits(): void
   goToKeybindings(): void
   goToSettings(): void
   /** Back from the Career screen: to the screen it was opened from (the main menu or the Fly page). */
@@ -228,8 +229,6 @@ export function sanitizeBestScores(raw: unknown): Partial<Record<GameMode, numbe
   return out
 }
 
-/** Where the Career screen was opened from (not persisted). */
-let careerFrom: 'mainMenu' | 'flyHub' = 'flyHub'
 /** The menu screen a flight was started from (see leaveFlight). */
 let lastMenu: Screen = 'modeSelect'
 
@@ -298,15 +297,13 @@ export const useGameStore = create<GameState>()(
       setHubView: (hubView) => set({ hubView }),
       goToMultiplayerHub: (view) => set({ screen: 'multiplayerHub', hubView: view === 'dogfight' || view === 'onlineMode' || view === 'raceMode' || view === 'board' ? view : 'modes', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCareer: () => {
-        // Remember where Career was opened from, so Back returns there.
-        // Opened from a flight (a race started in Career), it keeps the place it was first opened from.
-        if (get().screen !== 'career' && get().screen !== 'flight' && get().screen !== 'results') careerFrom = get().screen === 'mainMenu' ? 'mainMenu' : 'flyHub'
         set({ screen: 'career', overlay: 'none', paused: false, result: null, newBest: false })
       },
       goToManual: () => set({ screen: 'manual', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCredits: () => set({ screen: 'credits', overlay: 'none', paused: false, result: null, newBest: false }),
       goToSettings: () => set({ screen: 'settings', overlay: 'none', paused: false, result: null, newBest: false }),
       goToKeybindings: () => set({ screen: 'keybindings', overlay: 'none', paused: false, result: null, newBest: false }),
-      leaveCareer: () => (careerFrom === 'mainMenu' ? get().goToMainMenu() : get().goToFlyHub()),
+      leaveCareer: () => get().goToMainMenu(),
       openOverlay: (overlay) => set({ overlay }),
       closeOverlay: () => set({ overlay: 'none' }),
 

@@ -73,6 +73,79 @@
   "lift": 0.8
  },
  {
+  "id": "su30",
+  "legTop": 1.0,
+  "file": "su-30mk2_with_kh-59m.glb",
+  "cls": "fighter",
+  "template": "f22",
+  "aero": "f18",
+  "name": "Sukhoi Su-30MK2",
+  "manufacturer": "Sukhoi",
+  "role": "Two-seat multirole fighter",
+  "engines": 2,
+  "engineKind": "afterburningTurbofan",
+  "blurb": "The two-seat, multirole development of the Su-27 Flanker, with huge range and a heavy weapon load. This one carries a Kh-59M missile under the fuselage.",
+  "length": 21.94,
+  "span": 14.7,
+  "height": 6.36,
+  "wingArea": 62,
+  "mass": 24900,
+  "dry": 76000,
+  "wet": 122600,
+  "maxMach": 2.0,
+  "vmax": 400,
+  "nz": [
+   9,
+   -3
+  ],
+  "roll": 210,
+  "minRunway": 1400,
+  "wheelRadius": 0.45,
+  "tris": 90000,
+  "texture": 2048,
+  "specs": [
+   [
+    "Length / span",
+    "21.94 m / 14.70 m"
+   ],
+   [
+    "Wing area",
+    "62 m²"
+   ],
+   [
+    "Empty / max take-off weight",
+    "17,700 kg / 38,800 kg"
+   ],
+   [
+    "Engines",
+    "2 x AL-31FP: 76 kN dry, 123 kN with afterburner"
+   ],
+   [
+    "Max speed",
+    "Mach 2.0 at altitude"
+   ],
+   [
+    "Service ceiling",
+    "56,800 ft"
+   ],
+   [
+    "g limits",
+    "+9"
+   ]
+  ],
+  "source": "https://en.wikipedia.org/wiki/Sukhoi_Su-30 (Su-30MK2 specifications)",
+  "credit": {
+   "title": "Su-30MK2 with Kh-59M",
+   "author": "Jeyhun1985",
+   "url": "https://sketchfab.com/3d-models/su-30mk2-with-kh-59m-d7dd73091bd3499ca0f6a1d079074bf2",
+   "licence": "CC BY 4.0"
+  },
+  "groundY": 2.67,
+  "flip": false,
+  "noGear": true,
+  "lift": 0.8
+ },
+ {
   "id": "typhoon",
       "legTop": 1.0,
   "file": "eurofighter_typhoon_ef-2000.glb",

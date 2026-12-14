@@ -18,6 +18,7 @@ const PATHS: Record<Screen, string> = {
   multiplayerHub: '/online',
   career: '/career',
   manual: '/manual',
+  credits: '/credits',
   keybindings: '/controls/keys',
   settings: '/settings',
   flight: '/flight',

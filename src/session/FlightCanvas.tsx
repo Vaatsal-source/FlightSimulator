@@ -19,6 +19,9 @@ import { setPerfScale } from './perfStats'
 import { PerfOverlay, PerfProbe } from './PerfOverlay'
 import { SimulationDriver } from './SimulationDriver'
 
+/** How much finer than the display the picture may be drawn (the governor steps it down when the frame rate suffers). */
+const SUPERSAMPLE: Record<'low' | 'medium' | 'high', number> = { low: 1, medium: 1.5, high: 2 }
+
 function flightKeysActive(): boolean {
   const s = useGameStore.getState()
   return s.screen === 'flight' && !s.paused && s.overlay === 'none'
@@ -33,8 +36,12 @@ export function FlightCanvas() {
   const invertPitch = useGameStore((s) => s.settings.invertPitch)
   const mouseSensitivity = useGameStore((s) => s.settings.mouseSensitivity)
 
-  // The most pixels per CSS pixel this display and quality level allow; the governor lowers it when frames run long.
-  const maxDpr = Math.max(1, Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1, QUALITY_PROFILES[quality].maxDpr))
+  const resolution = useGameStore((s) => s.settings.resolution)
+  // The most pixels per CSS pixel this display and quality level allow; the governor lowers it when frames run long. On a 1x display the
+  // picture is drawn at 1.5x (medium) or 2x (high) and scaled down, which is what makes an aircraft seen from the chase camera sharp instead of
+  // blocky (not in the "native" resolution mode, which never renders more than the display's own pixels).
+  const device = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+  const maxDpr = Math.max(1, Math.min(device, QUALITY_PROFILES[quality].maxDpr), resolution === 'native' ? 0 : SUPERSAMPLE[quality])
   const [software, setSoftware] = useState(false)
   // Still slow at the lowest resolution: step the quality tier down (high, medium, low), at most once in 20 s.
   const lastLowered = useRef(0)
@@ -48,7 +55,6 @@ export function FlightCanvas() {
     lastLowered.current = now
     useGameStore.getState().updateSettings({ quality: next })
   }, [])
-  const resolution = useGameStore((s) => s.settings.resolution)
 
   // No GPU (software rendering): start on the lowest quality once, so the first flight is playable.
   useEffect(() => {

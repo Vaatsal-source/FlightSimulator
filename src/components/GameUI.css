@@ -695,3 +695,9 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .zone-warning .zone-count { font-size: 3.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .zone-warning small { font-size: 0.8rem; opacity: 0.85; }
 @keyframes zone-flash { 50% { box-shadow: 0 0 28px rgba(255, 60, 40, 0.55); } }
+
+/* ---- credits page ---- */
+.credits-page .credits-section { margin-bottom: 22px; padding: 28px 32px; gap: 18px; }
+.credits-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px 22px; }
+.credits-list li { display: grid; gap: 5px; padding: 16px 20px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
+.credits-list a { color: #8fc4ff; }

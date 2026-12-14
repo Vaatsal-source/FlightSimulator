@@ -5,6 +5,7 @@ Sketchfab models, all licensed [CC BY 4.0](https://creativecommons.org/licenses/
 | Aircraft | Model | Author | Licence |
 |---|---|---|---|
 | Sukhoi Su-27 Flanker | [Sukhoi Su-27 "Flanker"](https://sketchfab.com/3d-models/sukhoi-su-27-flanker-2541c1dbc6c1499cb7b38b5bf1314750) | andertan | CC BY 4.0 |
+| Sukhoi Su-30MK2 | [Su-30MK2 with Kh-59M](https://sketchfab.com/3d-models/su-30mk2-with-kh-59m-d7dd73091bd3499ca0f6a1d079074bf2) | Jeyhun1985 | CC BY 4.0 |
 | Eurofighter Typhoon | [Eurofighter Typhoon EF-2000](https://sketchfab.com/3d-models/eurofighter-typhoon-ef-2000-84c33660f1824d14babc9267967af865) | andertan | CC BY 4.0 |
 | MiG-29 Fulcrum | [MiG-29 Fulcrum Fighter Jet](https://sketchfab.com/3d-models/mig-29-fulcrum-fighter-jet-ec6c1fcfe35f4cc8a638bd85463a34f2) | Carlos.Maciel | CC BY 4.0 |
 | F-16 Fighting Falcon | [F-16 Fighting Falcon | GameReady](https://sketchfab.com/3d-models/f-16-fighting-falcon-gameready-0793379abcf742aa881c319155c61220) | Pan_Ar4ik | CC BY 4.0 |

@@ -265,6 +265,7 @@ export const AIRCRAFT_NEEDS: Partial<Record<AircraftId, string[]>> = {
   crj900: ['cpl'],
   atr72: ['cpl'],
   su27: ['military'],
+  su30: ['military'],
   typhoon: ['military'],
   mig29: ['military'],
   f16: ['military'],

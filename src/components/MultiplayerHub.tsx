@@ -71,7 +71,7 @@ export function MultiplayerHub() {
         </div>
         <AuthChip />
         <button type="button" className="btn fly-back" onClick={goToMainMenu}>
-          Back
+          Back to menu
         </button>
       </div>
       {raceMode ? (

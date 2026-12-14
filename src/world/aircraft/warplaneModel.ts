@@ -144,6 +144,7 @@ const NOZZLES: Partial<Record<AircraftId, { z: number; y: number; xs: number[] }
   rafale: { z: 6.3, y: -0.5, xs: [-0.5, 0.5] },
   // The extra fleet's twins: the engines of the Su-27 sit well apart, the Typhoon's and the MiG-29's close together.
   su27: { z: 9.2, y: -1.15, xs: [-1.1, 1.1] },
+  su30: { z: 9.2, y: -1.15, xs: [-1.1, 1.1] },
   typhoon: { z: 7.4, y: -0.8, xs: [-0.55, 0.55] },
   mig29: { z: 7.6, y: -0.9, xs: [-0.85, 0.85] },
   // The MiG-23's single nozzle sits low in the tail.

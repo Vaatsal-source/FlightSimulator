@@ -60,7 +60,7 @@ export const AIRCRAFT_CONFIGS: Readonly<Record<AircraftId, AircraftConfig>> = {
   glider: GLIDER_CONFIG,
   perlan: PERLAN_CONFIG,
   // The extra fleet (config/fleet.json).
-  ...(FLEET_CONFIGS as Record<'su27' | 'typhoon' | 'mig29' | 'f16' | 'f117' | 'mirage2000' | 'c130' | 'c5' | 'il76' | 'a321' | 'a321neo' | 'b737' | 'crj900' | 'atr72' | 'a330' | 'a380' | 'b747', AircraftConfig>),
+  ...(FLEET_CONFIGS as Record<'su27' | 'su30' | 'typhoon' | 'mig29' | 'f16' | 'f117' | 'mirage2000' | 'c130' | 'c5' | 'il76' | 'a321' | 'a321neo' | 'b737' | 'crj900' | 'atr72' | 'a330' | 'a380' | 'b747', AircraftConfig>),
 }
 
 export function getAircraftConfig(id: AircraftId): AircraftConfig {

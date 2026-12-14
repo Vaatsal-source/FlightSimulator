@@ -412,12 +412,17 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
     ...lay.runways.map((r) => pav('runway', r, Y_RUNWAY, [0.13, 0.13, 0.14])),
   ]
   const filletColor: Rgb = [0.2, 0.2, 0.21]
-  const fillets = lay.fillets.map((poly) => ({
-    // Wound the way the paving quads are (clockwise seen from above in this frame), so they face up.
-    pts: poly.map((q) => rectLocal(rr, { cx: q.x, cz: q.z, headingDeg: 0, length: 0, width: 0 })),
-    y: Y_CONNECTOR + 0.004,
-    color: filletColor,
-  }))
+  const fillets = lay.fillets.map((poly) => {
+    const pts = poly.map((q) => rectLocal(rr, { cx: q.x, cz: q.z, headingDeg: 0, length: 0, width: 0 }))
+    // Wound the way the paving quads are (negative area in x/z), so they face up. The first point is the corner and has to stay first: the
+    // renderer fans the triangles out from it (a fan from any other point of this concave shape spills outside it, leaving crescents).
+    let area = 0
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length]
+      area += p.x * q.z - q.x * p.z
+    }
+    return { pts: area > 0 ? [pts[0], ...pts.slice(1).reverse()] : pts, y: Y_CONNECTOR + 0.004, color: filletColor }
+  })
   const markings: MarkingQuad[] = []
   const designators: DesignatorPlacement[] = []
   const lights: LightPlacement[] = []

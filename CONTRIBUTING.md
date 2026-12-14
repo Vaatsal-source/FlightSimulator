@@ -1,4 +1,4 @@
-# Contributing to FlySim
+# Contributing to Skybound
 
 Thanks for wanting to help! Every contribution, big or small, is welcome.
 

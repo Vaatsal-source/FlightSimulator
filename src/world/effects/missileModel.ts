@@ -1,6 +1,6 @@
 /**
- * The missile as drawn in flight: public/models/missile.glb, baked by scripts/prepare-missile.mjs from the Martlet display model
- * (one welded mesh with its paint in vertex colours, nose along -Z, 6 m long). Loaded once and shared; the painted fallback in
+ * The missile as drawn in flight: public/models/missile.glb, baked by scripts/prepare-missile.mjs from the "AIM-120 AMRAAM missile" model
+ * by RickSlash, CC BY 4.0 (one welded mesh with its paint in vertex colours, nose along -Z, 6 m long). Loaded once and shared; the painted fallback in
  * projectileArt.ts shows until it arrives or if it cannot load.
  */
 import { BufferGeometry, type Mesh } from 'three'

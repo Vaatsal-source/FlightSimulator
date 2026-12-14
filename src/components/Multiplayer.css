@@ -179,3 +179,9 @@
 .mp-site-bars i.blue { background: #4a8cff; }
 .mp-site.live { font-weight: 800; }
 .mp-site.waiting { opacity: 0.55; }
+
+/* The Join / Start button sits directly under the aircraft choice. */
+.mp-aircraft-col { display: grid; gap: 12px; align-content: start; }
+.mp-join-field { display: grid; gap: 8px; }
+.mp-join-field .btn { width: 100%; padding-block: 12px; }
+.mp-join-field .mp-status:empty { display: none; }

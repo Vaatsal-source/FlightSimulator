@@ -12,7 +12,7 @@ export function OperatingManual() {
           <p className="fly-sub">How to fly every aircraft in Skybound</p>
         </div>
         <button type="button" className="btn fly-back" onClick={goToMainMenu}>
-          Back
+          Back to menu
         </button>
       </div>
       <div className="panel manual-body guide-panel">

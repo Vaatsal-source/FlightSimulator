@@ -375,7 +375,9 @@ export default function MenuBackground({ timeOfDay, weather, quality, still, sce
       window.clearTimeout(t)
     }
   }, [nextSceneId, sceneId])
-  const dpr = Math.max(1, Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1, QUALITY_PROFILES[quality].maxDpr, 1.5))
+  // Sharp: the menu draws one aircraft, so it can afford the display's own pixel density (up to 2x) whatever the flight quality is set to;
+  // a lower resolution is what made the aircraft look smeared.
+  const dpr = Math.max(1, Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1, 2))
   const frames = useRef(0)
   return (
     <div className="mm-scene" aria-hidden="true">
@@ -383,7 +385,7 @@ export default function MenuBackground({ timeOfDay, weather, quality, still, sce
         dpr={dpr}
         frameloop={still && !inspect ? 'demand' : 'always'}
         // The water and the sky write logarithmic depth (as in a flight), so everything else must too.
-        gl={{ antialias: quality !== 'low', logarithmicDepthBuffer: true, powerPreference: 'default' }}
+        gl={{ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }}
         camera={{ fov: 38, near: 1, far: 60000 }}
         onCreated={({ gl }) => {
           // No GPU (software rendering) would make the menu crawl: keep the photograph. `?menu3d=force` skips the check (for testing).

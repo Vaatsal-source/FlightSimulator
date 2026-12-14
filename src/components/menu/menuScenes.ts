@@ -465,6 +465,7 @@ class Trail {
 
 export const PAIRS: [AircraftId, AircraftId][] = [
   ['f22', 'su27'],
+  ['su30', 'f35'],
   ['f18', 'mig29'],
   ['typhoon', 'rafale'],
   ['f16', 'mig23'],

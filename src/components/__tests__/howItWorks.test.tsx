@@ -17,7 +17,7 @@ describe('Operating manual', () => {
     expect(screen.getByText('Your first flight')).toBeTruthy()
     expect(screen.queryByText('Fighter manoeuvres')).toBeNull()
     expect(screen.queryByText('Split-S')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }))
     expect(useGameStore.getState().screen).toBe('mainMenu')
   })
 

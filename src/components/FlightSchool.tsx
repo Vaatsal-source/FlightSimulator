@@ -20,7 +20,7 @@ export function FlightSchool() {
       <div className="mode-header">
         <h2>Flight School</h2>
         <button type="button" className="btn" onClick={goToMainMenu}>
-          Back
+          Back to menu
         </button>
       </div>
       <Hangar />

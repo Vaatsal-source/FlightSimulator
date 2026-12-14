@@ -150,16 +150,8 @@ function build(): Built {
     // pavement (always visible)
     const pav = new MeshBuilder()
     for (const p of plan.pavement) pav.quad(p.x, p.y, p.z, p.width, p.length, -p.relHeadingDeg * DEG, p.color)
-    for (const f of plan.fillets) {
-      // Same winding as the paving quads (negative area in x/z), so the corners face up.
-      let area = 0
-      for (let i = 0; i < f.pts.length; i++) {
-        const a = f.pts[i], b = f.pts[(i + 1) % f.pts.length]
-        area += a.x * b.z - b.x * a.z
-      }
-      const ring = area > 0 ? f.pts.slice().reverse() : f.pts
-      pav.face(ring.map((q): [number, number, number] => [q.x, f.y, q.z]), f.color, [0, 1, 0])
-    }
+    // The corner of each fillet is its first point and the plan winds it face up: the triangles fan out from the corner.
+    for (const f of plan.fillets) pav.face(f.pts.map((q): [number, number, number] => [q.x, f.y, q.z]), f.color, [0, 1, 0])
     const pavGeo = pav.build()
     geos.push(pavGeo)
     const pavMesh = new Mesh(pavGeo, pavingMat)

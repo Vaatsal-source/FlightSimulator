@@ -47,6 +47,3 @@ google-secret*
 .neon
 trace.txt
 .env.local
-
-# The display model the in-flight missile is baked from (36 MB): keep it in assets-src/, the web copy is public/models/missile.glb
-public/models/multipurpose_martlet_missile.glb

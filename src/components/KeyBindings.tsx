@@ -49,7 +49,7 @@ export function KeyBindingsPage() {
           Reset all
         </button>
         <button type="button" className="btn fly-back" onClick={goToMainMenu}>
-          Back
+          Back to menu
         </button>
       </div>
       <p className="note keys-message" role="status">

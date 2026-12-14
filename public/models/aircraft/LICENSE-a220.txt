@@ -1,8 +1,1 @@
-Model Information:
-* title:	AIRBUS A220-300
-* source:	https://sketchfab.com/3d-models/airbus-a220-300-0e1e27c43ce54872b0bb75185edce792
-* author:	CreditFreeStudio (https://sketchfab.com/CreditFreeStudio)
-
-Model License:
-* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
-* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works
+This work is based on "Delta Air Lines - Airbus A220-371" (https://sketchfab.com/3d-models/delta-air-lines-airbus-a220-371-3040cf6a253e44ee9caab6648fb5b71d) by car66254 (https://sketchfab.com/car66254), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).

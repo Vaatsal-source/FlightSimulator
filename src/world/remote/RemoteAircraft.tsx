@@ -48,7 +48,8 @@ export function useNameTag(name: string) {
     canvas.height = 96
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace
-    const material = new SpriteMaterial({ map: texture, depthWrite: false, sizeAttenuation: false, transparent: true })
+    // No fog on the tag: in a match on a big map the other pilots are far away, and their names should still be there.
+    const material = new SpriteMaterial({ map: texture, depthWrite: false, sizeAttenuation: false, transparent: true, fog: false })
     const sprite = new Sprite(material)
     sprite.scale.set(0.16, 0.06, 1)
     sprite.renderOrder = 10

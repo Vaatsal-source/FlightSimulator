@@ -90,7 +90,7 @@ function AircraftDetail({ a }: { a: AircraftInfo }) {
 
 /** The hangar's sections, in the order they are shown. Fighters and heavy military aircraft are the Warzone side; the rest is civil. */
 const HANGAR_GROUPS: { title: string; military: boolean; ids: AircraftId[] }[] = [
-  { title: 'Fighter aircraft', military: true, ids: ['f22', 'f18', 'f35', 'rafale', 'mig23', 'su27', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000'] },
+  { title: 'Fighter aircraft', military: true, ids: ['f22', 'f18', 'f35', 'rafale', 'mig23', 'su27', 'su30', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000'] },
   { title: 'Heavy military aircraft', military: true, ids: ['c17', 'c130', 'c5', 'il76'] },
   { title: 'Civil aviation', military: false, ids: ['a220', 'a320', 'a321', 'a321neo', 'a330', 'a350', 'a380', 'b737', 'b747', 'atr72'] },
   { title: 'Gliders', military: true, ids: ['glider', 'perlan'] },

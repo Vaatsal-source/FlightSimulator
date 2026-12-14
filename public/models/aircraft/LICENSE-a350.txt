@@ -1,11 +1,1 @@
-Model Information:
-* title:	Airbus A350-1000
-* source:	https://sketchfab.com/3d-models/airbus-a350-1000-97577f60b81140e995d27dbb0ca36181
-* author:	OUTPISTON (https://sketchfab.com/outpiston)
-
-Model License:
-* license type:	CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
-* requirements:	Author must be credited. No commercial use. Modified versions must have the same license.
-
-If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
-This work is based on "Airbus A350-1000" (https://sketchfab.com/3d-models/airbus-a350-1000-97577f60b81140e995d27dbb0ca36181) by OUTPISTON (https://sketchfab.com/outpiston) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+This work is based on "Delta Airlines Airbus A350-900" (https://sketchfab.com/3d-models/delta-airlines-airbus-a350-900-b108d460122f4113960e000fc6f2ad44) by Dave Love SketchFab (https://sketchfab.com/Tyler_Dave), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).

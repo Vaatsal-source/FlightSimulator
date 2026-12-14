@@ -385,14 +385,15 @@
 .mm-shade { pointer-events: none; }
 .mm-scenes {
   position: absolute;
-  left: 44px;
+  /* Between the button column and the Ready to fly box, so it never lies over either. */
+  left: calc(min(400px, 40vw) + 92px);
   bottom: 36px;
   z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
-  width: min(430px, calc(100vw - min(540px, 46vw) - 120px));
+  width: max(250px, min(430px, calc(100vw - min(400px, 40vw) - min(540px, 46vw) - 190px)));
   text-align: left;
   pointer-events: none;
 }
@@ -430,3 +431,14 @@
 .main-menu.inspecting .mm-nav *, .main-menu.inspecting .mm-setup *, .main-menu.inspecting .mm-top * { pointer-events: none; }
 .mm-top, .mm-nav, .mm-setup, .mm-foot { transition: opacity 0.4s; }
 @media (max-width: 900px) { .mm-scenes { position: relative; left: auto; bottom: auto; margin: 14px 20px 0; width: auto; } }
+
+/* Short windows: the six buttons are packed a little tighter so they always clear the bottom of the screen. */
+@media (max-height: 800px) {
+  .mm-nav { top: 160px; gap: 8px; }
+  .mm-btn { padding-block: 9px; }
+}
+@media (max-height: 680px) {
+  .mm-top { top: 16px; }
+  .mm-nav { top: 130px; gap: 6px; }
+  .mm-btn-hint { display: none; }
+}

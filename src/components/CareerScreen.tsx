@@ -78,7 +78,7 @@ export function CareerScreen() {
         </div>
         <AuthChip />
         <button type="button" className="btn fly-back" onClick={leaveCareer}>
-          Back
+          Back to menu
         </button>
       </div>
       <div className="career-tabs" role="tablist">

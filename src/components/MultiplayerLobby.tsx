@@ -359,7 +359,7 @@ export function MultiplayerLobby() {
                     </button>
                   ))}
                 </div>
-                <span className="note">If time runs out before one team has destroyed every target, the team with the most hits wins.</span>
+                <span className="note">If time runs out before one team has destroyed every target, the team with the most hits wins. Pilots only meet if they pick the same map, length and toughness (or use the same private room code).</span>
               </div>
               <div className="field" role="group" aria-label="Target toughness">
                 <span className="field-label">Target toughness</span>
@@ -389,6 +389,7 @@ export function MultiplayerLobby() {
               <span className="note">{killLimit === 0 ? 'The match never ends: the scoreboard counts everyone’s kills.' : `The first pilot to ${killLimit} kills wins the match, then the scores start again.`}</span>
             </div>
           )}
+          <div className="mp-aircraft-col">
           <label className="field" htmlFor={`${uid}-aircraft`}>
             <span className="field-label">Aircraft</span>
             <select
@@ -405,6 +406,21 @@ export function MultiplayerLobby() {
               ))}
             </select>
           </label>
+          <div className="mp-join-field">
+            <button type="button" className="btn primary" disabled={busy} onClick={join}>
+              {solo ? 'Start the dogfight' : needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
+            </button>
+            <span className="mp-join-where">{spawn}</span>
+            <p className="mp-status" role="status">
+              {busy ? (slow ? 'Waking up the multiplayer server... this can take up to a minute.' : 'Connecting...') : ''}
+            </p>
+            {(errorMessage ?? raceError) && (
+              <p className="mp-error" role="alert">
+                {errorMessage ?? raceError}
+              </p>
+            )}
+          </div>
+          </div>
         </div>
       </form>
 
@@ -424,20 +440,6 @@ export function MultiplayerLobby() {
         </div>
       )}
 
-      <div className="panel mp-join-bar">
-        <span className="mp-join-where">{spawn}</span>
-        <button type="button" className="btn primary" disabled={busy} onClick={join}>
-          {solo ? 'Start the dogfight' : needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
-        </button>
-        <p className="mp-status" role="status">
-          {busy ? (slow ? 'Waking up the multiplayer server... this can take up to a minute.' : 'Connecting...') : ''}
-        </p>
-        {(errorMessage ?? raceError) && (
-          <p className="mp-error" role="alert">
-            {errorMessage ?? raceError}
-          </p>
-        )}
-      </div>
       {signIn && <AuthDialog onClose={() => setSignIn(false)} />}
     </div>
   )

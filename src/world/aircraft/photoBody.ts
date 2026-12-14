@@ -241,7 +241,14 @@ export function attachTransportBody(asm: JetAssembly, cfg: PhotoBodyCfg): void {
       const mesh = o as Mesh
       if (mesh.isMesh && !Array.isArray(mesh.material)) skins.push(mesh.material as MeshStandardMaterial)
     })
+    // Parts named cockpit_* (the dark windscreen and cockpit glass of the A220) are not drawn from the cockpit: from inside they would be a wall of
+    // black panels in front of the game's own flight deck.
+    const outsideOnly: Object3D[] = []
+    wrap.traverse((o) => {
+      if (o.name.startsWith('cockpit_')) outsideOnly.push(o)
+    })
     asm.extra.push((rs, cockpit) => {
+      for (const o of outsideOnly) o.visible = !cockpit
       for (const s of skins) if (s.side !== (cockpit ? FrontSide : DoubleSide)) s.side = cockpit ? FrontSide : DoubleSide
       for (const o of hidden) o.visible = false
       if (!fold) return

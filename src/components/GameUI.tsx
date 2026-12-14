@@ -42,6 +42,7 @@ import { MultiplayerHub } from './MultiplayerHub'
 import { KeyBindingsPage } from './KeyBindings'
 import { CareerScreen } from './CareerScreen'
 import { OperatingManual } from './OperatingManual'
+import { CreditsScreen } from './CreditsScreen'
 import { exitToDogfightMenu, useMultiplayerStore } from '../state/multiplayerStore'
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
@@ -99,7 +100,7 @@ function FlyHub() {
           <p className="fly-sub">Choose where you fly</p>
         </div>
         <button type="button" className="btn fly-back" onClick={goToMainMenu}>
-          Back
+          Back to menu
         </button>
       </div>
       <div className="fly-cards" aria-label="Where to fly">
@@ -585,7 +586,7 @@ function SettingsPage() {
           <p className="fly-sub">Quality, wind, units and more. Changes apply at once and are remembered.</p>
         </div>
         <button type="button" className="btn fly-back" onClick={goToMainMenu}>
-          Back
+          Back to menu
         </button>
       </div>
       <div className="panel settings-page">
@@ -672,6 +673,7 @@ export function GameUI() {
       {screen === 'multiplayerHub' && <MultiplayerHub />}
       {screen === 'career' && <CareerScreen />}
       {screen === 'manual' && <OperatingManual />}
+      {screen === 'credits' && <CreditsScreen />}
       {screen === 'keybindings' && <KeyBindingsPage />}
       {screen === 'settings' && <SettingsPage />}
       {screen === 'flight' && (

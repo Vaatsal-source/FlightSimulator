@@ -17,22 +17,22 @@ import { FLEET_IDS, fleetInfos } from './fleetInfo'
 export type AircraftId =
   | 'trainer' | 'f22' | 'a220' | 'a320' | 'a350' | 'global8000' | 'f18' | 'f35' | 'rafale' | 'mig23' | 'c17' | 'seaplane' | 'glider' | 'perlan'
   // The extra fleet (config/fleet.json): fighters, military transports, airliners and heavy airliners.
-  | 'su27' | 'typhoon' | 'mig29' | 'f16' | 'f117' | 'mirage2000'
+  | 'su27' | 'su30' | 'typhoon' | 'mig29' | 'f16' | 'f117' | 'mirage2000'
   | 'c130' | 'c5' | 'il76'
   | 'a321' | 'a321neo' | 'b737' | 'crj900' | 'atr72'
   | 'a330' | 'a380' | 'b747'
 
 /** The fighters and the military transport: the Warzone fleet. Everything else is civil. */
-export const MILITARY_IDS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23', 'c17', 'seaplane', 'glider', 'perlan', 'su27', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000', 'c130', 'c5', 'il76']
+export const MILITARY_IDS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23', 'c17', 'seaplane', 'glider', 'perlan', 'su27', 'su30', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000', 'c130', 'c5', 'il76']
 /** The aircraft the Flight School coach can teach (the others need water or have no engine). */
 /** The coach's lessons are tuned for the original fleet only: the extra fleet (config/fleet.json) is flown without them. */
 export const noLessons = (id: AircraftId): boolean => id === 'seaplane' || id === 'glider' || id === 'perlan' || FLEET_IDS.includes(id)
 export const isMilitary = (id: AircraftId): boolean => MILITARY_IDS.includes(id)
 /** The fighters (afterburning jets): they get the sonic vapour cone and afterburner flames. */
-export const FIGHTER_IDS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23', 'su27', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000']
+export const FIGHTER_IDS: readonly AircraftId[] = ['f22', 'f18', 'f35', 'rafale', 'mig23', 'su27', 'su30', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000']
 export const isFighter = (id: AircraftId): boolean => FIGHTER_IDS.includes(id)
 
-export const AIRCRAFT_IDS: readonly AircraftId[] = ['trainer', 'f22', 'a220', 'a320', 'a350', 'global8000', 'f18', 'f35', 'rafale', 'mig23', 'c17', 'seaplane', 'glider', 'perlan', 'su27', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000', 'c130', 'c5', 'il76', 'a321', 'a321neo', 'b737', 'crj900', 'atr72', 'a330', 'a380', 'b747']
+export const AIRCRAFT_IDS: readonly AircraftId[] = ['trainer', 'f22', 'a220', 'a320', 'a350', 'global8000', 'f18', 'f35', 'rafale', 'mig23', 'c17', 'seaplane', 'glider', 'perlan', 'su27', 'su30', 'typhoon', 'mig29', 'f16', 'f117', 'mirage2000', 'c130', 'c5', 'il76', 'a321', 'a321neo', 'b737', 'crj900', 'atr72', 'a330', 'a380', 'b747']
 
 export type EngineKind = 'piston' | 'turbofan' | 'afterburningTurbofan'
 

@@ -9,6 +9,8 @@ import { useRaceGates } from '../state/raceCourse'
 import { useBalloonStore } from '../state/balloonStore'
 import { currentDominationMap, sitesOf } from '../game/domination'
 import { strikeTargets } from '../game/searchDestroy'
+import { createRemotePose } from '../net/remotePoses'
+import { remotePoses } from '../state/multiplayerStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { getTelemetry, useTelemetry } from '../state/telemetry'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -60,6 +62,8 @@ function AirportTooltip({ a, below }: { a: AirportDef; below: boolean }) {
 }
 
 /** The island map drawing, shared by the overlay and the inline preview. */
+const mapPose = createRemotePose()
+
 export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway = 0, minDeck, showAircraft = true }: MapViewProps) {
   const t = useTelemetry()
   const airportId = useGameStore((s) => s.airportId)
@@ -160,6 +164,8 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const strike = useMultiplayerStore((s) => s.strike)
   const myTeam = useMultiplayerStore((s) => s.team)
   const strikeDone = useMultiplayerStore((s) => s.combat?.strike?.done[s.team])
+  const roster = useMultiplayerStore((s) => s.roster)
+  const myId = useMultiplayerStore((s) => s.myId)
   const pylons = useMemo(() => {
     if (!raceCourse || !showAircraft) return []
     const list = raceCourse.gates.filter((g, i) => raceCourse.gates.findIndex((o) => o.x === g.x && o.z === g.z) === i)
@@ -406,6 +412,29 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
       )}
       {hovered && <AirportTooltip a={hovered} below={hovered.center.z < -half + 9000} />}
       {thermalMarks}
+      {showAircraft && dominationOn && (
+        <g data-testid="map-pilots">
+          {/* The other pilots of a Domination or Search and Destroy match, in their team's colour with their name (the map is redrawn as they move). */}
+          {roster
+            .filter((p) => p.id !== myId)
+            .map((p) => {
+              if (!remotePoses.sample(p.id, performance.now(), mapPose)) return null
+              const q = mapPose.orientation
+              // The nose points along -Z rotated by the aircraft's orientation; the map's heading is 0 = north (-Z), clockwise.
+              const heading = (Math.atan2(-2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)) * 180) / Math.PI
+              const colour = p.team === 'red' ? '#ff5a5a' : p.team === 'blue' ? '#5aa0ff' : '#e8eef8'
+              return (
+                <g key={p.id} transform={`translate(${mapPose.position.x} ${mapPose.position.z})`}>
+                  <title>{`${p.name}${p.team ? ` (${p.team} team)` : ''}`}</title>
+                  <polygon points="0,-1500 -900,1100 0,550 900,1100" fill={colour} stroke="#0b1220" strokeWidth={120 * f} transform={`rotate(${heading}) scale(${Math.max(f, 0.35)})`} />
+                  <text y={-2300 * Math.max(f, 0.35)} fontSize={1500 * f} textAnchor="middle" fill={colour} stroke="#0b1220" strokeWidth={80 * f} paintOrder="stroke" className="map-pylon-num">
+                    {p.name}
+                  </text>
+                </g>
+              )
+            })}
+        </g>
+      )}
       {showAircraft && (
         <g data-testid="map-aircraft" transform={`translate(${t.position.x} ${t.position.z}) rotate(${t.headingDeg})`}>
           <polygon points="0,-1700 -1000,1200 0,600 1000,1200" className="map-aircraft" transform={`scale(${Math.max(f, 0.35)})`} />

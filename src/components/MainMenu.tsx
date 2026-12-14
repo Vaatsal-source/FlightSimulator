@@ -37,6 +37,7 @@ const ICONS = {
   pick: 'M4 6h16M4 12h10M4 18h16',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8l-2-.5-1 3 2 1v2l-2 1 1 3 2-.5L7.5 18l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
   controls: 'M4 8h16v9H4zM8 12h2M14 12h2M7 5h10',
+  credits: 'M12 3l2.6 5.4 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.3l5.9-.9z',
   help: 'M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-6a2 2 0 00-2 2v14a2 2 0 012-2h6z',
   multiplayer: 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5s4 2 4 5',
 } as const
@@ -112,6 +113,7 @@ export function MainMenu() {
   const goToKeybindings = useGameStore((s) => s.goToKeybindings)
   const goToSettings = useGameStore((s) => s.goToSettings)
   const goToManual = useGameStore((s) => s.goToManual)
+  const goToCredits = useGameStore((s) => s.goToCredits)
   const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
   const weather = useGameStore((s) => s.settings.weather)
   const quality = useGameStore((s) => s.settings.quality)
@@ -198,6 +200,7 @@ export function MainMenu() {
     { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => goToSettings() },
     { label: 'Controls', hint: 'Every key, and change any of them', icon: ICONS.controls, run: () => goToKeybindings() },
     { label: 'Operating Manual', hint: 'Learn to fly, aircraft by aircraft', icon: ICONS.help, run: goToManual },
+    { label: 'Credits', hint: 'Who made it, and every licence', icon: ICONS.credits, run: goToCredits },
   ]
 
   return (

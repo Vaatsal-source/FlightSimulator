@@ -210,19 +210,41 @@ const FLAT_END = 220
  * The rounded corners of every connector: where it meets a runway or taxiway edge, at both ends and on both sides, an arc of radius `r`
  * swept between the connector's side and the strip's edge (a polygon filling the gap, drawn as paving).
  */
-function connectorFillets(a: AirportDef, connectors: OrientedRect[], r: number): { x: number; z: number }[][] {
+function connectorFillets(a: AirportDef, connectors: OrientedRect[], r: number, strips: OrientedRect[]): { x: number; z: number }[][] {
   const out: { x: number; z: number }[][] = []
   for (const c of connectors) {
     const along = headingVector(c.headingDeg) // the connector's own length direction
     const side = { x: -along.z, z: along.x } // across the connector
-    const room = Math.min(r, c.length * 0.4)
     for (const end of [-1, 1]) {
+      // The strip this end of the connector joins: the one whose middle line it crosses (not the connector itself, and not a parallel one).
+      const tip = { x: c.cx + along.x * end * (c.length / 2), z: c.cz + along.z * end * (c.length / 2) }
+      const strip = strips.find((st) => st !== c && st.headingDeg !== c.headingDeg && Math.abs(((st.headingDeg - c.headingDeg + 540) % 180) - 90) < 1 && inRect(st, tip.x, tip.z, 1))
       for (const s of [-1, 1]) {
         // The corner: the connector's side meets the strip's edge.
-        const corner = { x: c.cx + along.x * end * (c.length / 2) + side.x * s * (c.width / 2), z: c.cz + along.z * end * (c.length / 2) + side.z * s * (c.width / 2) }
+        const corner = { x: tip.x + side.x * s * (c.width / 2), z: tip.z + side.z * s * (c.width / 2) }
+        // A connector often runs on into the strip it joins (to its middle line): the rounded corner belongs where its side meets the strip's
+        // near edge, not at the connector's tip inside the strip (there the curve would start inside the pavement and leave a sliver outside it).
+        if (strip) {
+          const u = { x: along.x * end, z: along.z * end }
+          const toMiddle = (strip.cx - tip.x) * u.x + (strip.cz - tip.z) * u.z
+          const shift = toMiddle - strip.width / 2
+          corner.x += u.x * shift
+          corner.z += u.z * shift
+        }
         // Out along the strip (away from the connector's side) and back along the connector's side.
         const alongStrip = { x: side.x * s, z: side.z * s }
         const alongConn = { x: -along.x * end, z: -along.z * end }
+        // The rounded corner only exists where the strip's edge does: near the end of a runway or taxiway there is less than `r` of edge to
+        // round into (past the end there is no strip, and a full-size curve would be a stray crescent).
+        let room = Math.min(r, c.length * 0.4)
+        if (strip) {
+          const axis = headingVector(strip.headingDeg)
+          const t = (corner.x - strip.cx) * axis.x + (corner.z - strip.cz) * axis.z
+          const dir = alongStrip.x * axis.x + alongStrip.z * axis.z
+          const available = strip.length / 2 - (dir > 0 ? t : -t)
+          room = Math.min(room, available)
+        }
+        if (room < 3) continue
         const pts = [corner]
         const steps = 8
         for (let i = 0; i <= steps; i++) {
@@ -363,7 +385,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
     flatZones.push({ ...rw.rect, length: rw.def.length + 2 * FLAT_END, width: rw.def.width + 2 * SECONDARY_FLAT_SIDE })
   }
   // The long runway taxiways are drawn as plain strips: only the connectors (and links) get rounded corners.
-  const layout = { runways, taxiway, connectors: [...connectors, ...longTaxiways], fillets: connectorFillets(a, connectors, big ? 70 : 50), apron, paved, flatZones, runwayTaxiways }
+  const layout = { runways, taxiway, connectors: [...connectors, ...longTaxiways], fillets: connectorFillets(a, connectors, big ? 70 : 50, [...runways, taxiway, apron, ...longTaxiways]), apron, paved, flatZones, runwayTaxiways }
   layoutCache.set(a.id, layout)
   return layout
 }

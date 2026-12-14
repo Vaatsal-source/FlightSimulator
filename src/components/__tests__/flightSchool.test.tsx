@@ -74,7 +74,7 @@ describe('Flight School screens', () => {
     cleanup()
     useGameStore.setState({ screen: 'flightSchool' })
     render(<GameUI />)
-    click('Back')
+    click('Back to menu')
     expect(state().screen).toBe('mainMenu')
   })
 
