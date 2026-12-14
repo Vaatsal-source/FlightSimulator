@@ -138,3 +138,17 @@ export function getModeInfo(mode: GameMode): GameModeInfo {
   if (!info) throw new Error(`Unknown game mode: ${mode}`)
   return info
 }
+
+/** The aircraft that have a gate and a jet bridge: the airliners and the business and regional jets (the hangar's Civil aviation and Jets). */
+const GATE_AIRCRAFT: readonly string[] = ['a220', 'a320', 'a321', 'a321neo', 'a330', 'a350', 'a380', 'b737', 'b747', 'atr72', 'global8000', 'crj900']
+
+/**
+ * Whether a mode card is offered on the Commercial Flight page for this aircraft. Gate Departure is for the aircraft that have a gate
+ * (the fighters, the heavy military aircraft, the gliders and the seaplanes get no dock departure); Gate Arrival and the Ring Course
+ * are not offered at all (a gate-to-gate task, in Free Flight and in the career, covers the arrival).
+ */
+export function modeOffered(mode: GameMode, aircraftId: string): boolean {
+  if (mode === 'rings' || mode === 'arrival') return false
+  if (mode === 'gate') return GATE_AIRCRAFT.includes(aircraftId)
+  return true
+}

@@ -245,7 +245,10 @@ function exchange(state: AtcState, input: AtcInput, call: string, answer: string
 function weatherLine(input: AtcInput): string {
   const sky: Record<Weather, string> = {
     clear: 'visibility 10 kilometres, sky clear',
+    partlyCloudy: 'visibility 10 kilometres, scattered cloud at 4,000 feet',
+    haze: 'visibility 5 kilometres in haze',
     overcast: 'visibility 8 kilometres, overcast at 2,500 feet',
+    rain: 'visibility 3 kilometres in steady rain, overcast at 1,500 feet',
     fog: 'visibility 500 metres in fog',
     thunderstorm: 'visibility 4 kilometres, thunderstorms in the area, cumulonimbus overhead',
   }

@@ -32,6 +32,9 @@ const FINAL_DISTANCE = 3200
  * half of it, or the aircraft's `minRunway` when it needs more (the airliners),
  * but never further back than the normal line-up.
  */
+/** How far behind the pilot in front each grid slot stands on a shared runway (m). */
+export const GRID_SLOT_M = 45
+
 export function multiplayerRunwayAhead(length: number, aircraftId: AircraftId): number {
   return Math.min(Math.max(length / 2, getAircraft(aircraftId).minRunway), length - LINEUP_OFFSET)
 }
@@ -41,13 +44,23 @@ export function multiplayerRunwayAhead(length: number, aircraftId: AircraftId): 
  * centreline, facing the chosen end, with `multiplayerRunwayAhead` metres
  * ahead. That is the middle of the runway unless the aircraft needs more.
  */
-export function atMultiplayerStart(spawn: SpawnState, place: FlightPlace, aircraftId: AircraftId): SpawnState {
+export function atMultiplayerStart(spawn: SpawnState, place: FlightPlace, aircraftId: AircraftId, slot = 0): SpawnState {
   const end = getRunwayEnd(place.airportId, place.runwayEnd)
+  if (end.airport.class === 'carrier') {
+    // A carrier: every pilot starts on a catapult, three tracks side by side (the next row of three further back).
+    const h = (end.headingDeg * Math.PI) / 180
+    const left = { x: -Math.cos(h), z: -Math.sin(h) }
+    const fwd = headingVector(end.headingDeg)
+    const lane = [0, 18, -18][slot % 3]
+    const back = Math.floor(slot / 3) * 55
+    return { ...spawn, position: { x: spawn.position.x + left.x * lane - fwd.x * back, y: spawn.position.y, z: spawn.position.z + left.z * lane - fwd.z * back } }
+  }
   const { cx, cz } = end.runway.rect
   const half = end.runway.def.length / 2
   const d = headingVector(end.headingDeg)
   // Negative: back from the middle, towards the threshold.
-  const along = half - multiplayerRunwayAhead(end.runway.def.length, aircraftId)
+  // A race lines everyone up on one runway: each pilot a grid slot further back than the one in front.
+  const along = Math.max(-half + 80, half - multiplayerRunwayAhead(end.runway.def.length, aircraftId) - slot * GRID_SLOT_M)
   return {
     ...spawn,
     position: { x: cx + d.x * along, y: end.airport.elevation, z: cz + d.z * along },

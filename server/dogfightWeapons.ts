@@ -44,6 +44,8 @@ export interface Combatant {
   q: Quat
   /** Flying and fair game: alive, off the ground and out of its spawn grace. */
   targetable: boolean
+  /** Teamed dogfight: its side; a pilot never locks on to a teammate. */
+  team?: string | null
   /** May use its weapons (alive and airborne). */
   lockPaused?: boolean
   armed: boolean
@@ -225,7 +227,7 @@ export class DogfightWeapons {
       if (f.armed && !f.lockPaused) {
         const nose = noseOf(f.q)
         for (const t of fighters) {
-          if (t.id === f.id || !t.targetable) continue
+          if (t.id === f.id || !t.targetable || (f.team && t.team === f.team)) continue
           const to = sub(t.pos, f.pos)
           const d = len(to)
           if (d < LOCK_MIN_RANGE_M || d > LOCK_MAX_RANGE_M) continue

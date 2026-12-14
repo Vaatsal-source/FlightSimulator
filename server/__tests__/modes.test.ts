@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DOGFIGHT_KILL_TARGET, encode, GUN_DAMAGE, parseServerMessage, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../../src/net/protocol'
+import { DOGFIGHT_KILL_TARGET, DOGFIGHT_RESPAWN_GRACE_S, encode, GUN_DAMAGE, parseServerMessage, PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../../src/net/protocol'
 import { renoRace } from '../../src/game/races'
 import { getAirport } from '../../src/config/airports'
+import { CAPTURE_S, getDominationMap, POINTS_TO_WIN, sitesOf } from '../../src/game/domination'
 import { SkyHub } from '../index'
 import { NameTakenError } from '../store'
 import { SkyServer, type ClientHandle } from '../SkyServer'
@@ -134,7 +135,7 @@ describe('dogfight', () => {
       }
       // The victim respawns for the next round (past the spawn-grace window).
       b.send({ t: 'respawn' })
-      clock += 4000
+      clock += (DOGFIGHT_RESPAWN_GRACE_S + 1) * 1000
       winner = a.last('combat')?.winner ?? null
     }
     expect(winner).toBe(a.id)
@@ -178,11 +179,51 @@ describe('race', () => {
     clock += 5200
     s.tick()
     expect(a.last('race')!.phase).toBe('racing')
-    // And a pilot who comes in after the start sits the round out.
+    // Nobody can join once the race has started.
     const d = join(s, 'Dropin', 'f18')
-    clock += 100
+    expect(d.last('error')?.code).toBe('RACE_STARTED')
+    expect(d.last('welcome')).toBeUndefined()
+  })
+
+  it('ends the round when the top three are in, and ranks the rest by how far they got', () => {
+    const s = server('race')
+    const names = ['Ace', 'Bandit', 'Cora', 'Dax']
+    const pilots = names.map((n, i) => join(s, n, i % 2 ? 'f18' : 'f22'))
+    clock += 4000
+    const gates = renoRace('trainer', 'central', 3).race!.gates
+    const y = getAirport('central').elevation + 80
+    pilots.forEach((f, i) => f.pose(300 * i, y, 0))
     s.tick()
-    expect(d.last('race')!.entries.find((e) => e.id === d.id)).toMatchObject({ sitOut: true })
+    readyUp(s, ...pilots)
+    const flyAll = (f: Fake, start: { x: number; z: number }, only = gates.length) => {
+      let at = start
+      for (const g of gates.slice(0, only)) {
+        const d = Math.hypot(g.x - at.x, g.z - at.z)
+        const n = Math.ceil(d / 70)
+        for (let i = 1; i <= n; i++) {
+          f.pose(at.x + ((g.x - at.x) * i) / n, y, at.z + ((g.z - at.z) * i) / n)
+          clock += 100
+          s.tick()
+        }
+        at = { x: g.x, z: g.z }
+      }
+    }
+    // Dax gets through two gates; the other three finish.
+    flyAll(pilots[3], { x: 900, z: 0 }, 2)
+    flyAll(pilots[0], { x: 0, z: 0 })
+    flyAll(pilots[1], { x: 300, z: 0 })
+    let race = pilots[0].last('race')!
+    expect(race.entries.filter((e) => e.place !== null)).toHaveLength(2)
+    flyAll(pilots[2], { x: 600, z: 0 })
+    race = pilots[0].last('race')!
+    const place = (i: number) => race.entries.find((e) => e.id === pilots[i].id)!
+    expect([place(0).place, place(1).place, place(2).place]).toEqual([1, 2, 3])
+    // The fourth pilot is ranked automatically, with no race time.
+    expect(place(3)).toMatchObject({ place: 4, timeMs: null })
+    // The final standings stay up for a while, then the room waits for everyone to be ready again.
+    clock += 11_000
+    s.tick()
+    expect(pilots[0].last('race')!.phase).toBe('waiting')
   })
 
   it('does not count gates before the race has started', () => {
@@ -451,4 +492,182 @@ describe('dogfight rules: crashes, runways and rooms', () => {
     expect(a.last('error')).toBeUndefined()
     expect(a.last('roster')!.players.find((p) => p.name === 'Ace')!.spawn).toEqual(spawn('central', '12'))
   })
+
+  it('a pilot who respawns after dying in a dogfight is untouchable for 15 s, the first spawn only for 3 s', () => {
+    const s = server('dogfight')
+    const a = join(s, 'Ace')
+    const b = join(s, 'Bandit')
+    clock += 4000
+    // Shoot Bandit down (not a crash, so the match goes on).
+    for (let i = 0; i < 12; i++) {
+      clock += 100
+      a.pose(0, 3000, 0)
+      b.pose(0, 3000, -400)
+      s.tick()
+      a.send({ t: 'fire' })
+    }
+    const hitsBefore = a.inbox.filter((m) => m.t === 'hit').length
+    b.send({ t: 'respawn' })
+    clock += 4000 // past the old 3 s grace, inside the new 15 s
+    for (let i = 0; i < 6; i++) {
+      clock += 100
+      a.pose(0, 3000, 0)
+      b.pose(0, 3000, -400)
+      s.tick()
+      a.send({ t: 'fire' })
+    }
+    expect(a.inbox.filter((m) => m.t === 'hit').length).toBe(hitsBefore)
+    clock += 12_000 // 16 s after the respawn
+    for (let i = 0; i < 4; i++) {
+      clock += 100
+      a.pose(0, 3000, 0)
+      b.pose(0, 3000, -400)
+      s.tick()
+      a.send({ t: 'fire' })
+    }
+    expect(a.inbox.filter((m) => m.t === 'hit').length).toBeGreaterThan(hitsBefore)
+  })
+
+  it('the public dogfight has no kill limit, a private room uses the limit its creator chose', async () => {
+    const hub = new SkyHub(async (t) => ({ id: t, username: t }))
+    const pilot = (name: string, extra: Record<string, unknown>) => {
+      const f = new Fake((c) => hub.connect(c, `3.3.3.${name.length}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'f22', mode: 'dogfight', token: name, ...extra } as ClientMessage)
+      return f
+    }
+    const a = pilot('Ace', {})
+    const b = pilot('Bandit', {})
+    const c = pilot('Cora', { room: 'ROOM77', kills: 2 })
+    const d = pilot('Dax', { room: 'ROOM77', kills: 40 }) // joins the existing room: its own limit is ignored
+    await new Promise((r) => setTimeout(r, 20))
+    expect(c.last('welcome')).toBeDefined()
+    expect(d.last('welcome')).toBeDefined()
+    for (let i = 0; i < 80; i++) hub.tick() // a couple of seconds of ticks: the combat table goes out
+    expect(a.inbox.map((m) => m.t).join(',')).toContain('combat')
+    expect(a.last('combat')?.target).toBe(0)
+    expect(c.last('combat')?.target).toBe(2)
+    expect(d.last('combat')?.target).toBe(2)
+    void b
+  })
+
+  it('teamed dogfight: pilots are put on teams, teammates cannot hurt each other, and team kills add up', () => {
+    const s = new SkyServer({ now: () => clock, mode: 'dogfight', teams: true, killTarget: 0, verifyToken: verify })
+    const hello = (name: string, team?: 'red' | 'blue') => {
+      const f = new Fake((c) => s.connect(c, `10.0.1.${name.length}${name.charCodeAt(0)}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'f22', token: `tok-${name}`, teams: true, ...(team ? { team } : {}) } as ClientMessage)
+      return f
+    }
+    const a = hello('Ace', 'red')
+    const mate = hello('Mate', 'red')
+    const foe = hello('Foe', 'blue')
+    const auto = hello('Auto') // no side asked for: the smaller one (blue has 1, red 2)
+    clock += 4000
+    const roster = a.last('roster')!.players
+    expect(roster.find((p) => p.name === 'Ace')!.team).toBe('red')
+    expect(roster.find((p) => p.name === 'Foe')!.team).toBe('blue')
+    expect(roster.find((p) => p.name === 'Auto')!.team).toBe('blue')
+    void auto
+    // Ace shoots at his teammate (400 m ahead): nothing. Then at the opponent (same spot): hits.
+    const burst = (target: Fake, n: number) => {
+      for (let i = 0; i < n; i++) {
+        clock += 100
+        a.pose(0, 3000, 0)
+        target.pose(0, 3000, -400)
+        s.tick()
+        a.send({ t: 'fire' })
+      }
+    }
+    foe.pose(0, 5000, 3000)
+    burst(mate, 6)
+    expect(a.inbox.filter((m) => m.t === 'hit')).toHaveLength(0)
+    mate.pose(0, 5000, 4000)
+    for (let i = 0; i < 40; i++) {
+      // (the first moves of the opponent into the sights count as a jump, and nobody can be hit for 1.5 s after one)
+      clock += 100
+      a.pose(0, 3000, 0)
+      foe.pose(0, 3000, -400)
+      mate.pose(0, 5000, 4000)
+      s.tick()
+      a.send({ t: 'fire' })
+    }
+    expect(a.inbox.filter((m) => m.t === 'hit').length).toBeGreaterThan(0)
+    for (let i = 0; i < 40; i++) s.tick()
+    expect(a.last('combat')!.teamKills).toEqual({ red: 1, blue: 0 })
+  })
 })
+
+describe('race rooms with their own setup', () => {
+  it('a room made for another airport starts everyone there and tells joiners, even by code', async () => {
+    const hub = new SkyHub(async (t) => ({ id: t, username: t }))
+    const setup = { mode: 'ranked', difficulty: 'normal', length: 'small', airportId: 'harbor', runwayEnd: '' } as const
+    const pilot = (name: string, extra: Record<string, unknown>) => {
+      const f = new Fake((c) => hub.connect(c, `4.4.4.${name.length}${name.charCodeAt(0)}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'f22', mode: 'race', token: name, ...extra } as ClientMessage)
+      return f
+    }
+    const a = pilot('Ace', { race: setup, room: 'RACE99' })
+    // Bob joins by the code, with a different setup of his own: the creator's counts.
+    const b = pilot('Bob', { race: { ...setup, airportId: 'central', length: 'large' }, room: 'RACE99' })
+    await new Promise((r) => setTimeout(r, 20))
+    const w = a.last('welcome')!
+    expect(w.race?.airportId).toBe('harbor')
+    expect(w.slot).toBe(0) // the front of the grid
+    expect(b.last('welcome')?.race).toMatchObject({ airportId: 'harbor', length: 'small' })
+    expect(b.last('welcome')?.slot).toBe(1)
+    // A ship cannot start a race.
+    const bad = pilot('Cy', { race: { ...setup, airportId: 'carrier' } })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(bad.last('error')?.code).toBe('BAD_MESSAGE')
+  })
+})
+
+describe('domination sky', () => {
+  it('puts pilots on teams, ignores spawn runways, and gives a lone team the airbase it flies over', () => {
+    const s = new SkyServer({ now: () => clock, mode: 'dogfight', domination: 'land', verifyToken: verify })
+    const hello = (name: string, team: 'red' | 'blue') => {
+      const f = new Fake((c) => s.connect(c, `10.1.${name.length}.${name.charCodeAt(0)}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'f22', token: `tok-${name}`, teams: true, team, domination: true, spawn: { airportId: 'redwing', runwayEnd: '09' } } as ClientMessage)
+      return f
+    }
+    const a = hello('Ace', 'red')
+    const b = hello('Bee', 'blue')
+    const c = hello('Cat', 'red') // same spawn runway as Ace: no refusal in domination
+    expect(a.last('error')).toBeUndefined()
+    expect(c.last('error')).toBeUndefined()
+    clock += 4000
+    const sites = sitesOf(getDominationMap('land'))
+    const fly = (f: Fake, x: number, z: number) => f.send({ t: 'pose', seq: 1, p: { x, y: 800, z }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: -200 }, onGround: false, crashed: false })
+    for (let t = 0; t < 40; t++) s.tick()
+    // Only one airbase is live at the start; the other two wait their turn.
+    const start = a.last('combat')!.domination!.sites
+    expect(start.filter((x) => x.active)).toHaveLength(1)
+    const live = sites.find((x) => x.id === start.find((y) => y.active)!.id)!
+    const dormant = sites.find((x) => !start.find((y) => y.id === x.id)!.active)!
+    // Red sits over a waiting airbase for a long time: nothing happens there. Then red goes to the live one, alone, and takes it.
+    for (let t = 0; t < 40 * 20; t++) {
+      clock += 50
+      fly(a, dormant.x + 100, dormant.z)
+      fly(b, 14000, 9000)
+      fly(c, 14100, 9000)
+      s.tick()
+    }
+    expect(a.last('combat')!.domination!.sites.find((x) => x.id === dormant.id)).toMatchObject({ owner: null, red: 0 })
+    for (let t = 0; t < (CAPTURE_S + 3) * 20; t++) {
+      clock += 50
+      fly(a, live.x + 100, live.z)
+      fly(b, 14000, 9000)
+      fly(c, 14100, 9000)
+      s.tick()
+    }
+    for (let t = 0; t < 40; t++) s.tick()
+    const view = a.last('combat')!.domination!
+    expect(view.sites.find((x) => x.id === live.id)).toMatchObject({ owner: 'red', locked: true, active: false })
+    // The next airbase went live.
+    expect(view.sites.filter((x) => x.active)).toHaveLength(1)
+    expect(view.sites.find((x) => x.active)!.id).not.toBe(live.id)
+    expect(view.points.red).toBeGreaterThan(0)
+    expect(view.target).toBe(POINTS_TO_WIN)
+    expect(a.last('combat')!.target).toBe(0)
+  })
+})
+

@@ -1,0 +1,159 @@
+import { useGameStore, type HubView, type Screen } from './gameStore'
+import { useMultiplayerStore } from './multiplayerStore'
+
+/**
+ * Every page of the game has its own address, so a reload (or a shared link, or the browser's Back button) lands on the same page
+ * instead of the main menu. The store's `screen` (and the Multiplayer menu's `hubView`) is the source of truth: it is written to the
+ * address bar when it changes, and the address is read back at start-up and on Back/Forward. A flight cannot be resumed after a
+ * reload, so /flight and /results open the menu it was started from instead. The `?world=` choice is kept on every address.
+ */
+const PATHS: Record<Screen, string> = {
+  mainMenu: '/',
+  flyHub: '/fly',
+  modeSelect: '/modes',
+  commercial: '/commercial',
+  flightSchool: '/flight-school',
+  multiplayer: '/multiplayer',
+  multiplayerHub: '/online',
+  career: '/career',
+  manual: '/manual',
+  keybindings: '/controls/keys',
+  settings: '/settings',
+  flight: '/flight',
+  results: '/results',
+}
+const HUB_PATHS: Record<HubView, string> = { modes: '/online', dogfight: '/online/dogfight', onlineMode: '/online/dogfight/online', raceMode: '/online/race', board: '/online/dogfight/leaderboard' }
+
+/** One page of the game: a screen, and for the Multiplayer menu which of its pages. */
+export interface Page {
+  screen: Screen
+  hub?: HubView
+}
+
+const base = (): string => import.meta.env.BASE_URL.replace(/\/$/, '')
+
+/** The page an address belongs to; null for one the game does not know. A flight address opens the hub (see above). */
+export function pageFromPath(pathname: string): Page | null {
+  let p = pathname
+  const b = base()
+  if (b && p.startsWith(b)) p = p.slice(b.length)
+  p = p.replace(/\/+$/, '') || '/'
+  for (const [hub, path] of Object.entries(HUB_PATHS) as [HubView, string][]) if (path === p) return { screen: 'multiplayerHub', hub }
+  for (const [screen, path] of Object.entries(PATHS) as [Screen, string][]) {
+    if (path === p) return { screen: screen === 'flight' || screen === 'results' ? 'flyHub' : screen }
+  }
+  return null
+}
+
+export const screenFromPath = (pathname: string): Screen | null => pageFromPath(pathname)?.screen ?? null
+
+/** The page a Back press from this one returns to (what the in-game Back buttons do); null for the main menu. */
+export function parentPage(page: Page): Page | null {
+  switch (page.screen) {
+    case 'mainMenu':
+      return null
+    case 'modeSelect':
+    case 'commercial':
+      return { screen: 'flyHub' }
+    case 'multiplayerHub':
+      return page.hub === 'board' || page.hub === 'onlineMode' ? { screen: 'multiplayerHub', hub: 'dogfight' } : page.hub === 'dogfight' ? { screen: 'multiplayerHub', hub: 'modes' } : { screen: 'mainMenu' }
+    case 'multiplayer': {
+      const mode = useMultiplayerStore.getState().mode
+      const mp = useMultiplayerStore.getState()
+      return { screen: 'multiplayerHub', hub: mode === 'dogfight' ? (mp.solo ? 'dogfight' : mp.domination ? 'modes' : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes' }
+    }
+    default:
+      return { screen: 'mainMenu' }
+  }
+}
+
+/** The address of a page, with the page's other query values (the world) kept and the multiplayer mode added. */
+export function addressFor(screen: Screen, search = window.location.search, hub?: HubView): string {
+  const q = new URLSearchParams(search)
+  q.delete('mode')
+  q.delete('solo')
+  q.delete('teams')
+  q.delete('race')
+  q.delete('domination')
+  if (screen !== 'career') q.delete('tab')
+  if (screen === 'multiplayer') {
+    const mp = useMultiplayerStore.getState()
+    if (mp.mode !== 'free') q.set('mode', mp.mode)
+    if (mp.solo) q.set('solo', '1')
+    if (mp.mode === 'dogfight' && !mp.solo && mp.teams) q.set('teams', '1')
+    if (mp.mode === 'race') q.set('race', mp.raceSetup.mode)
+    if (mp.mode === 'dogfight' && !mp.solo && mp.domination) q.set('domination', '1')
+  }
+  const rest = q.toString()
+  const path = screen === 'multiplayerHub' ? HUB_PATHS[hub ?? 'modes'] : PATHS[screen]
+  return `${base()}${path}${rest ? `?${rest}` : ''}`
+}
+
+const currentAddress = (): string => {
+  const g = useGameStore.getState()
+  return addressFor(g.screen, window.location.search, g.hubView)
+}
+
+/** Open the page the address names (before the first paint). */
+function applyAddress(): void {
+  const page = pageFromPath(window.location.pathname)
+  if (!page) return
+  const q = new URLSearchParams(window.location.search)
+  if (page.screen === 'multiplayer') {
+    const mode = q.get('mode')
+    useMultiplayerStore.getState().setMode(mode === 'race' || mode === 'dogfight' ? mode : 'free', q.get('solo') === '1' && mode === 'dogfight')
+    if (mode === 'race' && (q.get('race') === 'timed' || q.get('race') === 'ranked')) {
+      const mp = useMultiplayerStore.getState()
+      mp.setRaceSetup({ ...mp.raceSetup, mode: q.get('race') as 'timed' | 'ranked' })
+    }
+    useMultiplayerStore.getState().setTeams(mode === 'dogfight' && q.get('teams') === '1' && q.get('solo') !== '1')
+    useMultiplayerStore.getState().setDomination(mode === 'dogfight' && q.get('domination') === '1' && q.get('solo') !== '1')
+  }
+  useGameStore.setState({ screen: page.screen, hubView: page.hub ?? 'modes', overlay: 'none', paused: false, result: null, newBest: false })
+}
+
+let started = false
+
+/** Start the address handling: read the address now, then keep it in step with the screen. Call once, before the first render. */
+export function initRouter(): void {
+  if (started || typeof window === 'undefined') return
+  started = true
+  // A page that a world switch opened already chose its screen (pendingDestination): that wins over the address.
+  if (useGameStore.getState().screen === 'mainMenu') applyAddress()
+  let applying = false
+  let last = currentAddress()
+
+  // A page opened straight from its address (a new tab, a shared link) has no history behind it, so the browser's Back button would
+  // leave the game. Put the pages the in-game Back buttons lead through behind it first: main menu > ... > this page.
+  if (!(window.history.state && window.history.state.flysim)) {
+    const g = useGameStore.getState()
+    const chain: Page[] = []
+    for (let p = parentPage({ screen: g.screen, hub: g.hubView }); p; p = parentPage(p)) chain.unshift(p)
+    if (chain.length > 0) {
+      const search = window.location.search
+      chain.forEach((p, i) => {
+        const url = addressFor(p.screen, search, p.hub)
+        if (i === 0) window.history.replaceState({ flysim: true }, '', url)
+        else window.history.pushState({ flysim: true }, '', url)
+      })
+      window.history.pushState({ flysim: true }, '', last)
+    } else window.history.replaceState({ flysim: true }, '', last)
+  }
+
+  useGameStore.subscribe(() => {
+    if (applying) return
+    const url = currentAddress()
+    if (url === last) return
+    last = url
+    window.history.pushState({ flysim: true }, '', url)
+  })
+  // The browser's Back and Forward: open the page that address names (never a flight, which cannot be resumed).
+  window.addEventListener('popstate', () => {
+    applying = true
+    if (!pageFromPath(window.location.pathname)) useGameStore.setState({ screen: 'mainMenu', hubView: 'modes' })
+    else applyAddress()
+    last = currentAddress()
+    applying = false
+    window.history.replaceState({ flysim: true }, '', last)
+  })
+}

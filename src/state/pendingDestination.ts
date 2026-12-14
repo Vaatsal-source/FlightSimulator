@@ -15,7 +15,12 @@ export function applyPendingDestination(): void {
     if (goto === 'modeSelect') game.goToModeSelect()
     else if (goto === 'flyHub') game.goToFlyHub()
     else if (goto === 'multiplayerHub') game.goToMultiplayerHub()
-    else if (goto === 'dogfight') {
+    else if (goto === 'domination') {
+      const mp = useMultiplayerStore.getState()
+      mp.setMode('dogfight')
+      mp.setDomination(true)
+      game.goToMultiplayer()
+    } else if (goto === 'dogfight') {
       useMultiplayerStore.getState().setMode('dogfight', true)
       game.goToMultiplayer()
     }

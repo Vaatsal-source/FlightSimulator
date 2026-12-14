@@ -123,6 +123,9 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'twentyTypes', name: 'Aircraft Connoisseur', description: 'Fly 20 different aircraft.', group: 'Exploring', xp: 300, progress: stat((s) => s.aircraftFlown.length, 20) },
   { id: 'twentyAirports', name: 'Frequent Visitor', description: 'Land at 20 different airports.', group: 'Exploring', xp: 250, progress: stat((s) => s.airportsLanded.length, 20) },
   { id: 'jobsFifty', name: 'Courier', description: 'Finish 50 Free Flight tasks.', group: 'Exploring', xp: 400, progress: stat((s) => s.jobsDone, 50) },
+  { id: 'balloons10', name: 'Balloon Hunter', description: 'Collect 10 hot air balloons.', group: 'Exploring', xp: 150, progress: stat((s) => s.balloons, 10) },
+  { id: 'balloons50', name: 'Head in the Clouds', description: 'Collect 50 hot air balloons.', group: 'Exploring', xp: 500, progress: stat((s) => s.balloons, 50) },
+  { id: 'tanker3', name: 'Flying Gas Station', description: 'Complete 3 aerial refuelling missions.', group: 'Missions', xp: 300, progress: stat((s) => s.missionsDone.aerialRefuel, 3) },
   { id: 'companyPilot', name: 'Company Pilot', description: 'Earn 1,000 bonus XP flying for an airline.', group: 'Exploring', xp: 200, progress: stat((s) => s.airlineBonusXp, 1000) },
 ]
 

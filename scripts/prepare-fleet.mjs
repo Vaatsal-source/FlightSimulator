@@ -263,6 +263,31 @@ const local2world = (m, v) => [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], 
 for (const cfg of MODELS) {
   if (only && only !== cfg.id) continue
   const doc = await io.read(`${SRC}${cfg.file}`)
+  // `fixWinding`: triangles whose winding contradicts their own vertex normals (a source with patches of inside-out faces, which show as
+  // torn dark patches) are turned round, in each part's own space (the part's transform is applied later, by flatten).
+  if (cfg.fixWinding) {
+    let flipped = 0
+    for (const mesh of doc.getRoot().listMeshes()) {
+      for (const prim of mesh.listPrimitives()) {
+        const pos = prim.getAttribute('POSITION'), nor = prim.getAttribute('NORMAL'), ind = prim.getIndices()
+        if (!pos || !nor || !ind) continue
+        const a = [0, 0, 0], b = [0, 0, 0], c = [0, 0, 0], n = [0, 0, 0]
+        const arr = ind.getArray().slice()
+        for (let t = 0; t < arr.length; t += 3) {
+          pos.getElement(arr[t], a); pos.getElement(arr[t + 1], b); pos.getElement(arr[t + 2], c)
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]
+          const gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx
+          nor.getElement(arr[t], n)
+          let d = gx * n[0] + gy * n[1] + gz * n[2]
+          nor.getElement(arr[t + 1], n); d += gx * n[0] + gy * n[1] + gz * n[2]
+          nor.getElement(arr[t + 2], n); d += gx * n[0] + gy * n[1] + gz * n[2]
+          if (d < 0) { const tmp = arr[t + 1]; arr[t + 1] = arr[t + 2]; arr[t + 2] = tmp; flipped++ }
+        }
+        ind.setArray(arr)
+      }
+    }
+    console.log(cfg.id, 'winding fixed on', flipped, 'triangles')
+  }
   // Parts that should not be there (hanging weapons, an interior nobody sees): dropped by node name before anything else.
   for (const pattern of cfg.drop ?? []) {
     const re = new RegExp(pattern)

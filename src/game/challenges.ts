@@ -714,7 +714,12 @@ class MissionChallenge extends BaseChallenge {
 
     if (stage.type === 'reach') {
       const at = this.reachPoint(stage)
-      const inside = !state.onGround && Math.hypot(x - at.x, z - at.z) <= stage.radius && state.heightAboveGround <= stage.maxAgl
+      const c = stage.contact
+      const inside =
+        !state.onGround &&
+        Math.hypot(x - at.x, z - at.z) <= stage.radius &&
+        state.heightAboveGround <= stage.maxAgl &&
+        (!c || (state.heightAboveGround >= c.minAgl && state.airspeed >= c.minSpeed && state.airspeed <= c.maxSpeed))
       this.dwell = inside ? this.dwell + dt : 0
       if (this.dwell >= stage.dwell) {
         this.advance()
@@ -801,7 +806,11 @@ class MissionChallenge extends BaseChallenge {
     const radar = this.job.mission!.radars?.length
       ? { level: this.detection, ceiling: this.job.mission!.ceiling ?? 150, sites: this.job.mission!.radars! }
       : null
-    const extra = stage.type === 'reach' && this.dwell > 0 ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
+    let extra = stage.type === 'reach' && this.dwell > 0 ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
+    if (stage.type === 'reach' && stage.contact) {
+      // Aerial refuelling: how much has been transferred, and the window to hold.
+      extra = `, fuel transferred ${Math.round((this.dwell / stage.dwell) * 100)}%. Hold ${stage.contact.minAgl}-${stage.maxAgl} m above the ground at ${Math.round(stage.contact.minSpeed * 1.944)}-${Math.round(stage.contact.maxSpeed * 1.944)} kt`
+    }
     return {
       objective: stage.label,
       detail: `${this.job.mission!.title}. ${step}, ${km} km to go${extra}, ${clock}`,
@@ -851,7 +860,7 @@ class RaceChallenge extends BaseChallenge {
       }
     }
     const g = this.gates[this.idx]
-    if (state.onGround || Math.hypot(x - g.x, z - g.z) > g.radius || state.heightAboveGround > g.maxAgl) return
+    if (state.onGround || Math.hypot(x - g.x, z - g.z) > g.radius || state.heightAboveGround > g.maxAgl || state.heightAboveGround < (g.minAgl ?? 0)) return
     this.idx++
     if (this.idx < this.gates.length) return
     const score = raceScore(this.elapsed, plan.parTime)
@@ -875,7 +884,7 @@ class RaceChallenge extends BaseChallenge {
     const left = plan.timeLimit !== null ? `${clock(Math.max(0, plan.timeLimit - this.elapsed))} left. ` : ''
     return {
       objective: plan.kind === 'reno' ? `Pylon ${(this.idx % perLap) + 1} of ${perLap}, lap ${lap} of ${plan.laps}` : `Checkpoint ${this.idx + 1} of ${this.gates.length}`,
-      detail: `${standing}${left}${km} km to go, fly under ${g.maxAgl} m. ${par}`,
+      detail: `${standing}${left}${km} km to go, fly ${g.minAgl ? `between ${g.minAgl} and ${g.maxAgl} m` : `under ${g.maxAgl} m`}. ${par}`,
       fraction: this.idx / this.gates.length,
       target: { x: g.x, z: g.z, radius: g.radius },
     }

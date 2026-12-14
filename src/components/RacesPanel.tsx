@@ -4,7 +4,7 @@ import { useCareerStore } from '../career/careerStore'
 import { AIRCRAFT_NEEDS, licenceGap, missingLicences } from '../career/certifications'
 import { FIGHTER_IDS, getAircraft, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
 import { AIRPORTS, getAirport, HOME_AIRPORT_ID } from '../config/airports'
-import { clock, leagueEvents, RACE_AIRCRAFT, RACE_DIFFICULTIES, RACE_MODES, renoRace, rallyRace, type RaceDifficulty, type RaceMode } from '../game/races'
+import { clock, leagueEvents, LENGTH_SETTINGS, RACE_AIRCRAFT, RACE_DIFFICULTIES, RACE_LENGTHS, RACE_MODES, renoRace, rallyRace, type RaceDifficulty, type RaceLength, type RaceMode } from '../game/races'
 import type { RaceKind } from '../career/types'
 import { useGameStore } from '../state/gameStore'
 
@@ -45,6 +45,7 @@ export function RacesPanel() {
   const [fromId, setFromId] = useState<string>(HOME_AIRPORT_ID)
   const [raceMode, setRaceMode] = useState<RaceMode>('timed')
   const [difficulty, setDifficulty] = useState<RaceDifficulty>('normal')
+  const [length, setLength] = useState<RaceLength>('normal')
 
   const choices = RACE_AIRCRAFT[kind]
   const aircraft = choices.includes(aircraftId) ? aircraftId : choices[0]
@@ -54,7 +55,7 @@ export function RacesPanel() {
   }, [aircraft])
   const base = bases.some((b) => b.id === fromId) ? fromId : (bases.find((b) => b.id === HOME_AIRPORT_ID) ?? bases[0]).id
   const missing = missingLicences(progress, AIRCRAFT_NEEDS[aircraft] ?? [])
-  const job = kind === 'reno' ? renoRace(aircraft, base, 3, undefined, false, { mode: raceMode, difficulty }) : rallyRace(aircraft, base, undefined, false, 6, { mode: raceMode, difficulty })
+  const job = kind === 'reno' ? renoRace(aircraft, base, 3, undefined, false, { mode: raceMode, difficulty, length }) : rallyRace(aircraft, base, undefined, false, 6, { mode: raceMode, difficulty, length })
   const best = progress.bests[`race:${job.race!.key}`]
   const [leagueAircraft, setLeagueAircraft] = useState<AircraftId>('f22')
   const events = useMemo(() => leagueEvents(Date.now(), leagueAircraft), [leagueAircraft])
@@ -87,7 +88,14 @@ export function RacesPanel() {
         <div className="career-tabs" role="group" aria-label="Difficulty">
           {RACE_DIFFICULTIES.map((d) => (
             <button key={d} type="button" className={`btn ${difficulty === d ? 'primary' : ''}`} aria-pressed={difficulty === d} onClick={() => setDifficulty(d)}>
-              {d[0].toUpperCase() + d.slice(1)}
+              {d === 'normal' ? 'Medium' : d[0].toUpperCase() + d.slice(1)}
+            </button>
+          ))}
+        </div>
+        <div className="career-tabs" role="group" aria-label="Race length">
+          {RACE_LENGTHS.map((l) => (
+            <button key={l} type="button" className={`btn ${length === l ? 'primary' : ''}`} aria-pressed={length === l} onClick={() => setLength(l)}>
+              {LENGTH_SETTINGS[l].label} course
             </button>
           ))}
         </div>

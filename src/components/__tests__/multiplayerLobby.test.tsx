@@ -7,7 +7,6 @@ import { setMultiplayerTransport, useMultiplayerStore } from '../../state/multip
 import { GameUI } from '../GameUI'
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
-const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 beforeEach(() => {
   FakeSocket.reset()
@@ -55,7 +54,7 @@ describe('Multiplayer lobby', () => {
   it('pick an airport, join, and spawn there', () => {
     useGameStore.getState().goToMultiplayer()
     render(<GameUI />)
-    type(/pilot name/i, 'Ace')
+    useMultiplayerStore.getState().setPlayerName('Ace')
     fireEvent.click(screen.getByRole('radio', { name: 'FSHI Harbor International' }))
     expect(useGameStore.getState().airportId).toBe('harbor')
     expect(screen.getByText(/middle of runway .* at Harbor International/)).toBeTruthy()
@@ -80,10 +79,10 @@ describe('Multiplayer lobby', () => {
     expect(screen.getByText(/at Harbor International, 8,530 ft from its end \(the A350 needs more than half\)/)).toBeTruthy()
   })
 
-  it('Enter in the name field joins too', () => {
+  it('Enter in the form joins too', () => {
     useGameStore.getState().goToMultiplayer()
     render(<GameUI />)
-    type(/pilot name/i, 'Ace')
+    useMultiplayerStore.getState().setPlayerName('Ace')
     fireEvent.submit(screen.getByRole('region', { name: 'Multiplayer' }))
     expect(FakeSocket.all).toHaveLength(1)
   })
@@ -91,7 +90,7 @@ describe('Multiplayer lobby', () => {
   it('shows a full sky from the server', () => {
     useGameStore.getState().goToMultiplayer()
     render(<GameUI />)
-    type(/pilot name/i, 'Bee')
+    useMultiplayerStore.getState().setPlayerName('Bee')
     click('Join the sky')
     const s = FakeSocket.last
     act(() => {
@@ -105,17 +104,17 @@ describe('Multiplayer lobby', () => {
   it('an unreachable server is reported', () => {
     useGameStore.getState().goToMultiplayer()
     render(<GameUI />)
-    type(/pilot name/i, 'Bee')
+    useMultiplayerStore.getState().setPlayerName('Bee')
     click('Join the sky')
     act(() => FakeSocket.last.drop())
     expect(screen.getByRole('alert').textContent).toMatch(/can't reach/i)
   })
 
-  it('a missing pilot name is reported without connecting', () => {
+  it('has no pilot-name field: a guest gets a made-up name, and a signed-in pilot flies under the account name', () => {
+    useMultiplayerStore.getState().setPlayerName('')
     useGameStore.getState().goToMultiplayer()
     render(<GameUI />)
-    click('Join the sky')
-    expect(screen.getByRole('alert').textContent).toMatch(/pilot name/i)
-    expect(FakeSocket.all).toHaveLength(0)
+    expect(screen.queryByLabelText(/pilot name/i)).toBeNull()
+    expect(useMultiplayerStore.getState().playerName).toMatch(/^Pilot\d{3}$/)
   })
 })

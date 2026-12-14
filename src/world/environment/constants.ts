@@ -164,28 +164,34 @@ function weatherLook(base: EnvironmentLook, weather: Weather): EnvironmentLook {
       fogScale: 0.4,
     }
   }
-  const fog = weather === 'fog'
-  const k = fog ? 0.8 : 0.62
-  const lift = fog ? 0.12 : 0
-  const g = (hex: number) => greyed(hex, k, lift)
+  // The greyed looks: how far the colours are pulled towards grey, how much sun is left, and the cloud and haze multipliers.
+  const T: Record<'partlyCloudy' | 'haze' | 'overcast' | 'rain' | 'fog', { k: number; lift: number; sun: number; hemi: number; stars: number; cloud: number; fogScale: number; shade: number }> = {
+    partlyCloudy: { k: 0.16, lift: 0, sun: 0.85, hemi: 1.03, stars: 0.8, cloud: 1.7, fogScale: 0.95, shade: 1.05 },
+    haze: { k: 0.42, lift: 0.07, sun: 0.62, hemi: 1.08, stars: 0.4, cloud: 0.6, fogScale: 0.36, shade: 1 },
+    overcast: { k: 0.62, lift: 0, sun: 0.32, hemi: 1.12, stars: 0.2, cloud: 2.4, fogScale: 0.8, shade: 1.3 },
+    rain: { k: 0.76, lift: -0.06, sun: 0.2, hemi: 1.2, stars: 0, cloud: 3.0, fogScale: 0.42, shade: 1.6 },
+    fog: { k: 0.8, lift: 0.12, sun: 0.4, hemi: 1.12, stars: 0, cloud: 0.5, fogScale: 0.14, shade: 1.3 },
+  }
+  const t = T[weather]
+  const g = (hex: number) => greyed(hex, t.k, t.lift)
   const horizon = g(base.horizonColor)
   return {
     ...base,
     fogColor: horizon,
     horizonColor: horizon,
     zenithColor: g(base.zenithColor),
-    sunIntensity: base.sunIntensity * (fog ? 0.4 : 0.32),
+    sunIntensity: base.sunIntensity * t.sun,
     hemiSkyColor: g(base.hemiSkyColor),
-    hemiIntensity: base.hemiIntensity * 1.12,
+    hemiIntensity: base.hemiIntensity * t.hemi,
     waterDeep: g(base.waterDeep),
     waterShallow: g(base.waterShallow),
     waterLight: base.waterLight * 0.8,
     cloudColor: g(base.cloudColor),
     cloudShade: g(base.cloudShade),
-    cloudShadeIntensity: Math.min(1, base.cloudShadeIntensity * 1.3),
-    stars: base.stars * (fog ? 0 : 0.2),
-    cloudScale: fog ? 0.5 : 2.4,
-    fogScale: fog ? 0.14 : 0.8,
+    cloudShadeIntensity: Math.min(1, base.cloudShadeIntensity * t.shade),
+    stars: base.stars * t.stars,
+    cloudScale: t.cloud,
+    fogScale: t.fogScale,
   }
 }
 

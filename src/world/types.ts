@@ -29,6 +29,9 @@ export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night'
 export const TIMES_OF_DAY: readonly TimeOfDay[] = ['morning', 'noon', 'evening', 'night']
 
 /** Weather presets: they change the light, the haze and the cloud cover. */
-export type Weather = 'clear' | 'overcast' | 'fog' | 'thunderstorm'
+export type Weather = 'clear' | 'partlyCloudy' | 'haze' | 'overcast' | 'rain' | 'fog' | 'thunderstorm'
 
-export const WEATHERS: readonly Weather[] = ['clear', 'overcast', 'fog', 'thunderstorm']
+export const WEATHERS: readonly Weather[] = ['clear', 'partlyCloudy', 'haze', 'overcast', 'rain', 'fog', 'thunderstorm']
+
+/** How a weather reads on a button. */
+export const WEATHER_LABEL: Record<Weather, string> = { clear: 'Clear', partlyCloudy: 'Partly cloudy', haze: 'Haze', overcast: 'Overcast', rain: 'Rain', fog: 'Fog', thunderstorm: 'Thunderstorm' }

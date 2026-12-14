@@ -40,11 +40,10 @@ describe('airport picker', () => {
     expect(state().runwayEnd).toBe('27R')
   })
 
-  it('marks the ring course as a fixed course that ignores the selection', () => {
+  it('offers no ring course on the Commercial Flight page', () => {
     useGameStore.setState({ screen: 'modeSelect' })
     render(<GameUI />)
-    const rings = screen.getByRole('article', { name: /Ring/ })
-    expect(within(rings).getByTestId('mode-where').textContent).toBe('Fixed course')
+    expect(screen.queryByRole('article', { name: /Ring/ })).toBeNull()
   })
 })
 

@@ -4,7 +4,7 @@ import { CanvasTexture, Group, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 }
 import type { Flyby } from './Flyby'
 import type { AircraftId } from '../../config/aircraftCatalog'
 import { createRemotePose } from '../../net/remotePoses'
-import type { RosterEntry } from '../../net/protocol'
+import type { RosterEntry, Team } from '../../net/protocol'
 import type { AircraftRenderState, TerrainSampler } from '../../simulation/types'
 import { remotePoses, useMultiplayerStore } from '../../state/multiplayerStore'
 import { AircraftModel } from '../aircraft/AircraftModel'
@@ -52,7 +52,7 @@ export function useNameTag(name: string) {
     const sprite = new Sprite(material)
     sprite.scale.set(0.16, 0.06, 1)
     sprite.renderOrder = 10
-    const draw = (crashed: boolean, health: number | null) => {
+    const draw = (crashed: boolean, health: number | null, team: Team | null = null) => {
       const g = canvas.getContext('2d')
       if (!g) return
       g.clearRect(0, 0, canvas.width, canvas.height)
@@ -71,6 +71,13 @@ export function useNameTag(name: string) {
         const y = 56
         const w = 180
         const h = 16
+        // Teamed dogfight: a line in the team's colour just above the health bar.
+        if (team) {
+          g.fillStyle = 'rgba(0, 0, 0, 0.7)'
+          g.fillRect(x - 3, y - 15, w + 6, 10)
+          g.fillStyle = team === 'red' ? '#ff4646' : '#4a90ff'
+          g.fillRect(x, y - 12, w, 4)
+        }
         g.fillStyle = 'rgba(0, 0, 0, 0.7)'
         g.fillRect(x - 3, y - 3, w + 6, h + 6)
         g.fillStyle = 'rgba(255, 255, 255, 0.15)'
@@ -150,10 +157,11 @@ function RemotePlane({ entry, terrain, shadows, player, flyby }: RemoteProps & {
     tag.sprite.scale.set(0.16 * tagScale, 0.06 * tagScale, 1)
     tag.sprite.position.set(pose.position.x, pose.position.y + LABEL_LIFT * rs.displayScale, pose.position.z)
     const health = combat ? (combat.entries.find((e) => e.id === entry.id)?.health ?? null) : null
-    const key = `${pose.crashed}:${health === null ? '-' : Math.round(health)}`
+    const team = combat?.teamKills && entry.team ? entry.team : null
+    const key = `${pose.crashed}:${health === null ? '-' : Math.round(health)}:${team ?? '-'}`
     if (drawn.current !== key) {
       drawn.current = key
-      tag.draw(pose.crashed, health)
+      tag.draw(pose.crashed, health, team)
     }
   }, -1)
 

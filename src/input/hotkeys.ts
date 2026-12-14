@@ -10,8 +10,10 @@ import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { dropFlares, fireMissile, holdEject, inMultiplayer, setFiring, useMultiplayerStore } from '../state/multiplayerStore'
 import type { CameraMode } from '../game/types'
+import { isBound } from './bindings'
 
-const CAMERA_KEYS: Record<string, CameraMode> = { Digit1: 'chase', Digit2: 'cockpit', Digit3: 'free' }
+const CAMERA_ACTIONS: readonly (readonly [string, CameraMode])[] = [['cameraChase', 'chase'], ['cameraCockpit', 'cockpit'], ['cameraFree', 'free']]
+const AUTOPILOT_ACTIONS = ['autoTakeoff', 'autoNav', 'autoland', 'landingAssist'] as const
 
 function isTextInput(target: EventTarget | null): boolean {
   return (
@@ -36,7 +38,7 @@ function inDogfight(): boolean {
 /** Returns true when the key was handled. Exported for tests. */
 export function handleHotkey(code: string): boolean {
   const s = useGameStore.getState()
-  if (code === 'KeyM' && s.overlay === 'map') {
+  if (isBound('map', code) && s.overlay === 'map') {
     s.closeOverlay()
     return true
   }
@@ -53,29 +55,30 @@ export function handleHotkey(code: string): boolean {
     else if (s.screen === 'flyHub' && code === 'Escape') s.goToMainMenu()
     else if (s.screen === 'career' && code === 'Escape') s.leaveCareer()
     else if (s.screen === 'multiplayerHub' && code === 'Escape') s.goToMainMenu()
-    else if ((s.screen === 'manual' || s.screen === 'catalogue') && code === 'Escape') s.goToMainMenu()
+    else if ((s.screen === 'manual' || s.screen === 'keybindings' || s.screen === 'settings') && code === 'Escape') s.goToMainMenu()
     else return false
     return true
   }
   const inFlight = s.screen === 'flight' || s.screen === 'results'
   if (!inFlight || s.overlay !== 'none') return false
-  if (code === 'KeyC') s.cycleCamera()
-  else if (CAMERA_KEYS[code]) s.setCameraMode(CAMERA_KEYS[code])
-  else if (code === 'KeyH') s.toggleHud()
-  else if (code === 'KeyI') s.toggleInstruments()
-  else if (code === 'KeyM') s.openOverlay('map')
-  else if (code === 'Backquote') useAtcStore.getState().toggleOpen()
-  // U: a missile in the dogfight, a practice munition on the strike run's range.
-  else if (code === 'KeyU') {
+  const camera = CAMERA_ACTIONS.find(([id]) => isBound(id, code))
+  if (isBound('cameraCycle', code)) s.cycleCamera()
+  else if (camera) s.setCameraMode(camera[1])
+  else if (isBound('toggleHud', code)) s.toggleHud()
+  else if (isBound('toggleInstruments', code)) s.toggleInstruments()
+  else if (isBound('map', code)) s.openOverlay('map')
+  else if (isBound('atc', code)) useAtcStore.getState().toggleOpen()
+  // The missile key: a missile in the dogfight, a practice munition on the strike run's range.
+  else if (isBound('missile', code)) {
     if (useStrikeStore.getState().range) useStrikeStore.getState().requestRelease()
     else fireMissile()
   }
-  else if (code === 'KeyO') dropFlares()
-  else if (/^(Digit|Numpad)[0789]$/.test(code) && (inDogfight() || flownByHand())) return true
-  else if (code === 'Digit0' || code === 'Numpad0') useAutopilotStore.getState().requestAssist()
-  else if (code === 'Digit9' || code === 'Numpad9') useAutopilotStore.getState().requestAutoland()
-  else if (code === 'Digit8' || code === 'Numpad8') useAutopilotStore.getState().requestTakeoff()
-  else if (code === 'Digit7' || code === 'Numpad7') useAutopilotStore.getState().requestNav()
+  else if (isBound('flares', code)) dropFlares()
+  else if (AUTOPILOT_ACTIONS.some((id) => isBound(id, code)) && (inDogfight() || flownByHand())) return true
+  else if (isBound('landingAssist', code)) useAutopilotStore.getState().requestAssist()
+  else if (isBound('autoland', code)) useAutopilotStore.getState().requestAutoland()
+  else if (isBound('autoTakeoff', code)) useAutopilotStore.getState().requestTakeoff()
+  else if (isBound('autoNav', code)) useAutopilotStore.getState().requestNav()
   else return false
   return true
 }
@@ -102,24 +105,24 @@ export function useHotkeys(): void {
         e.preventDefault()
         return
       }
-      if (e.code === 'Backspace' && !e.repeat && !isTextInput(e.target) && useMultiplayerStore.getState().solo) {
+      if (isBound('eject', e.code) && !e.repeat && !isTextInput(e.target) && useMultiplayerStore.getState().solo) {
         holdEject(true)
         e.preventDefault()
         return
       }
-      if (e.code === 'ShiftLeft' && inDogfight() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextInput(e.target)) {
+      if (isBound('fireGuns', e.code) && inDogfight() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextInput(e.target)) {
         const game = useGameStore.getState()
         if (game.screen === 'flight' && !game.paused && game.overlay === 'none') setFiring(true)
         return
       }
       // Flares stream while the key is held (key repeat), so O is the one key whose repeats count.
-      if ((e.repeat && e.code !== 'KeyO') || e.ctrlKey || e.metaKey || e.altKey) return
+      if ((e.repeat && !isBound('flares', e.code)) || e.ctrlKey || e.metaKey || e.altKey) return
       if (isTextInput(e.target) && e.code !== 'Escape') return
       if (handleHotkey(e.code)) e.preventDefault()
     }
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'ShiftLeft') setFiring(false)
-      if (e.code === 'Backspace') holdEject(false)
+      if (isBound('fireGuns', e.code)) setFiring(false)
+      if (isBound('eject', e.code)) holdEject(false)
       if (handleBoardKey(e.code, false)) e.preventDefault()
     }
     // Releasing Tab in another window never arrives here: hide the board when focus leaves.

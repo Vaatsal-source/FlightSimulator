@@ -7,12 +7,15 @@
 import { AutopilotController } from '../autopilot/Autopilot'
 import { AutoTakeoff } from '../autopilot/autoTakeoff'
 import { useCareerStore } from '../career/careerStore'
+import { BalloonField } from '../game/balloons'
+import { currentDominationMap, ZONE_WARNING_S } from '../game/domination'
+import { useBalloonStore } from '../state/balloonStore'
 import { FlightRecorder } from '../career/recorder'
 import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { LandingAssist } from '../autopilot/landingAssist'
 import { Navigator } from '../autopilot/navigator'
-import { getAircraft } from '../config/aircraftCatalog'
+import { getAircraft, isFighter } from '../config/aircraftCatalog'
 import { AP_MIN_HEIGHT } from '../autopilot/tuning'
 import type { AutopilotTargets, TargetField } from '../autopilot/types'
 import { getAircraftConfig } from '../config/aircraft'
@@ -52,7 +55,7 @@ import { FixedTimestep } from '../simulation/FixedTimestep'
 import { interpolatePose } from '../simulation/interpolate'
 import type { AircraftRenderState, AircraftState, ControlInputs, FlightModel, SpawnState, TerrainSampler } from '../simulation/types'
 import { clearDialed, resetAutopilot, useAutopilotStore } from '../state/autopilotStore'
-import { inMultiplayer } from '../state/multiplayerStore'
+import { inMultiplayer, useMultiplayerStore } from '../state/multiplayerStore'
 import { jobHasPerks, withAirlineTime } from '../career/airlines'
 import { useGroundStore } from '../state/groundStore'
 import { publishTelemetry, resetTelemetry, type NavInfo } from '../state/telemetry'
@@ -272,16 +275,25 @@ export class FlightSession {
   }
 
   /** Multiplayer: whether the next reset() uses the multiplayer start. */
-  setMultiplayerStart(on: boolean): void {
+  setMultiplayerStart(on: boolean, slot = 0): void {
     this.multiplayerStart = on
+    this.startSlot = slot
   }
+
+  /** Where this pilot lines up on a shared runway (0 = the front). */
+  private startSlot = 0
 
   /** The spawn for `mode` at `place`, moved to the multiplayer start when online. */
   private spawnAt(mode: GameMode, place: FlightPlace): SpawnState {
     // A gate-to-gate mission starts where a gate departure does: cold and dark on the stand.
-    if (mode === 'job' && this.job?.mission?.gate) return gateStandSpawn(place, this.aircraftId)
+    if (mode === 'job' && this.job?.mission?.gate) {
+      // A gate-to-gate task begun on the ground at the field starts where the aircraft stands, engines running: it taxis to the stand first.
+      const here = this.job.mission.fromHere
+      if (here) return { position: { x: here.x, y: getAirport(place.airportId).elevation, z: here.z }, headingDeg: here.headingDeg, airspeed: 0, throttle: 0, flaps: 0, onGround: true, engineRunning: true }
+      return gateStandSpawn(place, this.aircraftId)
+    }
     const spawn = spawnFor(mode, place, this.aircraftId)
-    return this.multiplayerStart ? atMultiplayerStart(spawn, place, this.aircraftId) : spawn
+    return this.multiplayerStart ? atMultiplayerStart(spawn, place, this.aircraftId, this.startSlot) : spawn
   }
 
   /** Collide with the mesh that is actually drawn (call when the quality changes). */
@@ -324,6 +336,10 @@ export class FlightSession {
     this.arrested = false
     this.carrierApproach = false
     this.bolterSaid = false
+    this.balloons = null
+    this.balloonsShown = -1
+    this.zoneOutFor = 0
+    useBalloonStore.setState({ list: [] })
     this.airborneFor = 0
     this.deckFlying = false
     this.deckLanded = false
@@ -374,7 +390,19 @@ export class FlightSession {
     this.traffic = null
     this.gateArrival = false
     this.gateAirborne = false
-    if (mode === 'gate' || (mode === 'job' && this.job?.mission?.gate)) {
+    this.gatePositioning = false
+    if (mode === 'job' && this.job?.mission?.gate && this.job.mission.fromHere) {
+      // The aircraft is on the ground at the field: first taxi in to the jet bridge (the arrival procedure), then the usual departure from the stand.
+      const arrive = planArrivalRoute(place, this.aircraftId)
+      this.gatePositioning = true
+      this.gateRoute = null
+      this.traffic = null
+      this.services = null
+      this.groundOps = new ArrivalOps(arrive, false)
+      this.cabin = { battery: true, beacon: true, seatbelt: true }
+      this.parkingBrake = false
+      useGroundStore.getState().setRoute(arrive)
+    } else if (mode === 'gate' || (mode === 'job' && this.job?.mission?.gate)) {
       const route = planTaxiRoute(place, this.aircraftId)
       this.gateRoute = route
       this.traffic = new GroundTraffic(route)
@@ -472,7 +500,7 @@ export class FlightSession {
         return best
       },
       night: () => useGameStore.getState().settings.timeOfDay === 'night',
-      badWeather: () => useGameStore.getState().settings.weather !== 'clear',
+      badWeather: () => ['overcast', 'rain', 'fog', 'thunderstorm'].includes(useGameStore.getState().settings.weather),
       onWater: (x, z) => this.terrain.surfaceAt(x, z) === 'water',
       atcLanding: (x, z, headingDeg) => useAtcStore.getState().judgeLanding(x, z, headingDeg),
     })
@@ -481,6 +509,26 @@ export class FlightSession {
   /** A gate-to-gate mission: the aircraft has been up (so its next touchdown is the arrival), and the arrival ground operation is running. */
   private gateAirborne = false
   private gateArrival = false
+  /** A gate-to-gate task begun on the ground: the aircraft is taxiing in to the stand, where the departure procedure begins. */
+  private gatePositioning = false
+
+  /** Parked at the stand with the engines off: the passengers are not to be taken off but put on board, so the departure starts here. */
+  private watchGatePositioning(): void {
+    if (!this.gatePositioning || !(this.groundOps instanceof ArrivalOps) || this.groundOps.phase !== 'parked') return
+    const place = this.place
+    const route = planTaxiRoute(place, this.aircraftId)
+    this.gatePositioning = false
+    this.gateRoute = route
+    this.traffic = new GroundTraffic(route)
+    this.services = newTurnaround(this.aircraftId)
+    this.loading = null
+    this.loadDirty = true
+    this.groundOps = new GroundOps(route, getAircraft(this.aircraftId).takeoffFlaps, this.services !== null)
+    this.cabin = { battery: false, beacon: false, seatbelt: false }
+    this.parkingBrake = true
+    useGroundStore.getState().setRoute(route)
+    useAutopilotStore.setState({ message: 'At the stand: bring the jet bridge or the stairs, open the doors and board the passengers' })
+  }
 
   /**
    * In a gate-to-gate mission, the touchdown at the destination hands the ground panel over from the departure to the arrival: vacate the
@@ -589,6 +637,7 @@ export class FlightSession {
     if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide)
     this.commitCareer()
     this.keyboard.releaseAll()
+    useBalloonStore.setState({ list: [] })
     useGroundStore.getState().setRoute(null)
     resetTelemetry()
     resetAutopilot()
@@ -1078,6 +1127,7 @@ export class FlightSession {
       else controls.pitch = Math.max(controls.pitch, LAUNCH_PITCH)
     }
     this.recorder.update(this.physics.state, dt)
+    this.watchGatePositioning()
     this.watchGateArrival()
     this.announceFlapMode()
     this.payLiveXp()
@@ -1129,6 +1179,8 @@ export class FlightSession {
     }
     this.keyboard.syncGear(this.physics.state.controls.gear)
     this.updateArrestingGear(dt)
+    this.updateBalloons()
+    this.updatePlayZone(dt)
     this.updateCatapultSpot(dt)
     this.answerSpot()
     this.updateCatapult(dt)
@@ -1229,6 +1281,65 @@ export class FlightSession {
     }
     v.x += d.x * cat.accel * dt
     v.z += d.z * cat.accel * dt
+  }
+
+  /**
+   * Domination: the play zone is a circle round the middle of the map. An aircraft that leaves it is told to return and has ten seconds
+   * before it is destroyed (the pilot then respawns, as after any death).
+   */
+  private zoneOutFor = 0
+
+  private updatePlayZone(dt: number): void {
+    const mp = useMultiplayerStore.getState()
+    const s = this.physics.state
+    if (!(this.multiplayerStart && mp.mode === 'dogfight' && mp.domination && !mp.solo) || s.crashed) {
+      this.zoneOutFor = 0
+      if (mp.zoneLeft !== null) useMultiplayerStore.setState({ zoneLeft: null })
+      return
+    }
+    const out = Math.hypot(s.position.x, s.position.z) > currentDominationMap().playRadius
+    this.zoneOutFor = out ? this.zoneOutFor + dt : 0
+    const left = out ? Math.max(0, Math.ceil(ZONE_WARNING_S - this.zoneOutFor)) : null
+    if (left !== mp.zoneLeft) useMultiplayerStore.setState({ zoneLeft: left })
+    if (out && this.zoneOutFor >= ZONE_WARNING_S && !mp.pendingCrash) {
+      this.zoneOutFor = 0
+      useMultiplayerStore.setState({ pendingCrash: 'You left the play zone: your aircraft was destroyed', pendingDestruction: true, zoneLeft: null })
+    }
+  }
+
+  /** Hot air balloons to collect for bonus XP: only on commercial flights in the career and in the online free-flight sky. */
+  private balloons: BalloonField | null = null
+  private balloonsShown = -1
+
+  private balloonsOn(): boolean {
+    if (this.multiplayerStart) {
+      const mp = useMultiplayerStore.getState()
+      return mp.mode === 'free' && !mp.solo
+    }
+    const job = this.job
+    // A commercial flight of the career: a civil aircraft on a job that is not a race (military missions and races have no balloons).
+    return this.mode === 'job' && !!job && !job.race && !isFighter(this.aircraftId)
+  }
+
+  private updateBalloons(): void {
+    const on = this.balloonsOn()
+    if (!on) {
+      if (this.balloons) {
+        this.balloons = null
+        this.balloonsShown = -1
+        useBalloonStore.setState({ list: [] })
+      }
+      return
+    }
+    this.balloons ??= new BalloonField(Math.random, (x, z) => this.terrain.heightAt(x, z))
+    const s = this.physics.state
+    // A balloon floats hundreds of metres up: only a flying aircraft can reach one.
+    const got = this.balloons.update(s.position, s.simTime)
+    for (let i = 0; i < got.length; i++) useCareerStore.getState().balloon(this.aircraftId)
+    if (this.balloons.version !== this.balloonsShown) {
+      this.balloonsShown = this.balloons.version
+      useBalloonStore.setState({ list: this.balloons.balloons })
+    }
   }
 
   /** After a landing on a carrier: in the air since it last left a deck, landed on one, and how long it has stood still there (s). */

@@ -24,7 +24,7 @@ import { APPROACH_CORRIDOR, DEPARTURE_CORRIDOR, RUNWAY, WORLD, type Rect } from 
 import { RING_COURSE } from '../../game/courses'
 import { AIRPORT_SITES, APPROACH_CARVE_BASE, APPROACH_FADE, APPROACH_HALF_WIDTH, APPROACH_LENGTH, APPROACH_SLOPE, FLAT_MARGIN, PAD } from './airportTerrain'
 import { AIRPORTS, HOME_AIRPORT_ID } from '../../config/airports'
-import { COUNTRY_AIRPORTS, URBAN_GROUND_M } from '../../config/arenas'
+import { COUNTRY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS, DOMSEA_ISLAND_M, URBAN_GROUND_M } from '../../config/arenas'
 import { IS_MAIN_WORLD, IS_WAR_WORLD, WORLD_ID } from '../../config/worldId'
 import { WAR_B64, WAR_HI, WAR_LO, WAR_SIDE, WAR_SIZE } from './warData'
 import { TILE, VALLEY, tileForest, tileRelief01, tileWeight, valleyForest, valleyRelief01, valleyWeight } from './tileTerrain'
@@ -548,9 +548,11 @@ const ARENA_FLAT_NEAR = 1800
 const ARENA_FLAT_FAR = 6500
 
 function countryFlatten(x: number, z: number): number {
+  const domination = WORLD_ID === 'domination'
   let d = Infinity
-  for (const a of COUNTRY_AIRPORTS) d = Math.min(d, Math.hypot(x - a.center.x, z - a.center.z))
-  return 0.0 + smoothstep(ARENA_FLAT_NEAR, ARENA_FLAT_FAR, d)
+  for (const a of domination ? DOMINATION_AIRPORTS : COUNTRY_AIRPORTS) d = Math.min(d, Math.hypot(x - a.center.x, z - a.center.z))
+  // The Domination map keeps a wide level plain round every airbase, so there is room to fly the capture zones low and fast.
+  return domination ? smoothstep(4500, 11000, d) : smoothstep(ARENA_FLAT_NEAR, ARENA_FLAT_FAR, d)
 }
 
 /**
@@ -561,12 +563,20 @@ function countryFlatten(x: number, z: number): number {
  */
 function arenaHeightAt(x: number, z: number): number {
   if (WORLD_ID === 'naval') return -180
-  if (WORLD_ID === 'urban') return URBAN_GROUND_M + 5 * fbm2(x * (1 / 3200) + 4.1, z * (1 / 3200) - 2.7, 3, S_ROLL)
+  if (WORLD_ID === 'domsea') {
+    // Open sea with a small island under each airbase: level at the airfield, falling away to the sea floor, with a beach on the way.
+    let d = Infinity
+    for (const a of DOMSEA_AIRPORTS) d = Math.min(d, Math.hypot(x - a.center.x, z - a.center.z))
+    return -180 + (DOMSEA_ISLAND_M + 180) * (1 - smoothstep(3300, 6800, d))
+  }
+  // The city map: the urban arena's flat plain.
+  if (WORLD_ID === 'urban' || WORLD_ID === 'domcity') return URBAN_GROUND_M + 5 * fbm2(x * (1 / 3200) + 4.1, z * (1 / 3200) - 2.7, 3, S_ROLL)
   // country: the valley floor, with ridges and peaks rising out of it.
   const floor = 130 + 45 * fbm2(x * (1 / 5200) + 0.7, z * (1 / 5200) + 3.1, 3, S_HILLS)
   const range = smoothstep(-0.25, 0.35, fbm2(x * (1 / 15000) + 9.2, z * (1 / 15000) - 4.4, 2, S_HILLS + 5))
   const ridge = ridgedGrad2(x * (1 / 6500) + 3.3, z * (1 / 6500) - 1.9, 4, S_TILE + 31)
-  const peaks = 1500 * Math.pow(ridge, 1.7) * range
+  // The Domination map's hills are lower and rounder than the Countryside's mountains.
+  const peaks = (WORLD_ID === 'domination' ? 650 : 1500) * Math.pow(ridge, 1.7) * range
   const foothills = 220 * (0.5 + 0.5 * fbm2(x * (1 / 3000) - 6, z * (1 / 3000) + 8, 4, S_HILLS + 9)) * (0.35 + 0.65 * range)
   const rough = 40 * erodedFbm2(x * (1 / 1100), z * (1 / 1100), 3, S_TILE + 41)
   return floor + (peaks + foothills + rough) * countryFlatten(x, z)
@@ -681,8 +691,8 @@ export function forestAt(x: number, z: number): number {
   const n = fbm2(x * (1 / 2400) + 7.1, z * (1 / 2400) - 3.3, 4, S_FOREST)
   const f = smoothstep(-0.08, 0.22, n)
   // The arenas: no woods in the city or at sea; woods on the country's lower slopes, bare rock above them.
-  if (WORLD_ID === 'urban' || WORLD_ID === 'naval') return 0
-  if (WORLD_ID === 'country') {
+  if (WORLD_ID === 'urban' || WORLD_ID === 'naval' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity') return 0
+  if (WORLD_ID === 'country' || WORLD_ID === 'domination') {
     const h = arenaHeightAt(x, z)
     return f * smoothstep(60, 220, h) * (1 - smoothstep(900, 1300, h))
   }

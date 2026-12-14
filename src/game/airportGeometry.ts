@@ -180,6 +180,8 @@ export interface AirportLayout {
   runways: OrientedRect[]
   taxiway: OrientedRect
   connectors: OrientedRect[]
+  /** Rounded corners where each connector meets the strip at either end: polygons in world x/z. */
+  fillets: { x: number; z: number }[][]
   apron: OrientedRect
   /** Everything paved, for point tests. */
   paved: OrientedRect[]
@@ -197,6 +199,41 @@ const SECONDARY_FLAT_SIDE = 70
 /** Flat ground kept beyond each runway end (m). */
 const FLAT_END = 220
 
+/**
+ * The rounded corners of every connector: where it meets a runway or taxiway edge, at both ends and on both sides, an arc of radius `r`
+ * swept between the connector's side and the strip's edge (a polygon filling the gap, drawn as paving).
+ */
+function connectorFillets(a: AirportDef, connectors: OrientedRect[], r: number): { x: number; z: number }[][] {
+  const out: { x: number; z: number }[][] = []
+  for (const c of connectors) {
+    const along = headingVector(c.headingDeg) // the connector's own length direction
+    const side = { x: -along.z, z: along.x } // across the connector
+    const room = Math.min(r, c.length * 0.4)
+    for (const end of [-1, 1]) {
+      for (const s of [-1, 1]) {
+        // The corner: the connector's side meets the strip's edge.
+        const corner = { x: c.cx + along.x * end * (c.length / 2) + side.x * s * (c.width / 2), z: c.cz + along.z * end * (c.length / 2) + side.z * s * (c.width / 2) }
+        // Out along the strip (away from the connector's side) and back along the connector's side.
+        const alongStrip = { x: side.x * s, z: side.z * s }
+        const alongConn = { x: -along.x * end, z: -along.z * end }
+        const pts = [corner]
+        const steps = 8
+        for (let i = 0; i <= steps; i++) {
+          // Quarter circle centred `room` out along the strip and `room` back along the connector.
+          const t = (i / steps) * (Math.PI / 2)
+          pts.push({
+            x: corner.x + alongStrip.x * room * (1 - Math.sin(t)) + alongConn.x * room * (1 - Math.cos(t)),
+            z: corner.z + alongStrip.z * room * (1 - Math.sin(t)) + alongConn.z * room * (1 - Math.cos(t)),
+          })
+        }
+        out.push(pts)
+      }
+    }
+  }
+  void a
+  return out
+}
+
 export function airportLayout(a: AirportDef): AirportLayout {
   const cached = layoutCache.get(a.id)
   if (cached) return cached
@@ -204,7 +241,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
   if (a.class === 'carrier' || a.class === 'seaport') {
     // A ship has a deck, nothing else: no taxiway, connectors or apron.
     const deck = rws[0].rect
-    const only = { runways: [deck], taxiway: deck, connectors: [], apron: deck, paved: [deck], flatZones: [deck] }
+    const only = { runways: [deck], taxiway: deck, connectors: [], fillets: [], apron: deck, paved: [deck], flatZones: [deck] }
     layoutCache.set(a.id, only)
     return only
   }
@@ -213,7 +250,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
   const big = a.class === 'international'
   // Compact fields: the taxiway close beside the runway and the apron right behind it, with no wide empty grass between them.
   const taxiOffset = big ? 125 : 95
-  const taxiWidth = big ? 23 : 18
+  const taxiWidth = big ? 34 : 27
   const apronDepth = big ? 300 : a.class === 'short' ? 120 : 200
   const apronLength = Math.min(primary.length * (big ? 0.55 : 0.45), big ? 1700 : 900)
   const d = headingVector(h)
@@ -281,7 +318,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
     if ((rw.def.headingDeg - h) % 180 === 0) continue
     flatZones.push({ ...rw.rect, length: rw.def.length + 2 * FLAT_END, width: rw.def.width + 2 * SECONDARY_FLAT_SIDE })
   }
-  const layout = { runways, taxiway, connectors, apron, paved, flatZones }
+  const layout = { runways, taxiway, connectors, fillets: connectorFillets(a, connectors, big ? 70 : 50), apron, paved, flatZones }
   layoutCache.set(a.id, layout)
   return layout
 }
@@ -325,8 +362,20 @@ export function isPavedAt(x: number, z: number): boolean {
     const l = airportLayout(a)
     if (!l.flatZones.some((f) => inRect(f, x, z))) continue
     for (const r of l.paved) if (inRect(r, x, z)) return true
+    for (const f of l.fillets) if (inPolygon(f, x, z)) return true
   }
   return false
+}
+
+/** Whether (x, z) is inside a polygon (even-odd rule). */
+function inPolygon(poly: readonly { x: number; z: number }[], x: number, z: number): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]
+    const b = poly[j]
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside
+  }
+  return inside
 }
 
 /** The runway (of any airport) that contains (x, z), or null. */

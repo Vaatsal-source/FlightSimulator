@@ -107,7 +107,13 @@ export class TerrainStreamer {
                 ? new Worker(new URL('./terrainWorkerCountry.ts', import.meta.url), { type: 'module' })
                 : WORLD_ID === 'naval'
                   ? new Worker(new URL('./terrainWorkerNaval.ts', import.meta.url), { type: 'module' })
-                  : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
+                  : WORLD_ID === 'domination'
+                    ? new Worker(new URL('./terrainWorkerDomination.ts', import.meta.url), { type: 'module' })
+                    : WORLD_ID === 'domsea'
+                      ? new Worker(new URL('./terrainWorkerDomSea.ts', import.meta.url), { type: 'module' })
+                      : WORLD_ID === 'domcity'
+                        ? new Worker(new URL('./terrainWorkerDomCity.ts', import.meta.url), { type: 'module' })
+                        : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
         const slot = this.workers.length
         this.inflight.push(new Map())
         worker.onmessage = (e: MessageEvent<ChunkResult>) => this.onResult(slot, e.data.data)

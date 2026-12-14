@@ -14,7 +14,6 @@ export function MissionBoard() {
   const storeAircraft = useGameStore((s) => s.aircraftId)
   const storeAirport = useGameStore((s) => s.airportId)
   const [aircraftId, setAircraftId] = useState<AircraftId>(missionKindsFor(storeAircraft).length ? storeAircraft : 'trainer')
-  const [fromId, setFromId] = useState(storeAirport)
   const [seed, setSeed] = useState(1)
 
   const aircraft = AIRCRAFT.filter((a) => missionKindsFor(a.id).length > 0)
@@ -24,7 +23,8 @@ export function MissionBoard() {
     if (isFighter(aircraftId)) return militaryBases(aircraftId)
     return AIRPORTS.filter((a) => a.class !== 'carrier' && runwayNeeded(ac, a.class) !== Infinity)
   }, [aircraftId])
-  const base = bases.some((b) => b.id === fromId) ? fromId : (bases.find((b) => b.id === HOME_AIRPORT_ID) ?? bases[0]).id
+  // No base to choose: the airport picked in the game, else the home field, else the first that suits the aircraft.
+  const base = bases.some((b) => b.id === storeAirport) ? storeAirport : (bases.find((b) => b.id === HOME_AIRPORT_ID) ?? bases[0]).id
   const board = useMemo(() => generateMissionBoard(aircraftId, base, seed, progress.completedMissions), [aircraftId, base, seed, progress.completedMissions])
   const aircraftMissing = missingLicences(progress, AIRCRAFT_NEEDS[aircraftId] ?? [])
 
@@ -35,16 +35,6 @@ export function MissionBoard() {
           Aircraft
           <select value={aircraftId} onChange={(e) => setAircraftId(e.target.value as AircraftId)}>
             {aircraft.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="auth-field">
-          Base
-          <select value={base} onChange={(e) => setFromId(e.target.value)}>
-            {bases.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>

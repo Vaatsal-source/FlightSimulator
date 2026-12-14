@@ -1,13 +1,14 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { QUALITY_LEVELS } from '../config/quality'
-import { GAME_MODES } from '../game/modes'
+import { GAME_MODES, modeOffered } from '../game/modes'
 import { CAMERA_MODES, LESSON_MODES, type GameMode } from '../game/types'
 import { useGameStore, type Units } from '../state/gameStore'
 import { useTelemetry } from '../state/telemetry'
 import { WIND_SETTINGS } from '../game/wind'
-import { TIMES_OF_DAY, WEATHERS } from '../world/types'
+import { TIMES_OF_DAY, WEATHERS, WEATHER_LABEL } from '../world/types'
 import { AirportPicker, SetupSummary } from './AirportPicker'
 import { CarrierBanner, CatapultChoice } from './CarrierBanner'
+import { ZoneWarning } from './ZoneWarning'
 import { ForfeitTask, FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
 import { SocialToast } from './Social'
@@ -38,9 +39,9 @@ import { BattleVerdict } from './BattleVerdict'
 import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
 import { MultiplayerHub } from './MultiplayerHub'
+import { KeyBindingsPage } from './KeyBindings'
 import { CareerScreen } from './CareerScreen'
 import { OperatingManual } from './OperatingManual'
-import { ManoeuvreCatalogue } from './ManoeuvreCatalogue'
 import { exitToDogfightMenu, useMultiplayerStore } from '../state/multiplayerStore'
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
@@ -128,24 +129,12 @@ function FlyHub() {
 /** Modes that exist on both maps' pages; the gate modes and the ring course belong to the main island. */
 const WAR_HIDDEN_MODES: readonly GameMode[] = ['arrival', 'rings']
 
-/** Military aircraft start from the dock line instead of a gate, and have no gate arrival. */
-const DOCK_CARD = {
-  name: 'Dock Departure',
-  tagline: 'Cold and dark at the dock line: start up, taxi, take off',
-  objectives: [
-    'Start the engine, set the flaps, release the parking brake',
-    'Taxi from the dock to the hold-short line and wait for clearance',
-    'Line up on the runway and take off',
-  ],
-}
-
 function ModeSelect() {
   const startFlight = useGameStore((s) => s.startFlight)
   const goToFlyHub = useGameStore((s) => s.goToFlyHub)
   const bestScores = useGameStore((s) => s.bestScores)
   const aircraftId = useGameStore((s) => s.aircraftId)
   const selectAircraft = useGameStore((s) => s.selectAircraft)
-  const military = isMilitary(aircraftId)
   // The Warzone flies the military fleet only.
   useEffect(() => {
     if (IS_WAR_WORLD && !isMilitary(aircraftId)) selectAircraft('f22')
@@ -165,9 +154,7 @@ function ModeSelect() {
         <SetupSummary />
       </div>
       <div className="mode-grid">
-        {GAME_MODES.filter((m) => m.kind === 'challenge' && !(IS_WAR_WORLD && WAR_HIDDEN_MODES.includes(m.id)) && !(military && m.id === 'arrival')).map((base) => {
-          // A military aircraft's cold start is a dock departure (the same procedure, from the dock line).
-          const m = military && base.id === 'gate' ? { ...base, ...DOCK_CARD } : base
+        {GAME_MODES.filter((m) => m.kind === 'challenge' && !(IS_WAR_WORLD && WAR_HIDDEN_MODES.includes(m.id)) && modeOffered(m.id, aircraftId)).map((m) => {
           const best = bestScores[m.id]
           const where = MODE_WHERE[m.id]
           return (
@@ -347,10 +334,12 @@ interface SegmentedProps<T extends string> {
   label: string
   value: T
   options: readonly T[]
+  /** Button text for options whose name is not just the value capitalised. */
+  names?: Partial<Record<T, string>>
   onChange(value: T): void
 }
 
-function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+function Segmented<T extends string>({ label, value, options, names, onChange }: SegmentedProps<T>) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
@@ -362,7 +351,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: Segmen
           className={o === value ? 'seg-btn active' : 'seg-btn'}
           onClick={() => onChange(o)}
         >
-          {cap(o)}
+          {names?.[o] ?? cap(o)}
         </button>
       ))}
     </div>
@@ -380,18 +369,16 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const UNITS: readonly Units[] = ['imperial', 'metric']
 
-function SettingsPanel() {
+/** Every setting and the reset buttons, shared by the Settings page (main menu) and the pop-up in the pause menu. */
+function SettingsFields() {
   const settings = useGameStore((s) => s.settings)
   const updateSettings = useGameStore((s) => s.updateSettings)
   const resetSettings = useGameStore((s) => s.resetSettings)
   const clearBestScores = useGameStore((s) => s.clearBestScores)
-  const closeOverlay = useGameStore((s) => s.closeOverlay)
   const [confirming, setConfirming] = useState(false)
   const uid = useId()
   return (
-    <div className="screen screen-center scrim overlay" role="dialog" aria-modal="true" aria-label="Settings">
-      <div className="panel dialog-panel">
-        <h2>Settings</h2>
+    <>
         <Field label="Graphics quality">
           <Segmented
             label="Graphics quality"
@@ -421,8 +408,18 @@ function SettingsPanel() {
             label="Weather"
             value={settings.weather}
             options={WEATHERS}
+            names={WEATHER_LABEL}
             onChange={(weather) => updateSettings({ weather })}
           />
+        </Field>
+        <Field label="Dynamic weather">
+          <Segmented
+            label="Dynamic weather"
+            value={settings.dynamicWeather ? 'on' : 'off'}
+            options={['off', 'on'] as const}
+            onChange={(v) => updateSettings({ dynamicWeather: v === 'on' })}
+          />
+          <span className="note">On: the weather changes by itself as you fly, one step at a time, and your chosen weather is back when the flight ends.</span>
         </Field>
         <Field label="Wind">
           <Segmented
@@ -555,6 +552,18 @@ function SettingsPanel() {
             </button>
           )}
         </div>
+    </>
+  )
+}
+
+/** The pop-up over a flight (pause menu). */
+function SettingsPanel() {
+  const closeOverlay = useGameStore((s) => s.closeOverlay)
+  return (
+    <div className="screen screen-center scrim overlay" role="dialog" aria-modal="true" aria-label="Settings">
+      <div className="panel dialog-panel">
+        <h2>Settings</h2>
+        <SettingsFields />
         <div className="menu-buttons row">
           <button type="button" className="btn primary" onClick={closeOverlay}>
             Close
@@ -565,8 +574,30 @@ function SettingsPanel() {
   )
 }
 
+/** The Settings page of the main menu, with its own address. */
+function SettingsPage() {
+  const goToMainMenu = useGameStore((s) => s.goToMainMenu)
+  return (
+    <div className="screen screen-scroll theme-red manual-page">
+      <div className="fly-top">
+        <div>
+          <h2 className="fly-title">Settings</h2>
+          <p className="fly-sub">Quality, wind, units and more. Changes apply at once and are remembered.</p>
+        </div>
+        <button type="button" className="btn fly-back" onClick={goToMainMenu}>
+          Back
+        </button>
+      </div>
+      <div className="panel settings-page">
+        <SettingsFields />
+      </div>
+    </div>
+  )
+}
+
 function ControlsPanel() {
   const closeOverlay = useGameStore((s) => s.closeOverlay)
+  const goToKeybindings = useGameStore((s) => s.goToKeybindings)
   return (
     <div className="screen screen-center scrim overlay" role="dialog" aria-modal="true" aria-label="Controls">
       <div className="panel dialog-panel">
@@ -589,9 +620,13 @@ function ControlsPanel() {
         </table>
         <p className="note">Hold the mouse button and drag to look around in free camera mode.</p>
         <p className="note">{AFTERBURNER_NOTE}</p>
+        <p className="note">The list shows the default keys. If you changed some, they are on the Customise keys page.</p>
         <div className="menu-buttons row">
           <button type="button" className="btn primary" autoFocus onClick={closeOverlay}>
             Close
+          </button>
+          <button type="button" className="btn" onClick={goToKeybindings}>
+            Customise keys
           </button>
         </div>
       </div>
@@ -620,6 +655,8 @@ export function GameUI() {
   const inMission = useGameStore((s) => s.mode === 'job' && (!!s.job?.mission || !!s.job?.race))
   // The online race is about the pylons: no airport tasks (ground operations, ATC, jobs).
   const inOnlineRace = useMultiplayerStore((s) => s.mode === 'race' && (s.status === 'inSky' || s.status === 'reconnecting'))
+  // Domination is about the airbases: no airport tasks (ground operations, ATC, jobs) and no autopilot either.
+  const inDominationSky = useMultiplayerStore((s) => s.mode === 'dogfight' && s.domination && !s.solo && (s.status === 'inSky' || s.status === 'reconnecting'))
   const onlineSky = useMultiplayerStore((s) => s.status === 'inSky' || s.status === 'reconnecting')
   const online = useMultiplayerStore(
     (s) => s.status === 'inSky' || s.status === 'reconnecting' || s.connectionLost,
@@ -635,7 +672,8 @@ export function GameUI() {
       {screen === 'multiplayerHub' && <MultiplayerHub />}
       {screen === 'career' && <CareerScreen />}
       {screen === 'manual' && <OperatingManual />}
-      {screen === 'catalogue' && <ManoeuvreCatalogue />}
+      {screen === 'keybindings' && <KeyBindingsPage />}
+      {screen === 'settings' && <SettingsPage />}
       {screen === 'flight' && (
         <>
           <SpeedVignette />
@@ -644,7 +682,7 @@ export function GameUI() {
           {showHud && cockpitSpecFor(aircraftId).style === 'airliner' && !isFighter(aircraftId) && <CabinSwitches />}
           {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotUnlessAtStand />}
           {showInstruments && <InstrumentPanel />}
-          {!inOnlineRace && <GroundOpsPanel />}
+          {!inOnlineRace && !inDominationSky && <GroundOpsPanel />}
           <GliderVario />
           {!terrainReady && (
             <div className="terrain-loading" role="status">
@@ -653,10 +691,11 @@ export function GameUI() {
           )}
           <ForfeitTask />
           <CarrierBanner />
+          {inDominationSky && <ZoneWarning />}
           <CatapultChoice />
           {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && !inOnlineRace && <FreeJobs />}
           {online && <MultiplayerHud />}
-          {!inOnlineRace && <AtcController />}
+          {!inOnlineRace && !inDominationSky && <AtcController />}
           {inDogfight && <DogfightRadar />}
           {inDogfight && <LockWarning />}
           {inDogfight && <BattleVerdict />}

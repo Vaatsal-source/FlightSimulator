@@ -19,6 +19,8 @@ import { EdgeBackdrop } from './environment/EdgeBackdrop'
 import { CARRIER_SHIPS } from '../config/carrier'
 import { CrashEffects } from './effects/CrashEffects'
 import { CombatEffects } from './effects/CombatEffects'
+import { Balloons } from './effects/Balloons'
+import { DominationSites } from './effects/DominationSites'
 import { SonicEffects } from './effects/SonicEffects'
 import { WaterSpray } from './effects/WaterSpray'
 import { WaterWash } from './effects/WaterWash'
@@ -121,7 +123,9 @@ function WorldContent({
       <WaterSpray renderState={renderState} />
       <WaterWash renderState={renderState} terrain={terrain} />
       <StrikeRangeView terrain={terrain} />
-      {weather === 'thunderstorm' && <Storm renderState={renderState} quality={quality} terrain={terrain} />}
+      <Balloons />
+      <DominationSites />
+      {(weather === 'thunderstorm' || weather === 'rain') && <Storm renderState={renderState} quality={quality} terrain={terrain} lightning={weather === 'thunderstorm'} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft flyby={flyby} player={renderState} terrain={terrain} shadows={profile.shadows} />}
       <RaceCourseView terrain={terrain} shadows={profile.shadows} />

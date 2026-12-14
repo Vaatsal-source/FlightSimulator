@@ -51,12 +51,16 @@ describe('main menu', () => {
     render(<GameUI />)
     expect(screen.getByText('FlySim')).toBeTruthy()
     click('Settings')
-    expect(state().overlay).toBe('settings')
+    // Settings is a page of its own (/settings), not a pop-up.
+    expect(state().screen).toBe('settings')
+    expect(state().overlay).toBe('none')
     cleanup()
     reset()
     render(<GameUI />)
     click('Controls')
-    expect(state().overlay).toBe('controls')
+    // The main menu opens the Controls page (every key, and a way to change any of them), not a pop-up.
+    expect(state().screen).toBe('keybindings')
+    expect(state().overlay).toBe('none')
   })
 
   it('Fly opens the page with Commercial Flight and Career, which leads to the aircraft page', () => {
@@ -90,10 +94,12 @@ describe('main menu', () => {
 
 describe('mode select', () => {
   it('starts the chosen mode and shows best score', () => {
-    reset({ screen: 'modeSelect', bestScores: { rings: 640 } })
+    reset({ screen: 'modeSelect', bestScores: { gate: 640 } })
     render(<GameUI />)
     expect(screen.getByText('Gate Departure')).toBeTruthy()
-    expect(screen.getByText('Gate Arrival')).toBeTruthy()
+    // No Gate Arrival and no Ring Course on the Commercial Flight page.
+    expect(screen.queryByText('Gate Arrival')).toBeNull()
+    expect(screen.queryByText(/Ring/)).toBeNull()
     // Take-off and landing challenges are no longer offered.
     expect(screen.queryByText('Landing Challenge')).toBeNull()
     expect(screen.queryByText('Take-off Challenge')).toBeNull()
@@ -104,15 +110,22 @@ describe('mode select', () => {
     expect(state().mode).toBe('gate')
   })
 
-  it('military aircraft get Dock Departure instead of the gate modes', () => {
-    reset({ screen: 'modeSelect', aircraftId: 'f18' })
-    render(<GameUI />)
-    expect(screen.getByText('Dock Departure')).toBeTruthy()
-    expect(screen.queryByText('Gate Departure')).toBeNull()
-    expect(screen.queryByText('Gate Arrival')).toBeNull()
-    fireEvent.click(within(screen.getByRole('article', { name: 'Dock Departure' })).getByRole('button', { name: /Start/ }))
-    expect(state().screen).toBe('flight')
-    expect(state().mode).toBe('gate')
+  it('fighters, heavy military aircraft, gliders and seaplanes get no Dock Departure or gate mode; the jets and airliners keep Gate Departure', () => {
+    for (const aircraftId of ['f18', 'c17', 'glider', 'seaplane'] as const) {
+      cleanup()
+      reset({ screen: 'modeSelect', aircraftId })
+      render(<GameUI />)
+      expect(screen.queryByText('Dock Departure'), aircraftId).toBeNull()
+      expect(screen.queryByText('Gate Departure'), aircraftId).toBeNull()
+      expect(screen.queryByText('Gate Arrival'), aircraftId).toBeNull()
+      expect(screen.getByText('Free Flight'), aircraftId).toBeTruthy()
+    }
+    for (const aircraftId of ['a320', 'global8000'] as const) {
+      cleanup()
+      reset({ screen: 'modeSelect', aircraftId })
+      render(<GameUI />)
+      expect(screen.getByText('Gate Departure'), aircraftId).toBeTruthy()
+    }
   })
 
   it('Back returns to the Fly page', () => {

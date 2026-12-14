@@ -239,6 +239,7 @@ export const MISSION_NEEDS: Record<MissionKind, string[]> = {
   airPatrol: ['military'],
   strikeRun: ['military'],
   recon: ['military'],
+  aerialRefuel: ['ppl'],
 }
 
 /** Licences an aircraft needs in Career mode (none for the starter aircraft). */

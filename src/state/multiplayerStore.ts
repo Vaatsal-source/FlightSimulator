@@ -12,6 +12,10 @@ import {
   cleanName,
   DEFAULT_RACE_SETUP,
   cleanRoomCode,
+  type DominationView,
+  type Team,
+  DOGFIGHT_KILL_TARGET,
+  KILL_LIMIT_CHOICES,
   parseRaceSetup,
   type RacePhase,
   type RaceSetup,
@@ -36,6 +40,8 @@ import { getAirport } from '../config/airports'
 import { pickAiBase } from '../game/dogfightBase'
 import { useGameStore } from './gameStore'
 import { useTerrainLoad } from './terrainLoad'
+import { currentDominationMap } from '../game/domination'
+import { normaliseRaceSetup } from '../game/races'
 import { runwayKey } from '../game/runwayKey'
 import { useCareerStore } from '../career/careerStore'
 import { getToken } from '../career/neonAuth'
@@ -113,8 +119,24 @@ export interface MultiplayerState {
   /** Private room chosen (the code may still be empty while it is being typed). */
   roomPrivate: boolean
   setRoomPrivate(on: boolean): void
+  /** Dogfight: the kills that win a match in a room this pilot creates (0 = no limit). Public rooms have no limit. */
+  killLimit: number
+  /** Domination: whole seconds left to get back inside the play zone, or null while the aircraft is inside it. */
+  zoneLeft: number | null
+  /** Race: where this pilot lines up on the shared runway (0 = the front), and the room's own setup, as the server said it. */
+  slot: number
+  raceRoom: RaceSetup | null
+  /** Online dogfight: fly in the teamed sky (two teams) instead of free for all, and on which team. */
+  teams: boolean
+  setTeams(on: boolean): void
+  /** Online dogfight: the Domination mode (two teams holding airbases) instead of a plain dogfight. */
+  domination: boolean
+  setDomination(on: boolean): void
+  team: Team
+  setTeam(team: Team): void
+  setKillLimit(n: number): void
   /** Dogfight: everyone's health and kills, the kills that win, and the winner once there is one. */
-  combat: { target: number; winner: PlayerId | null; entries: CombatEntry[] } | null
+  combat: { target: number; winner: PlayerId | null; entries: CombatEntry[]; domination?: DominationView; teamKills?: { red: number; blue: number }; winnerTeam?: Team | null } | null
   /** Dogfight: the last hit that involved this pilot, for the HUD. */
   lastHit: { text: string; until: number } | null
 
@@ -144,6 +166,16 @@ const NAME_KEY = 'flysim-mp-name'
 const DIFFICULTY_KEY = 'flysim-dogfight-difficulty'
 const RACE_SETUP_KEY = 'flysim-race-setup'
 const ROOM_KEY = 'flysim-room'
+const KILL_LIMIT_KEY = 'flysim-kill-limit'
+
+function loadKillLimit(): number {
+  try {
+    const n = Number(globalThis.localStorage?.getItem(KILL_LIMIT_KEY))
+    return KILL_LIMIT_CHOICES.includes(n) && globalThis.localStorage?.getItem(KILL_LIMIT_KEY) !== null ? n : DOGFIGHT_KILL_TARGET
+  } catch {
+    return DOGFIGHT_KILL_TARGET
+  }
+}
 
 function loadRoom(): string {
   try {
@@ -185,6 +217,7 @@ const ERROR_TEXT: Record<MultiplayerError, string> = {
   NAME_TAKEN: 'That pilot name is already in use here. Choose another name.',
   RUNWAY_TAKEN: 'Another pilot is already starting from that runway. Pick a different runway (the airport can be the same).',
   BAD_ROOM: 'A room code is 4 to 8 letters or digits.',
+  RACE_STARTED: 'A race is under way. Try again when it is over: the next one starts when everyone in the waiting room is ready.',
   UNREACHABLE: "Can't reach the multiplayer server.",
   NO_SERVER: 'No multiplayer server is configured for this site.',
   DISCONNECTED: 'Lost the connection to the multiplayer server.',
@@ -223,6 +256,7 @@ export function setMultiplayerTransport(factory: SocketFactory | undefined, url?
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 const IDLE = {
+  zoneLeft: null as number | null,
   status: 'idle' as MultiplayerStatus,
   myId: null,
   roster: [],
@@ -263,7 +297,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       case 'welcome': {
         const first = !welcomed
         welcomed = true
-        set({ status: 'inSky', myId: msg.id, error: null, errorMessage: null })
+        set({ status: 'inSky', myId: msg.id, error: null, errorMessage: null, slot: msg.slot ?? 0, raceRoom: msg.race ?? null })
         if (!first) {
           // Rejoined after a dropped connection with a new id: drop everything keyed by the old one.
           remotePoses.clear()
@@ -314,7 +348,11 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         const before = s.race?.entries.find((e) => e.id === s.myId)
         set({ race: { round: msg.round, gates: msg.gates, setup: msg.setup, phase: msg.phase, countdownMs: msg.countdownMs, entries: msg.entries } })
         // Finishing the Reno race counts for the career once per round: place is a position in this sky.
-        if (me && me.place !== null && before?.place == null) {
+        if (me && me.place !== null && before?.place == null && me.timeMs === null) {
+          // Ranked automatically once the top three were in: the race is not counted as finished.
+          const aircraft = useGameStore.getState().aircraftId
+          useCareerStore.getState().race({ kind: 'reno', key: `online:reno:${msg.setup.mode}:${msg.setup.difficulty}`, aircraft, finished: false, place: null, score: 0 })
+        } else if (me && me.place !== null && before?.place == null) {
           const aircraft = useGameStore.getState().aircraftId
           useCareerStore.getState().race({ kind: 'reno', key: `online:reno:${msg.setup.mode}:${msg.setup.difficulty}`, aircraft, finished: true, place: msg.setup.mode === 'ranked' ? me.place : null, score: Math.max(100, 1000 - (me.place - 1) * 150) })
         }
@@ -322,7 +360,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       }
       case 'combat': {
         const wasOver = s.combat?.winner != null
-        set({ combat: { target: msg.target, winner: msg.winner, entries: msg.entries } })
+        set({ combat: { target: msg.target, winner: msg.winner, entries: msg.entries, ...(msg.teamKills ? { teamKills: msg.teamKills } : {}), ...(msg.domination ? { domination: msg.domination } : {}), ...(msg.winnerTeam !== undefined ? { winnerTeam: msg.winnerTeam } : {}) } })
         if (msg.winner && !wasOver && s.myId) {
           const me = msg.entries.find((e) => e.id === s.myId)
           if (me) creditDogfight(me.kills, me.deaths, msg.winner === s.myId)
@@ -367,9 +405,8 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
             score: 0,
           },
         })
-        // About twice a second while a missile chases you, otherwise the lock tone (faster once they have the lock).
-        if (msg.inbound && armsTicks % 5 === 0) emitCombat({ kind: 'warning' })
-        else if (!msg.inbound && (msg.tracked >= 1 ? armsTicks % 5 === 0 : msg.tracked > LOCK_WARN && armsTicks % 10 === 0)) emitCombat({ kind: 'lockTone' })
+        // The lock tone (faster once they have the lock). A missile on your tail has its own steady beeping (see LockWarning).
+        if (!msg.inbound && (msg.tracked >= 1 ? armsTicks % 5 === 0 : msg.tracked > LOCK_WARN && armsTicks % 10 === 0)) emitCombat({ kind: 'lockTone' })
         return
       }
       case 'weapons':
@@ -403,6 +440,24 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     raceSetup: loadRaceSetup(),
     room: loadRoom(),
     roomPrivate: loadRoom() !== '',
+    killLimit: loadKillLimit(),
+    zoneLeft: null,
+    slot: 0,
+    raceRoom: null,
+    teams: false,
+    setTeams: (teams) => set({ teams }),
+    domination: false,
+    setDomination: (domination) => set({ domination, ...(domination ? { teams: true } : {}) }),
+    team: 'red' as Team,
+    setTeam: (team) => set({ team }),
+    setKillLimit: (killLimit) => {
+      set({ killLimit })
+      try {
+        globalThis.localStorage?.setItem(KILL_LIMIT_KEY, String(killLimit))
+      } catch {
+        // storage blocked
+      }
+    },
     setRoomPrivate: (roomPrivate) => set({ roomPrivate }),
     setRoom: (room) => {
       const clean = room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
@@ -475,7 +530,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     soloView: null,
     notice: null,
     ejecting: false,
-    setMode: (mode, solo = false) => set({ mode, solo: mode === 'dogfight' && solo }),
+    setMode: (mode, solo = false) => set({ mode, solo: mode === 'dogfight' && solo, ...(mode !== 'dogfight' ? { domination: false } : {}) }),
     startSoloDogfight: (aircraftId) => startSolo(aircraftId),
 
     setPlayerName: (playerName) => {
@@ -516,7 +571,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       )
       client = c
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(get().mode === 'dogfight' ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {
@@ -882,8 +937,7 @@ function startSolo(aircraftId: AircraftId): void {
     // warbles once a second while the enemy's radar is locking on (and twice a second once it has the lock).
     if (soloTick % 10 === 0) {
       const v = game.view()
-      if (v.inbound) emitCombat({ kind: 'warning' })
-      else if (v.tracked >= 1 || (v.tracked > LOCK_WARN && soloTick % 20 === 0)) emitCombat({ kind: 'lockTone' })
+      if (!v.inbound && (v.tracked >= 1 || (v.tracked > LOCK_WARN && soloTick % 20 === 0))) emitCombat({ kind: 'lockTone' })
     }
     soloTick++
   }, SOLO_STEP_MS)
@@ -892,6 +946,17 @@ function startSolo(aircraftId: AircraftId): void {
 
 /** Fly online: Free Flight from the middle of the airport and runway the player picked. */
 export function enterMultiplayerFlight(): void {
+  const mp = useMultiplayerStore.getState()
+  // Domination: each team takes off from its own base.
+  if (mp.mode === 'dogfight' && mp.domination) {
+    const base = currentDominationMap().bases[mp.team]
+    useGameStore.getState().selectAirport(base.airportId, base.runwayEnd)
+  }
+  // A race: every aircraft takes off from the runway the room was made for, whatever airport this pilot had picked.
+  if (mp.mode === 'race') {
+    const setup = normaliseRaceSetup(mp.raceRoom ?? mp.raceSetup)
+    if (setup) useGameStore.getState().selectAirport(setup.airportId, setup.runwayEnd)
+  }
   useGameStore.getState().startFlight('freeFlight')
 }
 

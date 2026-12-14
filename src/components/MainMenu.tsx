@@ -1,7 +1,10 @@
 import { type CSSProperties } from 'react'
 import { useGameStore } from '../state/gameStore'
 import { AuthChip } from './AuthPanel'
-import { TIMES_OF_DAY, WEATHERS } from '../world/types'
+import { TIMES_OF_DAY, WEATHERS, WEATHER_LABEL, type Weather } from '../world/types'
+
+/** The weather buttons of the main menu are small: the long names are shortened. */
+const WEATHER_SHORT: Record<Weather, string> = { ...WEATHER_LABEL, partlyCloudy: 'Partly cloudy', thunderstorm: 'Storm' }
 import './MainMenu.css'
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -22,7 +25,6 @@ const ICONS = {
   pick: 'M4 6h16M4 12h10M4 18h16',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8l-2-.5-1 3 2 1v2l-2 1 1 3 2-.5L7.5 18l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
   controls: 'M4 8h16v9H4zM8 12h2M14 12h2M7 5h10',
-  catalogue: 'M5 12c0-4 4-4 7 0s7 4 7 0-4-4-7 0-7 4-7 0z',
   help: 'M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-6a2 2 0 00-2 2v14a2 2 0 012-2h6z',
   multiplayer: 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M12 20c0-3 3-5 6-5s4 2 4 5',
 } as const
@@ -68,7 +70,7 @@ function ReadyCard() {
             className={w === weather ? 'mm-chip active' : 'mm-chip'}
             onClick={() => updateSettings({ weather: w })}
           >
-            {w === 'thunderstorm' ? 'Storm' : cap(w)}
+            {WEATHER_SHORT[w]}
           </button>
         ))}
       </div>
@@ -80,16 +82,15 @@ function ReadyCard() {
 export function MainMenu() {
   const goToFlyHub = useGameStore((s) => s.goToFlyHub)
   const goToMultiplayerHub = useGameStore((s) => s.goToMultiplayerHub)
-  const openOverlay = useGameStore((s) => s.openOverlay)
+  const goToKeybindings = useGameStore((s) => s.goToKeybindings)
+  const goToSettings = useGameStore((s) => s.goToSettings)
   const goToManual = useGameStore((s) => s.goToManual)
-  const goToCatalogue = useGameStore((s) => s.goToCatalogue)
 
   const actions: Action[] = [
     { label: 'Fly', hint: 'Commercial flights or your career', icon: ICONS.quick, run: goToFlyHub },
-    { label: 'Multiplayer', hint: 'Free flight, air races or dogfights', icon: ICONS.multiplayer, run: goToMultiplayerHub },
-    { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => openOverlay('settings') },
-    { label: 'Controls', hint: 'Every key, in one list', icon: ICONS.controls, run: () => openOverlay('controls') },
-    { label: 'Manoeuvre Catalogue', hint: 'Fighter aerobatics, dogfighting and tactics', icon: ICONS.catalogue, run: goToCatalogue },
+    { label: 'Multiplayer', hint: 'Free flight, air races or dogfights', icon: ICONS.multiplayer, run: () => goToMultiplayerHub() },
+    { label: 'Settings', hint: 'Quality, wind, units and more', icon: ICONS.settings, run: () => goToSettings() },
+    { label: 'Controls', hint: 'Every key, and change any of them', icon: ICONS.controls, run: () => goToKeybindings() },
     { label: 'Operating Manual', hint: 'Learn to fly, aircraft by aircraft', icon: ICONS.help, run: goToManual },
   ]
 

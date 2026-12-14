@@ -42,7 +42,19 @@ function Bar({ fraction }: { fraction: number }) {
 export function CareerScreen() {
   const leaveCareer = useGameStore((s) => s.leaveCareer)
   const progress = useCareerStore((s) => s.progress)
-  const [tab, setTab] = useState<Tab>('profile')
+  // The tab is in the address (?tab=achievements), so a reload stays on it.
+  const [tab, setTabState] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    return TABS.some((x) => x.id === t) ? (t as Tab) : 'profile'
+  })
+  const setTab = (t: Tab) => {
+    setTabState(t)
+    const q = new URLSearchParams(window.location.search)
+    if (t === 'profile') q.delete('tab')
+    else q.set('tab', t)
+    const rest = q.toString()
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`)
+  }
   const rp = rankProgress(progress.xp)
   const lv = levelProgress(progress.xp)
   const user = useCareerStore((s) => s.user)

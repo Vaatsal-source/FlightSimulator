@@ -1,21 +1,25 @@
 import { useState } from 'react'
 import { useCareerStore } from '../career/careerStore'
+import { WORLD_ID } from '../config/worldId'
+import { dominationMapForWorld } from '../game/domination'
+import { switchWorld } from '../state/worldSwitch'
 import { useGameStore } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { AuthChip, AuthDialog } from './AuthPanel'
 import { DogfightLeaderboard } from './Social'
 
 interface Choice {
-  id: 'free' | 'race' | 'dogfight'
+  id: 'free' | 'race' | 'dogfight' | 'domination'
   title: string
   blurb: string
   ready: boolean
 }
 
 const CHOICES: Choice[] = [
-  { id: 'free', title: 'Free Flight', blurb: 'Share the sky with other pilots: fly together, see each other, and score by flying well.', ready: true },
+  { id: 'free', title: 'Free Flight', blurb: 'Share the sky with other pilots: fly together, see each other, and score by flying well. Fly in the public sky, or create a private room and share its code with friends.', ready: true },
   { id: 'race', title: 'Air / Rally Races', blurb: 'The Reno pylon race against other pilots, scored by finishing place. Solo rally races and the weekly league are in Career.', ready: true },
-  { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets, guns and missiles. Play the computer on your own (a duel to the first kill, or Multi-Fight with new bandits all the time), or other pilots online (first to ten kills).', ready: true },
+  { id: 'domination', title: 'Domination', blurb: 'Two teams, red and blue, on a map of their own: take off from your base and hold the three airbases. The team that holds them longest wins.', ready: true },
+  { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets, guns and missiles. Play the computer on your own (a duel to the first kill, or Multi-Fight with new bandits all the time), or other pilots online (a public sky with a running kill scoreboard, or a private room with the kill limit its creator sets).', ready: true },
 ]
 
 /** Multiplayer: pick free flight, the races or the dogfight. Needs an account so progress is saved. */
@@ -25,14 +29,31 @@ export function MultiplayerHub() {
   const setMode = useMultiplayerStore((s) => s.setMode)
   const user = useCareerStore((s) => s.user)
   const [signIn, setSignIn] = useState(false)
-  /** The dogfight asks one more question: against other pilots online, or against the computer. */
-  const [dogfight, setDogfight] = useState(false)
-  /** The online dogfight leaderboard, shown in place of the dogfight choices. */
-  const [board, setBoard] = useState(false)
+  // Which page of the menu is open lives in the store (and so in the address): the modes, the dogfight question (online or against the
+  // computer) or the online leaderboard.
+  const hubView = useGameStore((s) => s.hubView)
+  const setHubView = useGameStore((s) => s.setHubView)
+  const dogfight = hubView === 'dogfight'
+  const onlineMode = hubView === 'onlineMode'
+  const raceMode = hubView === 'raceMode'
+  const raceSetup = useMultiplayerStore((s) => s.raceSetup)
+  const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
+  const setTeams = useMultiplayerStore((s) => s.setTeams)
+  const setDomination = useMultiplayerStore((s) => s.setDomination)
+  const board = hubView === 'board'
 
   const choose = (c: Choice) => {
-    if (c.id === 'dogfight') return setDogfight(true)
+    if (c.id === 'dogfight') return setHubView('dogfight')
+    if (c.id === 'domination') {
+      if (!user) return setSignIn(true)
+      // The map is chosen in the lobby; a page that is not on a Domination map yet reloads into the land map first.
+      if (!dominationMapForWorld(WORLD_ID)) return switchWorld('domination', 'domination')
+      setMode('dogfight')
+      setDomination(true)
+      return goToMultiplayer()
+    }
     if (c.id !== 'free' && !user) return setSignIn(true)
+    if (c.id === 'race') return setHubView('raceMode')
     setMode(c.id === 'free' ? 'free' : c.id)
     goToMultiplayer()
   }
@@ -49,8 +70,73 @@ export function MultiplayerHub() {
           Back
         </button>
       </div>
-      {board ? (
-        <DogfightLeaderboard onBack={() => setBoard(false)} />
+      {raceMode ? (
+        <div className="fly-cards" aria-label="Race type">
+          {(['timed', 'ranked'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="fly-card"
+              aria-label={m === 'timed' ? 'Timed race' : 'Ranked race'}
+              onClick={() => {
+                setMode('race')
+                setRaceSetup({ ...raceSetup, mode: m })
+                goToMultiplayer()
+              }}
+            >
+              <h3>{m === 'timed' ? 'Timed' : 'Ranked'}</h3>
+              <p>{m === 'timed' ? 'Fly through every pylon before the clock runs out. The clock grows with the length of the course.' : 'Race the other pilots through the pylons: the round ends when the top three are in, scored by finishing place.'}</p>
+              <span className="fly-go">Play</span>
+            </button>
+          ))}
+          <div className="fly-card-stack">
+            <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setHubView('modes')}>
+              <h3>Back</h3>
+              <span className="fly-go">Back</span>
+            </button>
+          </div>
+        </div>
+      ) : onlineMode ? (
+        <div className="fly-cards" aria-label="Online dogfight">
+          <button
+            type="button"
+            className="fly-card"
+            aria-label="Free for all"
+            onClick={() => {
+              setMode('dogfight')
+              setDomination(false)
+              setTeams(false)
+              goToMultiplayer()
+            }}
+          >
+            <h3>Free for all</h3>
+            <p>Everyone against everyone in a shared sky. Public room: no kill limit, a running scoreboard. Private room: the creator sets the kills that win.</p>
+            <span className="fly-go">Play</span>
+          </button>
+          <button
+            type="button"
+            className="fly-card"
+            aria-label="Teamed"
+            onClick={() => {
+              setMode('dogfight')
+              setDomination(false)
+              setTeams(true)
+              goToMultiplayer()
+            }}
+          >
+            <h3>Teamed</h3>
+            <p>Two teams, red and blue. Pilots on one team cannot hurt or lock each other, and the kills of a team add up.</p>
+            <span className="fly-go">Play</span>
+          </button>
+          <div className="fly-card-stack">
+            <button type="button" className="fly-card" aria-label="Back to dogfight choices" onClick={() => setHubView('dogfight')}>
+              <h3>Back</h3>
+              <span className="fly-go">Back</span>
+            </button>
+          </div>
+        </div>
+      ) : board ? (
+        <DogfightLeaderboard onBack={() => setHubView('dogfight')} />
       ) : dogfight ? (
         <div className="fly-cards" aria-label="Dogfight">
           <button
@@ -72,8 +158,7 @@ export function MultiplayerHub() {
             aria-label="Online"
             onClick={() => {
               if (!user) return setSignIn(true)
-              setMode('dogfight')
-              goToMultiplayer()
+              setHubView('onlineMode')
             }}
           >
             <h3>Online</h3>
@@ -81,11 +166,11 @@ export function MultiplayerHub() {
             <span className="fly-go">{user ? 'Play' : 'Sign in to play'}</span>
           </button>
           <div className="fly-card-stack">
-            <button type="button" className="fly-card" aria-label="Leaderboard" onClick={() => setBoard(true)}>
+            <button type="button" className="fly-card" aria-label="Leaderboard" onClick={() => setHubView('board')}>
               <h3>Leaderboard</h3>
               <span className="fly-go">View</span>
             </button>
-            <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setDogfight(false)}>
+            <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setHubView('modes')}>
               <h3>Back</h3>
               <span className="fly-go">Back</span>
             </button>

@@ -11,7 +11,7 @@ import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const world = process.argv[2]
-if (!['main', 'war', 'urban', 'country', 'naval'].includes(world)) throw new Error('usage: bake-map-previews.ts <main|urban|country|naval>')
+if (!['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity'].includes(world)) throw new Error('usage: bake-map-previews.ts <main|urban|country|naval|domination|domsea|domcity>')
 ;(globalThis as { __FLYSIM_WORLD__?: string }).__FLYSIM_WORLD__ = world
 
 const [{ reliefPixels }, { naturalHeightAt }, { AIRPORTS }, { CITIES }, { CARRIER_SHIPS }, { runwayEnds }] = await Promise.all([
@@ -24,7 +24,7 @@ const [{ reliefPixels }, { naturalHeightAt }, { AIRPORTS }, { CITIES }, { CARRIE
 ])
 
 /** Metres across the picture, per world: the arenas show their 30 to 40 km of action, the island all of it. */
-const EXTENT: Record<string, number> = { main: 300_000, war: 300_000, urban: 44_000, country: 36_000, naval: 30_000 }
+const EXTENT: Record<string, number> = { main: 300_000, war: 300_000, urban: 44_000, country: 36_000, naval: 30_000, domination: 56_000, domsea: 60_000, domcity: 56_000 }
 const PX = world === 'main' || world === 'war' ? 640 : 768
 const size = EXTENT[world]
 const rgb = reliefPixels(size, PX, naturalHeightAt)
@@ -111,6 +111,37 @@ if (world === 'naval') {
       const a = (k / 6) * Math.PI * 2
       disc(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34, 3, [240, 240, 240], 0.95)
     }
+  }
+}
+
+// The Domination maps: each team's base in its colour, the three airbases with the zone that holds each, and the edge of the play zone.
+if (world.startsWith('dom')) {
+  const { dominationMapForWorld, sitesOf } = await import('../src/game/domination')
+  const map = dominationMapForWorld(world as 'domination' | 'domsea' | 'domcity')!
+  const ring = (cx: number, cy: number, r: number, w: number, c: readonly [number, number, number], a: number, dash = 0): void => {
+    const n = Math.ceil(2 * Math.PI * r)
+    for (let k = 0; k < n; k++) {
+      if (dash && Math.floor(k / dash) % 2) continue
+      const t = (k / n) * Math.PI * 2
+      disc(cx + Math.cos(t) * r, cy + Math.sin(t) * r, w, c, a)
+    }
+  }
+  const [mx, my] = toPx(0, 0)
+  ring(mx, my, map.playRadius * scale, 1, [255, 90, 74], 0.9, 9)
+  for (const s of sitesOf(map)) {
+    const [cx, cy] = toPx(s.x, s.z)
+    ring(cx, cy, s.radius * scale, 1, [255, 255, 255], 0.9)
+    disc(cx, cy, 7, [255, 214, 74], 1)
+  }
+  for (const [team, colour] of [['red', [255, 74, 74]], ['blue', [74, 140, 255]]] as const) {
+    const base = map.bases[team]
+    const airport = map.airports.find((a) => a.id === base.airportId)
+    const ship = CARRIER_SHIPS.find((c) => c.id === base.airportId)
+    const at = airport?.center ?? ship?.deckCenter
+    if (!at) continue
+    const [cx, cy] = toPx(at.x, at.z)
+    disc(cx, cy, 9, [20, 20, 28], 1)
+    disc(cx, cy, 7, colour, 1)
   }
 }
 

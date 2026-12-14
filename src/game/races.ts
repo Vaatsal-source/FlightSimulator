@@ -15,6 +15,17 @@ export interface RaceGate {
   radius: number
   /** Highest the aircraft may be above the ground for the gate to count (m). */
   maxAgl: number
+  /** Lowest it may be (m above the ground): with `maxAgl` this is the height window the pylon must be flown through. Absent on easy courses. */
+  minAgl?: number
+}
+
+/** How long the course is: the pylons sit closer together, as usual, or spread right across the island. */
+export type RaceLength = 'small' | 'normal' | 'large'
+export const RACE_LENGTHS: readonly RaceLength[] = ['small', 'normal', 'large']
+export const LENGTH_SETTINGS: Record<RaceLength, { label: string; scale: number; laps: number; stops: number; reach: number }> = {
+  small: { label: 'Small', scale: 0.6, laps: 3, stops: 4, reach: 22_000 },
+  normal: { label: 'Normal', scale: 1, laps: 3, stops: 6, reach: 45_000 },
+  large: { label: 'Large', scale: 4.5, laps: 2, stops: 9, reach: 90_000 },
 }
 
 /** Timed: fly every gate inside a fixed time. Ranked: race AI rivals through the same gates and come first. */
@@ -24,15 +35,19 @@ export type RaceDifficulty = 'easy' | 'normal' | 'hard'
 export const RACE_DIFFICULTIES: readonly RaceDifficulty[] = ['easy', 'normal', 'hard']
 
 /** What a difficulty changes: how big the gates are and how low they must be flown, the clock of a timed race, the rivals of a ranked one. */
-export const DIFFICULTY_SETTINGS: Record<RaceDifficulty, { radius: number; agl: number; timeFactor: number; rivals: number; rivalSpeed: number }> = {
-  easy: { radius: 1.5, agl: 1.4, timeFactor: 1.9, rivals: 2, rivalSpeed: 0.8 },
-  normal: { radius: 1, agl: 1, timeFactor: 1.5, rivals: 3, rivalSpeed: 0.95 },
-  hard: { radius: 0.75, agl: 0.8, timeFactor: 1.2, rivals: 3, rivalSpeed: 1.1 },
+export const DIFFICULTY_SETTINGS: Record<RaceDifficulty, { radius: number; agl: number; minAgl: number; timeFactor: number; rivals: number; rivalSpeed: number }> = {
+  // minAgl: the floor of the pylon's height window (m above the ground, on a Reno course); easy has only a ceiling.
+  easy: { radius: 1.5, agl: 1.4, minAgl: 0, timeFactor: 1.9, rivals: 2, rivalSpeed: 0.8 },
+  normal: { radius: 1, agl: 1, minAgl: 40, timeFactor: 1.5, rivals: 3, rivalSpeed: 0.95 },
+  hard: { radius: 0.75, agl: 0.8, minAgl: 55, timeFactor: 1.2, rivals: 3, rivalSpeed: 1.1 },
 }
 
 export interface RaceOptions {
   mode?: RaceMode
   difficulty?: RaceDifficulty
+  length?: RaceLength
+  /** The runway end the race starts from (the airport's first end when absent). */
+  runwayEnd?: string
 }
 
 /** An AI competitor of a ranked race: it flies the gates in order at a steady speed. */
@@ -114,13 +129,13 @@ function lengthOf(from: { x: number; z: number }, gates: RaceGate[]): number {
   return total
 }
 
-function finishJob(plan: RacePlan, from: AirportDef): Job {
+function finishJob(plan: RacePlan, from: AirportDef, runwayEnd?: string): Job {
   const dist = Math.round(lengthOf(from.center, plan.gates))
   return {
     id: plan.key,
     kind: 'cargo',
     fromId: from.id,
-    fromEnd: runwayEnds(from)[0].designator,
+    fromEnd: runwayEnd ?? runwayEnds(from)[0].designator,
     toId: from.id,
     payload: plan.kind === 'reno' ? 'Race' : 'Rally',
     distance: dist,
@@ -133,8 +148,11 @@ function finishJob(plan: RacePlan, from: AirportDef): Job {
 export function renoRace(aircraftId: AircraftId, airportId: string, laps = 3, key?: string, league = false, opts: RaceOptions = {}): Job {
   const from = getAirport(airportId)
   const { x, z } = from.center
-  const hx = 1800
-  const hz = 1000
+  const length = LENGTH_SETTINGS[opts.length ?? 'normal']
+  // A long course is flown fewer laps, so it stays a race and not an afternoon.
+  laps = Math.min(laps, length.laps)
+  const hx = 1800 * length.scale
+  const hz = 1000 * length.scale
   const corners = [
     { x: x + hx, z: z - hz },
     { x: x + hx, z: z + hz },
@@ -143,22 +161,25 @@ export function renoRace(aircraftId: AircraftId, airportId: string, laps = 3, ke
   ]
   const ds = DIFFICULTY_SETTINGS[opts.difficulty ?? 'normal']
   const maxAgl = Math.round(160 * ds.agl)
+  const minAgl = ds.minAgl
+  // A long course has bigger gates, so the pylons can still be found from far away.
+  const radius = Math.round(MIN_GATE_RADIUS * ds.radius * (1 + 0.5 * Math.log2(Math.max(1, length.scale))))
   const gates: RaceGate[] = []
-  for (let l = 0; l < laps; l++) for (const c of corners) gates.push({ ...c, radius: Math.round(MIN_GATE_RADIUS * ds.radius), maxAgl })
+  for (let l = 0; l < laps; l++) for (const c of corners) gates.push({ ...c, radius, maxAgl, ...(minAgl > 0 ? { minAgl } : {}) })
   const par = Math.round(lengthOf(from.center, gates) / raceSpeed(aircraftId))
   const mf = modeFields('reno', aircraftId, par, league, opts)
   const plan: RacePlan = {
     kind: 'reno',
     ...mf,
-    key: key ?? `reno:${airportId}:${aircraftId}:${mf.mode}:${mf.difficulty}`,
+    key: key ?? `reno:${airportId}:${aircraftId}:${mf.mode}:${mf.difficulty}${opts.length && opts.length !== 'normal' ? `:${opts.length}` : ''}`,
     title: `Reno air race at ${from.name}`,
-    briefing: `${laps} laps round four pylons, flown low (under ${maxAgl} m). Take off, then fly through each pylon in order. ${mf.mode === 'timed' && mf.timeLimit ? `Finish inside ${clock(mf.timeLimit)}.` : mf.rivals.length ? `You race ${mf.rivals.length} rivals: come first to win.` : 'Fastest time wins.'}`,
+    briefing: `${laps} laps round four pylons, flown ${minAgl > 0 ? `between ${minAgl} and ${maxAgl} m` : `low (under ${maxAgl} m)`}. Take off, then fly through each pylon in order. ${mf.mode === 'timed' && mf.timeLimit ? `Finish inside ${clock(mf.timeLimit)}.` : mf.rivals.length ? `You race ${mf.rivals.length} rivals: come first to win.` : 'Fastest time wins.'}`,
     gates,
     laps,
     parTime: par,
     league,
   }
-  return finishJob(plan, from)
+  return finishJob(plan, from, opts.runwayEnd)
 }
 
 /** The rally: a loop through the airfields near the start, each passed low, back to the start. */
@@ -166,7 +187,9 @@ export function rallyRace(aircraftId: AircraftId, airportId: string, key?: strin
   const from = getAirport(airportId)
   const rs = DIFFICULTY_SETTINGS[opts.difficulty ?? 'normal']
   const ac = getAircraft(aircraftId)
-  const pool = AIRPORTS.filter((a) => a.id !== from.id && a.class !== 'carrier' && runwayNeeded(ac, a.class) !== Infinity && Math.hypot(a.center.x - from.center.x, a.center.z - from.center.z) < 45_000)
+  const length = LENGTH_SETTINGS[opts.length ?? 'normal']
+  if (stops === 6) stops = length.stops
+  const pool = AIRPORTS.filter((a) => a.id !== from.id && a.class !== 'carrier' && runwayNeeded(ac, a.class) !== Infinity && Math.hypot(a.center.x - from.center.x, a.center.z - from.center.z) < length.reach)
   const gates: RaceGate[] = []
   let at = from.center
   const left = [...pool]
@@ -176,10 +199,10 @@ export function rallyRace(aircraftId: AircraftId, airportId: string, key?: strin
       if (Math.hypot(left[k].center.x - at.x, left[k].center.z - at.z) < Math.hypot(left[best].center.x - at.x, left[best].center.z - at.z)) best = k
     }
     const next = left.splice(best, 1)[0]
-    gates.push({ x: next.center.x, z: next.center.z, radius: Math.round(450 * rs.radius), maxAgl: Math.round(400 * rs.agl) })
+    gates.push({ x: next.center.x, z: next.center.z, radius: Math.round(450 * rs.radius), maxAgl: Math.round(400 * rs.agl), ...(rs.minAgl > 0 ? { minAgl: Math.round(rs.minAgl * 2.5) } : {}) })
     at = next.center
   }
-  gates.push({ x: from.center.x, z: from.center.z, radius: Math.round(450 * rs.radius), maxAgl: Math.round(400 * rs.agl) })
+  gates.push({ x: from.center.x, z: from.center.z, radius: Math.round(450 * rs.radius), maxAgl: Math.round(400 * rs.agl), ...(rs.minAgl > 0 ? { minAgl: Math.round(rs.minAgl * 2.5) } : {}) })
   const par = Math.round(lengthOf(from.center, gates) / raceSpeed(aircraftId))
   const mf = modeFields('rally', aircraftId, par, league, opts)
   const plan: RacePlan = {
@@ -193,7 +216,34 @@ export function rallyRace(aircraftId: AircraftId, airportId: string, key?: strin
     parTime: par,
     league,
   }
-  return finishJob(plan, from)
+  return finishJob(plan, from, opts.runwayEnd)
+}
+
+/** The online race's setup as the plan the server and every client agree on: the Reno course round the room's airport. */
+export function onlineRacePlan(setup: { mode: RaceMode; difficulty: RaceDifficulty; length: RaceLength; airportId: string; runwayEnd: string }, aircraftId: AircraftId = 'trainer'): { job: Job; runwayEnd: string } {
+  const from = getAirport(setup.airportId)
+  const ends = runwayEnds(from)
+  const runwayEnd = ends.some((e) => e.designator === setup.runwayEnd) ? setup.runwayEnd : ends[0].designator
+  const job = renoRace(aircraftId, setup.airportId, 3, undefined, false, { mode: setup.mode, difficulty: setup.difficulty, length: setup.length, runwayEnd })
+  return { job, runwayEnd }
+}
+
+/** The gates of an online race. */
+export function onlinePlanGates(setup: Parameters<typeof onlineRacePlan>[0]): RaceGate[] {
+  return onlineRacePlan(setup).job.race!.gates
+}
+
+/** A race setup with its runway end spelled out, or null when the airport does not exist or is a ship or a seaport (a race starts from a runway). */
+export function normaliseRaceSetup<T extends { airportId: string; runwayEnd: string }>(setup: T): T | null {
+  try {
+    const from = getAirport(setup.airportId)
+    if (from.class === 'carrier' || from.class === 'seaport') return null
+    const ends = runwayEnds(from)
+    if (setup.runwayEnd !== '' && !ends.some((e) => e.designator === setup.runwayEnd)) return null
+    return { ...setup, runwayEnd: setup.runwayEnd || ends[0].designator }
+  } catch {
+    return null
+  }
 }
 
 /** Score for a finished race: full marks at the par time, falling as it gets slower (100..1000). */

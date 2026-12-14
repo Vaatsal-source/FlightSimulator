@@ -13,6 +13,7 @@ import {
   recordDogfight,
   recordFlight,
   recordMission,
+  recordBalloon,
   recordRace,
   FREE_TASK_PREFIX,
   sanitizeProgress,
@@ -60,6 +61,8 @@ interface CareerState {
   setAvatar(file: File | null): Promise<void>
   flight(summary: FlightSummary): Outcome
   mission(m: { kind: MissionKind; id: string; title: string; aircraft: AircraftId; score: number; success: boolean; night?: boolean }): Outcome
+  /** A hot air balloon collected: bonus XP. */
+  balloon(aircraft: AircraftId): Outcome
   race(r: { kind: RaceKind; key: string; aircraft: AircraftId; finished: boolean; place: number | null; score: number }): Outcome
   dogfight(d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo'] }): Outcome
   /** Join an airline (the career rank must be high enough), or leave the current one with null. */
@@ -271,6 +274,7 @@ export const useCareerStore = create<CareerState>()((set, get) => {
       const bonus = airline && m.success ? airline.perks.score : 0
       return commit(recordMission(get().progress, { ...m, score: Math.min(1000, m.score + bonus) }, Date.now(), (1 + (airline?.perks.xp ?? 0)) * (m.id.startsWith(FREE_TASK_PREFIX) ? FREE_TASK_XP : 1)), m.title)
     },
+    balloon: (aircraft) => commit(recordBalloon(get().progress, aircraft, Date.now(), 1), 'Hot air balloon'),
     race: (r) => commit(recordRace(get().progress, r), r.kind === 'reno' ? 'Reno air race' : 'Air rally'),
     dogfight: (d) => commit(recordDogfight(get().progress, d), 'Dogfight'),
     joinAirline: (id) => {

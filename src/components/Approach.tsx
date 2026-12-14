@@ -18,6 +18,7 @@ export function ApproachIndicator({
   units,
   assisting = false,
   goingAround = false,
+  assistAvailable = true,
 }: {
   approach: NonNullable<NavInfo['approach']>
   units: Units
@@ -25,6 +26,8 @@ export function ApproachIndicator({
   assisting?: boolean
   /** ...and it is going around from an unstable approach. */
   goingAround?: boolean
+  /** False in the modes flown by hand (no autopilot): the "0 Landing assist" hint is not shown. */
+  assistAvailable?: boolean
 }) {
   const lateral = clamp(approach.lateral, FULL_SCALE_LATERAL)
   const vertical = clamp(approach.vertical, FULL_SCALE_VERTICAL)
@@ -36,15 +39,17 @@ export function ApproachIndicator({
         RWY {approach.runway} {approach.code} ·{' '}
         <span data-testid="approach-distance">{formatDistance(approach.distance, units)}</span>
       </div>
-      <div className={assisting ? 'approach-assist on' : 'approach-assist'} data-testid="approach-assist">
-        {assisting ? (
-          `LANDING ASSIST · ${goingAround ? 'going around' : 'flying the approach'}`
-        ) : (
-          <>
-            <kbd>0</kbd> Landing assist
-          </>
-        )}
-      </div>
+      {(assisting || assistAvailable) && (
+        <div className={assisting ? 'approach-assist on' : 'approach-assist'} data-testid="approach-assist">
+          {assisting ? (
+            `LANDING ASSIST · ${goingAround ? 'going around' : 'flying the approach'}`
+          ) : (
+            <>
+              <kbd>0</kbd> Landing assist
+            </>
+          )}
+        </div>
+      )}
       <div className="approach-body">
         <div
           className="gs-scale"

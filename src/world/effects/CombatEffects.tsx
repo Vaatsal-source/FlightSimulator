@@ -7,6 +7,7 @@ import type { AircraftRenderState } from '../../simulation/types'
 import { soloSnapshot, useMultiplayerStore } from '../../state/multiplayerStore'
 import { useAir } from '../environment/airContext'
 import { projectileArt, projectileDisplayScale, TRAIL_START } from './projectileArt'
+import { loadMissileGeometry, MISSILE_LENGTH, MISSILE_TAIL } from './missileModel'
 import { spawnBlast } from './blast'
 import { PuffSystem } from './PuffSystem'
 import { HitBurst } from './HitBurst'
@@ -42,6 +43,21 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     mesh.count = 0
     return { geo, mat, mesh }
   }, [])
+  // The 3D missile model (public/models/missile.glb) replaces the painted stand-in once it has loaded.
+  const model = useMemo(() => ({ ready: false }), [])
+  useEffect(() => {
+    let live = true
+    void loadMissileGeometry().then((g) => {
+      if (!live || !g) return
+      const old = body.mesh.geometry
+      body.mesh.geometry = g
+      old.dispose()
+      model.ready = true
+    })
+    return () => {
+      live = false
+    }
+  }, [body, model])
   const st = useMemo(() => ({ back: new Vector3(), scale: new Vector3(), qo: new Quaternion(), dmg: 0, dmgAcc: 0, tp: -1, combatAt: null as unknown, m: new Matrix4(), q: new Quaternion(), pos: new Vector3(), dir: new Vector3(), acc: 0, tick: 0 }), [])
 
   useEffect(
@@ -129,7 +145,7 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     [sys, body],
   )
 
-  useFrame((_, rawDt) => {
+  useFrame(({ camera }, rawDt) => {
     if (renderState.frozen) return
     const dt = Math.min(rawDt, 0.05)
     sys.hit.update(renderState, sys, dt)
@@ -145,21 +161,31 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
         st.dir.set(m.dir.x, m.dir.y, m.dir.z)
         st.q.setFromUnitVectors(FORWARD, st.dir)
         const aircraft = getAircraft(m.displayAircraft ?? renderState.aircraftId)
-        const scale = projectileDisplayScale(aircraft.geometry.length)
-        // Retain a readable rear silhouette on smaller fighters.
-        const width = Math.sqrt(scale)
+        // A missile is small next to its launcher, and at range it shrinks to a few pixels: past about 450 m it is drawn larger in
+        // proportion to its distance (up to eight times), so it stays a visible dart on the approach, with a trail to match.
+        const dist = st.pos.distanceTo(camera.position)
+        const boost = Math.min(8, Math.max(1, dist / 450))
+        // The model is MISSILE_LENGTH long (nose to -Z), the painted stand-in has its own size: either way it is the same share of the launcher.
+        const length = aircraft.geometry.length * 0.44
+        const scale = model.ready ? (length / MISSILE_LENGTH) * boost : projectileDisplayScale(aircraft.geometry.length) * boost
+        // The model keeps its true proportions; the stand-in keeps a readable rear silhouette on smaller fighters.
+        const width = model.ready ? scale : Math.sqrt(scale)
         st.m.compose(st.pos, st.q, st.scale.set(width, width, scale))
         body.mesh.setMatrixAt(n++, st.m)
         if (emit) {
-          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -TRAIL_START * scale)
+          const tail = st.back.copy(st.pos).addScaledVector(st.dir, -(model.ready ? MISSILE_TAIL : TRAIL_START) * scale)
           sys.glow.spawn({
             x: tail.x, y: tail.y, z: tail.z, vx: 0, vy: 0, vz: 0,
             size0: 0.85 * width, size1: 0.45, life: 0.11, alpha: 0.72,
             color0: FLARE_WHITE, color1: FLARE_ORANGE,
           })
+          // A missile coming at you also wears a pulsing red glow that grows with its distance, so it can be picked out against the sky.
+          if (view.inbound && m.owner !== 'player') {
+            sys.glow.spawn({ x: st.pos.x, y: st.pos.y, z: st.pos.z, vx: 0, vy: 0, vz: 0, size0: 8 + dist * 0.016, size1: 4 + dist * 0.008, life: 0.07, alpha: 0.85, color0: FLARE_RED, color1: FLARE_ORANGE })
+          }
           sys.smoke.spawn({
             x: tail.x, y: tail.y, z: tail.z, vx: air.windX, vy: rnd(-1, 1), vz: air.windZ,
-            size0: 0.65 * width, size1: 9, life: 2.6, alpha: 0.32,
+            size0: 0.65 * width, size1: 9 * Math.sqrt(boost), life: 2.6, alpha: 0.32 + 0.1 * Math.min(1, boost / 4),
             color0: SMOKE_LIGHT, color1: SMOKE_GREY, drag: 0.7,
           })
         }

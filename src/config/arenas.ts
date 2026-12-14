@@ -57,6 +57,77 @@ export const COUNTRY_AIRPORTS: readonly AirportDef[] = [
   },
 ]
 
+/** The Domination maps' ground height at their airfields (m): the terrain is levelled to it round each of them. */
+export const DOMINATION_GROUND_M = 140
+/** The sea map's islands are low and flat, like Central (m above the sea). */
+export const DOMSEA_ISLAND_M = 12
+
+const mil = (id: string, code: string, name: string, x: number, z: number, elevation: number, headingDeg: number, length: number): AirportDef => ({
+  id,
+  code,
+  name,
+  class: 'military',
+  center: { x, z },
+  elevation,
+  runways: [{ headingDeg, length, width: 45 }],
+})
+
+/** Where the three airbases of every Domination map stand (two near a team's base, one between): the same on all three maps. */
+const SITE_SPOTS = [
+  { x: -8500, z: -4500, heading: 0 },
+  { x: 0, z: 3200, heading: 90 },
+  { x: 8500, z: -4500, heading: 0 },
+] as const
+
+/**
+ * Domination, land map: rolling country with two military bases, where the red and the blue team spawn, and three airbases between them
+ * that the teams fight to hold. The sites near each base are close to it; the third lies between the two.
+ */
+export const DOMINATION_AIRPORTS: readonly AirportDef[] = [
+  mil('redwing', 'FDRW', 'Redwing Air Base', -15000, 0, DOMINATION_GROUND_M, 90, 3200),
+  mil('bluecrest', 'FDBC', 'Bluecrest Air Base', 15000, 0, DOMINATION_GROUND_M, 270, 3200),
+  mil('alder', 'FDAL', 'Alder Airbase', SITE_SPOTS[0].x, SITE_SPOTS[0].z, DOMINATION_GROUND_M, SITE_SPOTS[0].heading, 2600),
+  mil('midway', 'FDMW', 'Midway Airbase', SITE_SPOTS[1].x, SITE_SPOTS[1].z, DOMINATION_GROUND_M, SITE_SPOTS[1].heading, 2600),
+  mil('cobalt', 'FDCB', 'Cobalt Airbase', SITE_SPOTS[2].x, SITE_SPOTS[2].z, DOMINATION_GROUND_M, SITE_SPOTS[2].heading, 2600),
+]
+
+/** Domination, sea map: open sea, a carrier for each team to launch from, and the three airbases on small islands. (The carriers are in carrier.ts.) */
+export const DOMSEA_AIRPORTS: readonly AirportDef[] = [
+  mil('isle-alpha', 'FSIA', 'Alpha Island Airbase', SITE_SPOTS[0].x, SITE_SPOTS[0].z, DOMSEA_ISLAND_M, SITE_SPOTS[0].heading, 2600),
+  mil('isle-bravo', 'FSIB', 'Bravo Island Airbase', SITE_SPOTS[1].x, SITE_SPOTS[1].z, DOMSEA_ISLAND_M, SITE_SPOTS[1].heading, 2600),
+  mil('isle-charlie', 'FSIC', 'Charlie Island Airbase', SITE_SPOTS[2].x, SITE_SPOTS[2].z, DOMSEA_ISLAND_M, SITE_SPOTS[2].heading, 2600),
+]
+
+/** Domination, city map: a flat plain covered in towers and blocks, with the two bases and the three airbases set into it. */
+export const DOMCITY_AIRPORTS: readonly AirportDef[] = [
+  mil('redmont', 'FKRM', 'Redmont Air Base', -15000, 0, URBAN_GROUND_M, 90, 3200),
+  mil('bluemont', 'FKBM', 'Bluemont Air Base', 15000, 0, URBAN_GROUND_M, 270, 3200),
+  mil('skyline', 'FKSL', 'Skyline Airbase', SITE_SPOTS[0].x, SITE_SPOTS[0].z, URBAN_GROUND_M, SITE_SPOTS[0].heading, 2600),
+  mil('downtown', 'FKDT', 'Downtown Airbase', SITE_SPOTS[1].x, SITE_SPOTS[1].z, URBAN_GROUND_M, SITE_SPOTS[1].heading, 2600),
+  mil('uptown', 'FKUT', 'Uptown Airbase', SITE_SPOTS[2].x, SITE_SPOTS[2].z, URBAN_GROUND_M, SITE_SPOTS[2].heading, 2600),
+]
+
+/**
+ * The city map's cities: a grid of them over the whole play zone (and a little beyond it), none on an airfield, so wherever a pilot looks
+ * there are towers and blocks and the horizon is never empty.
+ */
+export const DOMCITY_CITIES: readonly CitySite[] = (() => {
+  const out: CitySite[] = []
+  const step = 4200
+  let n = 0
+  for (let gx = -26000; gx <= 26000; gx += step) {
+    for (let gz = -26000; gz <= 26000; gz += step) {
+      n++
+      // A little jitter, so the grid does not look like one.
+      const x = gx + ((n * 7919) % 600) - 300
+      const z = gz + ((n * 104729) % 600) - 300
+      if (DOMCITY_AIRPORTS.some((a) => Math.hypot(x - a.center.x, z - a.center.z) < 4500)) continue
+      out.push({ x, z, yaw: ((n * 37) % 100) / 100, blocks: 19, pitch: 150, lot: 118, tall: 1.2 + ((n * 13) % 8) / 10 })
+    }
+  }
+  return out
+})()
+
 /** The urban arena's cities: one huge city round the airport, and more beyond it, so the horizon is never empty. */
 export const URBAN_CITIES: readonly CitySite[] = [
   { x: 0, z: -2200, yaw: 0.05, blocks: 27, pitch: 150, lot: 118, tall: 1.9 },

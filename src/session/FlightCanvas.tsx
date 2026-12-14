@@ -6,6 +6,7 @@ import { FlightAudio } from '../audio/FlightAudio'
 import { QUALITY_PROFILES } from '../config/quality'
 import { WIND_SETTINGS } from '../game/wind'
 import { liftSunFor } from '../simulation/lift'
+import { isBound } from '../input/bindings'
 import { KeyboardControls } from '../input/keyboard'
 import { useGameStore } from '../state/gameStore'
 import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multiplayerStore'
@@ -113,7 +114,7 @@ export function FlightCanvas() {
   useEffect(() => {
     // Online uses the multiplayer start; after a lost connection (flying solo) back to the usual line-up.
     const online = inMultiplayer()
-    session.setMultiplayerStart(online)
+    session.setMultiplayerStart(online, online ? useMultiplayerStore.getState().slot : 0)
     session.setJob(mode === 'job' ? useGameStore.getState().job : null)
     session.reset(mode, { airportId, runwayEnd })
     // Multiplayer: every (re)spawn restarts the server's collision grace window.
@@ -122,10 +123,13 @@ export function FlightCanvas() {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }, [session, mode, flightId, airportId, runwayEnd])
 
-  // Career flights (missions and races) have weather that changes as you fly; the player's own setting is put back afterwards.
+  // Career flights (missions and races), and any flight with Dynamic weather switched on, have weather that changes as you fly; the
+  // player's own setting is put back afterwards. Not in the shared online skies, where everyone sees the same weather.
+  const dynamicWeather = useGameStore((s) => s.settings.dynamicWeather)
   useEffect(() => {
     const job = useGameStore.getState().job
-    if (mode !== 'job' || !(job?.mission || job?.race)) return
+    const career = mode === 'job' && !!(job?.mission || job?.race)
+    if (!career && !(dynamicWeather && !inMultiplayer())) return
     const original = useGameStore.getState().settings.weather
     const timer = window.setInterval(() => {
       const now = useGameStore.getState().settings.weather
@@ -135,7 +139,7 @@ export function FlightCanvas() {
       window.clearInterval(timer)
       useGameStore.getState().updateSettings({ weather: original })
     }
-  }, [mode, flightId])
+  }, [mode, flightId, dynamicWeather])
 
   useEffect(() => {
     session.keyboard.invertPitch = invertPitch
@@ -156,7 +160,7 @@ export function FlightCanvas() {
         return
       }
       const mp = useMultiplayerStore.getState()
-      if (e.code === 'ShiftLeft' && mp.mode === 'dogfight' && (mp.status === 'inSky' || mp.status === 'reconnecting')) return
+      if (isBound('fireGuns', e.code) && mp.mode === 'dogfight' && (mp.status === 'inSky' || mp.status === 'reconnecting')) return
       session.keyboard.keyDown(e.code, e.repeat, e.shiftKey)
       e.preventDefault()
     }

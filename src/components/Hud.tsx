@@ -7,6 +7,7 @@ import { useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
 import { useStrikeStore } from '../state/strikeStore'
 import { ApproachIndicator } from './Approach'
+import { useAutopilotAllowed } from '../state/automation'
 import { AtcPanel } from './AtcPanel'
 import { CoachPanel } from './Coach'
 import { formatAltitude, formatDistance, formatSpeed, formatTime, formatVerticalSpeed } from './format'
@@ -81,6 +82,7 @@ function RadarWarning({ radar, agl, position, units }: { radar: NonNullable<Chal
 
 export function Hud() {
   const t = useTelemetry()
+  const autopilotAllowed = useAutopilotAllowed()
   const units = useGameStore((s) => s.settings.units)
   const strike = useStrikeStore((s) => s.range)
   const cameraMode = useGameStore((s) => s.cameraMode)
@@ -291,7 +293,7 @@ export function Hud() {
 
       <HeadingTape heading={t.headingDeg} />
 
-      {nav.approach && <ApproachIndicator approach={nav.approach} units={units} assisting={assist !== null} goingAround={assist?.goingAround ?? false} />}
+      {nav.approach && <ApproachIndicator approach={nav.approach} units={units} assisting={assist !== null} goingAround={assist?.goingAround ?? false} assistAvailable={autopilotAllowed} />}
 
       <div className="hud-box hud-left">
         <div className="hud-label">AIRSPEED</div>

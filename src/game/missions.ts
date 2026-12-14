@@ -15,7 +15,7 @@ export type MissionStage =
   /** Land and stop at the airport. With `gate`, the mission goes on to the stand: taxi in, park, and deplane at the gate. */
   | { type: 'land'; airportId: string; label: string; gate?: boolean }
   /** Fly within `radius` of the point, at most `maxAgl` above the ground, for `dwell` seconds. */
-  | { type: 'reach'; x: number; z: number; radius: number; maxAgl: number; dwell: number; label: string; ship?: number }
+  | { type: 'reach'; x: number; z: number; radius: number; maxAgl: number; dwell: number; label: string; ship?: number; /** Aerial refuelling: the receiver is only fed inside this height window (m above the ground) and speed band (m/s). */ contact?: { minAgl: number; minSpeed: number; maxSpeed: number } }
   /** Destroy the range target at the point with the practice munitions (key U). */
   | { type: 'strike'; x: number; z: number; label: string }
 
@@ -34,6 +34,8 @@ export interface MissionPlan {
   gate?: boolean
   /** A free-flight task: no time limit, less XP, and it can be forfeited. */
   free?: boolean
+  /** A gate-to-gate task begun on the ground at the airport: where the aircraft stands (it taxis to the stand first). */
+  fromHere?: { x: number; z: number; headingDeg: number }
   /** Recon: radar sites watching the route, and the height above the ground (m) to stay under to keep out of their sight. */
   radars?: { x: number; z: number; range: number }[]
   ceiling?: number
@@ -53,6 +55,7 @@ export const MISSION_LABEL: Record<MissionKind, string> = {
   airPatrol: 'Combat air patrol',
   strikeRun: 'Strike run',
   recon: 'Low-level recon',
+  aerialRefuel: 'Aerial refuelling',
 }
 
 const AIRLINERS: AircraftId[] = ['a220', 'a320', 'a350']
@@ -91,7 +94,7 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'perlan':
       return ['soaring', 'aerialSurvey']
     case 'c17':
-      return ['searchRescue', 'firefighting', 'remoteCargo']
+      return ['searchRescue', 'firefighting', 'remoteCargo', 'aerialRefuel']
     case 'global8000':
       return ['medevac', 'vipCharter', 'gatePassenger']
     case 'a220':
@@ -102,7 +105,7 @@ export function missionKindsFor(id: AircraftId): MissionKind[] {
     case 'c130':
     case 'c5':
     case 'il76':
-      return ['searchRescue', 'firefighting', 'remoteCargo']
+      return ['searchRescue', 'firefighting', 'remoteCargo', 'aerialRefuel']
     // The extra airliners: every airline service, gate to gate included (they have a door, a loadsheet and a stand like the others).
     case 'crj900':
     case 'atr72':
@@ -310,6 +313,31 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     plan = { title: `Strike run from ${from.name}`, briefing: 'Fly out to the bombing range and destroy the target with your practice munitions (U to release, four carried), then return to base.', comfort: 0, urgency: 0.6 }
     payload = 'Range strike'
     slack = 1.9
+  } else if (kind === 'aerialRefuel') {
+    // The heavy aircraft is the tanker: fly out to two refuelling tracks and hold formation with the receiver (steady height and speed,
+    // inside the track) while it takes its fuel, then come home.
+    const cruise = jobCruiseSpeed(aircraftId)
+    const a = around(from.center, 18_000 + rng() * 9000, rng)
+    const b = around(a, 14_000 + rng() * 6000, rng)
+    const contact = { minAgl: 2800, minSpeed: Math.round(cruise * 0.8), maxSpeed: Math.round(cruise * 1.2) }
+    const track = (p: { x: number; z: number }, n: number, who: string): MissionStage => ({
+      type: 'reach',
+      ...p,
+      radius: 1800,
+      maxAgl: 4600,
+      dwell: 60,
+      contact,
+      label: `Refuelling track ${n}: hold formation with the ${who} while it takes fuel`,
+    })
+    stages = [track(a, 1, pick(['F-16', 'F/A-18', 'Eurofighter'], rng)), track(b, 2, pick(['Rafale', 'F-35', 'Mirage 2000'], rng)), { type: 'land', airportId: from.id, label: `Land back at ${from.name}` }]
+    plan = {
+      title: `Air refuelling out of ${from.name}`,
+      briefing: `You are the tanker. Fly out to two refuelling tracks and hold steady inside each (between ${contact.minAgl} and 4,600 m above the ground, ${Math.round(contact.minSpeed * 1.944)} to ${Math.round(contact.maxSpeed * 1.944)} knots) for a full minute while the receiver takes its fuel. Fly smoothly, then land back at base.`,
+      comfort: 0.5,
+      urgency: 0.3,
+    }
+    payload = 'Fuel for the receivers'
+    slack = 1.7
   } else if (kind === 'recon') {
     // Two photo points out past a ring of radar sites. The pilot stays under the ceiling to slip under their coverage.
     const a = around(from.center, 22_000 + rng() * 8000, rng)
@@ -357,7 +385,7 @@ export function buildMission(kind: MissionKind, aircraftId: AircraftId, from: Ai
     payload,
     distance: Math.round(pathLength(from.center, stages)),
     // The gate work at both ends (boarding, pushback, engine start, the taxi, the taxi in and deplaning) takes a good twenty minutes.
-    timeLimit: timeLimitFor(aircraftId, from, stages, slack) + (kind === 'gatePassenger' ? 1500 : 0),
+    timeLimit: timeLimitFor(aircraftId, from, stages, slack) + (kind === 'gatePassenger' ? 1500 : 0) + (kind === 'aerialRefuel' ? 420 : 0),
     mission: { kind, id, stages, ...plan },
   }
 }
@@ -386,17 +414,31 @@ export function generateMissionBoard(aircraftId: AircraftId, fromId: string, see
   return out
 }
 
-/** A free-flight gate-to-gate task from this airport (no time limit; the same flight as the career mission), or null if it has no gates. */
-export function generateGateTask(aircraftId: AircraftId, fromId: string, seed: number): Job | null {
-  if (!missionKindsFor(aircraftId).includes('gatePassenger')) return null
+/**
+ * The tasks on offer to a free-flight pilot stopped at `fromId`: the same missions as the career board for this aircraft (medevac,
+ * cargo, charters, gate to gate, refuelling...), but with no time limit, less XP and a Forfeit button. A gate-to-gate flight started by a pilot
+ * who is already on the ground at the field begins where the aircraft stands (`here`): taxi to the jet bridge, board, then the usual departure.
+ */
+export function generateFreeTasks(aircraftId: AircraftId, fromId: string, seed: number, here?: { x: number; z: number; headingDeg: number }): Job[] {
   const from = getAirport(fromId)
-  if (from.class !== 'international' && from.class !== 'regional') return null
-  let s = (seed * 2654435761 + 12345) >>> 0
-  const rng = () => {
-    s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0
-    return (s >>> 8) / 16777216
+  const out: Job[] = []
+  for (const kind of missionKindsFor(aircraftId)) {
+    let s = (seed * 2654435761 + kind.length * 977 + 12345) >>> 0
+    const rng = () => {
+      s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0
+      return (s >>> 8) / 16777216
+    }
+    const job = buildMission(kind, aircraftId, from, rng, seed)
+    // A task begins here: a mission that would start somewhere else (an air base, a seaport) is not offered.
+    if (!job || job.fromId !== fromId) continue
+    const plan = { ...job.mission!, id: `free-${job.mission!.id}`, free: true, ...(kind === 'gatePassenger' && here ? { fromHere: here } : {}) }
+    // The runway end the aircraft is lined up with (or nearest to): the taxi in and the later take-off use it.
+    let fromEnd = job.fromEnd
+    if (plan.fromHere) {
+      const off = (h: number) => Math.abs(((h - plan.fromHere!.headingDeg + 540) % 360) - 180)
+      fromEnd = [...runwayEnds(from)].sort((p, q) => off(p.headingDeg) - off(q.headingDeg))[0].designator
+    }
+    out.push({ ...job, fromEnd, id: `free-${job.id}`, timeLimit: 86_400, mission: plan })
   }
-  const job = buildMission('gatePassenger', aircraftId, from, rng, seed)
-  if (!job || job.fromId !== fromId) return null
-  return { ...job, id: `free-${job.id}`, timeLimit: 86_400, mission: { ...job.mission!, id: `free-${job.mission!.id}`, free: true } }
+  return out
 }

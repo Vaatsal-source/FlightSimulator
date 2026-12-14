@@ -111,6 +111,8 @@ export interface BuildingPlacement {
 export interface AirportPlan {
   airport: AirportDef
   pavement: PavementPatch[]
+  /** Rounded corners where the connectors meet the runways and the taxiway: paving polygons, local frame, y and colour of a connector. */
+  fillets: { pts: { x: number; z: number }[]; y: number; color: Rgb }[]
   markings: MarkingQuad[]
   designators: DesignatorPlacement[]
   lights: LightPlacement[]
@@ -407,6 +409,13 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
     ...lay.connectors.map((c) => pav('connector', c, Y_CONNECTOR, [0.2, 0.2, 0.21])),
     ...lay.runways.map((r) => pav('runway', r, Y_RUNWAY, [0.13, 0.13, 0.14])),
   ]
+  const filletColor: Rgb = [0.2, 0.2, 0.21]
+  const fillets = lay.fillets.map((poly) => ({
+    // Wound the way the paving quads are (clockwise seen from above in this frame), so they face up.
+    pts: poly.map((q) => rectLocal(rr, { cx: q.x, cz: q.z, headingDeg: 0, length: 0, width: 0 })),
+    y: Y_CONNECTOR + 0.004,
+    color: filletColor,
+  }))
   const markings: MarkingQuad[] = []
   const designators: DesignatorPlacement[] = []
   const lights: LightPlacement[] = []
@@ -448,5 +457,5 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
   const windsock = { x: -(rr.width / 2 + 70), z: rr.length / 2 - 250 }
   const detail = buildAirportDetail(a, buildings)
   lights.push(...detail.lights)
-  return { airport: a, pavement, markings, designators, lights, papi, buildings, windsock, detail }
+  return { airport: a, pavement, fillets, markings, designators, lights, papi, buildings, windsock, detail }
 }

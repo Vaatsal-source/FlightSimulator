@@ -13,6 +13,7 @@ import {
   type RaceSetup,
   type ServerMessage,
   type SpawnPick,
+  type Team,
   type SkyMode,
 } from './protocol'
 import type { AircraftId } from '../config/aircraftCatalog'
@@ -53,6 +54,14 @@ export interface Hello {
   room?: string
   /** The runway the pilot starts from (a dogfight keeps two pilots off one runway). */
   spawn?: SpawnPick
+  /** A new private dogfight room's kill limit (0 = none); ignored when the room already exists. */
+  kills?: number
+  /** Teamed dogfight: join the teamed sky, on this team. */
+  teams?: boolean
+  team?: Team
+  /** Domination: the airbase-holding mode (it is teamed too). */
+  domination?: boolean
+  dominationMap?: 'land' | 'sea' | 'city'
   /** Gives a fresh sign-in token for every (re)connect (they expire): the server needs it for the race and the dogfight. */
   getToken?: () => Promise<string | null>
 }
@@ -162,7 +171,7 @@ export class MultiplayerClient {
       const h = this.hello!
       const hello = (token: string | null) => {
         if (this.socket !== s) return
-        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(token ? { token } : {}) })
+        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(h.kills !== undefined ? { kills: h.kills } : {}), ...(h.domination ? { domination: true, ...(h.dominationMap ? { dominationMap: h.dominationMap } : {}) } : {}), ...(h.teams ? { teams: true } : {}), ...(h.teams && h.team ? { team: h.team } : {}), ...(token ? { token } : {}) })
       }
       if (h.getToken) void h.getToken().then(hello, () => hello(null))
       else hello(null)

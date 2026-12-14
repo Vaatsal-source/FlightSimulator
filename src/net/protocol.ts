@@ -26,6 +26,8 @@ export const SERVER_TICK_HZ = 20
 export const LEADERBOARD_HZ = 1
 /** Seconds after joining or respawning during which a player cannot collide. */
 export const SPAWN_GRACE_S = 3
+/** Dogfight: a pilot who respawns in the middle of a match cannot be locked, shot or collided with for this long (s). */
+export const DOGFIGHT_RESPAWN_GRACE_S = 15
 export const RESPAWN_LOCK_PAUSE_S = 15
 export const MISSILE_SPEED = 650
 
@@ -51,12 +53,26 @@ export interface PoseData {
   crashed: boolean
 }
 
+/** The two teams of a teamed dogfight. */
+export type Team = 'red' | 'blue'
+export const TEAMS: readonly Team[] = ['red', 'blue']
+
+/** Domination: where the three airbases stand, and each team's points. */
+export interface DominationView {
+  sites: { id: string; owner: Team | null; red: number; blue: number; contested: boolean; active: boolean; locked: boolean }[]
+  points: { red: number; blue: number }
+  /** Points that win the match. */
+  target: number
+}
+
 export interface RosterEntry {
   id: PlayerId
   name: string
   aircraftId: AircraftId
   /** Dogfight: the runway this pilot starts from (so a respawn can pick another one). */
   spawn?: SpawnPick
+  /** Teamed dogfight: the pilot's team. */
+  team?: Team
 }
 
 export interface LeaderboardEntry {
@@ -96,13 +112,21 @@ export const RACE_PHASES: readonly RacePhase[] = ['waiting', 'countdown', 'racin
 /** Online race rooms: a timed room has a clock to beat, a ranked one is scored by place; the difficulty sizes the pylons (and the clock). */
 export type RaceRoomMode = 'timed' | 'ranked'
 export type RaceRoomDifficulty = 'easy' | 'normal' | 'hard'
+export type RaceRoomLength = 'small' | 'normal' | 'large'
 export interface RaceSetup {
   mode: RaceRoomMode
   difficulty: RaceRoomDifficulty
+  /** How spread out the pylons are. */
+  length: RaceRoomLength
+  /** Where the race starts: every aircraft takes off from this runway end (the room creator chooses it). */
+  airportId: string
+  /** A runway end designator of that airport; '' means its first end. */
+  runwayEnd: string
 }
 export const RACE_ROOM_MODES: readonly RaceRoomMode[] = ['timed', 'ranked']
 export const RACE_ROOM_DIFFICULTIES: readonly RaceRoomDifficulty[] = ['easy', 'normal', 'hard']
-export const DEFAULT_RACE_SETUP: RaceSetup = { mode: 'ranked', difficulty: 'normal' }
+export const RACE_ROOM_LENGTHS: readonly RaceRoomLength[] = ['small', 'normal', 'large']
+export const DEFAULT_RACE_SETUP: RaceSetup = { mode: 'ranked', difficulty: 'normal', length: 'normal', airportId: 'central', runwayEnd: '' }
 
 export interface CombatEntry {
   id: PlayerId
@@ -139,6 +163,10 @@ export const SKY_MODES: readonly SkyMode[] = ['free', 'race', 'dogfight']
 export const MAX_TOKEN_CHARS = 2048
 /** Kills that win a dogfight match. */
 export const DOGFIGHT_KILL_TARGET = 10
+/** The most kills a private room can ask for (0 means no limit at all). */
+export const MAX_KILL_LIMIT = 100
+/** The choices offered when a private dogfight room is made (0 = no limit). */
+export const KILL_LIMIT_CHOICES: readonly number[] = [5, 10, 15, 20, 25, 50, 0]
 /** Gun damage per hit out of 100 health. */
 export const GUN_DAMAGE = 12
 
@@ -154,7 +182,7 @@ export const cleanRoomCode = (x: unknown): string | null => (typeof x === 'strin
 
 export type ClientMessage =
   | { t: 'ready'; ready: boolean }
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; token?: string }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; team?: Team; domination?: boolean; dominationMap?: 'land' | 'sea' | 'city'; token?: string }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
   /** Dogfight: launch a missile (guided when the server says this pilot has a lock). */
@@ -164,7 +192,7 @@ export type ClientMessage =
   | ({ t: 'pose'; seq: number } & PoseData)
   | { t: 'respawn'; spawn?: SpawnPick }
 
-export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT' | 'NAME_TAKEN' | 'RUNWAY_TAKEN'
+export type ErrorCode = 'SERVER_FULL' | 'RATE_LIMITED' | 'BAD_MESSAGE' | 'VERSION_MISMATCH' | 'NOT_JOINED' | 'AUTH_REQUIRED' | 'WRONG_AIRCRAFT' | 'NAME_TAKEN' | 'RUNWAY_TAKEN' | 'RACE_STARTED'
 
 export const ERROR_CODES: readonly ErrorCode[] = [
   'SERVER_FULL',
@@ -176,10 +204,11 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   'WRONG_AIRCRAFT',
   'NAME_TAKEN',
   'RUNWAY_TAKEN',
+  'RACE_STARTED',
 ]
 
 export type ServerMessage =
-  | { t: 'welcome'; id: PlayerId }
+  | { t: 'welcome'; id: PlayerId; /** Race: where this pilot lines up on the grid (0 = the front), and the room's setup (so a pilot who joined by code starts from its runway). */ slot?: number; race?: RaceSetup }
   | { t: 'roster'; players: RosterEntry[] }
   | { t: 'snapshot'; time: number; players: ({ id: PlayerId } & PoseData)[] }
   | { t: 'collision'; a: PlayerId; b: PlayerId }
@@ -187,7 +216,7 @@ export type ServerMessage =
   /** Race: how far each pilot has got through the gates, and the finishing order. */
   | { t: 'race'; round: number; gates: number; setup: RaceSetup; phase: RacePhase; countdownMs: number | null; entries: RaceEntry[] }
   /** Dogfight: health, kills and deaths of everyone, the kills that win, and who has won (null while the match runs). */
-  | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[] }
+  | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[]; teamKills?: { red: number; blue: number }; winnerTeam?: Team | null; domination?: DominationView }
   /** Dogfight: a burst hit `target`; `killed` when it was their last health. */
   | { t: 'hit'; by: PlayerId; target: PlayerId; health: number; killed: boolean; weapon?: 'gun' | 'missile' }
   /** Dogfight, to one pilot: their lock (0..1, on `target`), the strongest lock on them, a missile after them, and their ammunition. */
@@ -273,7 +302,11 @@ export function parseRaceSetup(x: unknown): RaceSetup | null {
   if (!isObj(x)) return null
   const mode = (RACE_ROOM_MODES as readonly unknown[]).includes(x.mode) ? (x.mode as RaceRoomMode) : null
   const difficulty = (RACE_ROOM_DIFFICULTIES as readonly unknown[]).includes(x.difficulty) ? (x.difficulty as RaceRoomDifficulty) : null
-  return mode && difficulty ? { mode, difficulty } : null
+  // Older clients and servers know only the mode and the difficulty: the length, the airport and the runway then take their defaults.
+  const length = x.length === undefined ? 'normal' : (RACE_ROOM_LENGTHS as readonly unknown[]).includes(x.length) ? (x.length as RaceRoomLength) : null
+  const airportId = x.airportId === undefined ? DEFAULT_RACE_SETUP.airportId : typeof x.airportId === 'string' && x.airportId.length <= 32 ? x.airportId : null
+  const runwayEnd = x.runwayEnd === undefined ? '' : typeof x.runwayEnd === 'string' && x.runwayEnd.length <= 4 ? x.runwayEnd : null
+  return mode && difficulty && length && airportId !== null && runwayEnd !== null ? { mode, difficulty, length, airportId, runwayEnd } : null
 }
 
 export function parseClientMessage(raw: string): ClientMessage | null {
@@ -296,7 +329,17 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         if (!isObj(sp) || typeof sp.airportId !== 'string' || typeof sp.runwayEnd !== 'string' || sp.airportId.length > 32 || sp.runwayEnd.length > 4) return null
         spawn = { airportId: sp.airportId, runwayEnd: sp.runwayEnd }
       }
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
+      // A private dogfight room's kill limit, as its creator chose it (0 = no limit); only the pilot who makes the room is heard.
+      let kills: number | undefined
+      if (x.kills !== undefined) {
+        if (!int(x.kills, 0, MAX_KILL_LIMIT)) return null
+        kills = x.kills as number
+      }
+      // Teamed dogfight: the sky is the teamed one, and the pilot's team of choice (the server fills in a side when none is given).
+      if (x.teams !== undefined && typeof x.teams !== 'boolean') return null
+      if (x.team !== undefined && !(TEAMS as readonly unknown[]).includes(x.team)) return null
+      if (x.dominationMap !== undefined && !['land', 'sea', 'city'].includes(x.dominationMap as string)) return null
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as 'land' | 'sea' | 'city' } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
     }
     case 'ready':
       return typeof x.ready === 'boolean' ? { t: 'ready', ready: x.ready } : null
@@ -339,14 +382,16 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (!x) return null
   switch (x.t) {
     case 'welcome':
-      return playerId(x.id) ? { t: 'welcome', id: x.id } : null
+      if (!playerId(x.id)) return null
+      return { t: 'welcome', id: x.id, ...(int(x.slot, 0, MAX_PLAYERS) ? { slot: x.slot as number } : {}), ...(x.race !== undefined && parseRaceSetup(x.race) ? { race: parseRaceSetup(x.race)! } : {}) }
     case 'roster': {
       const players = list(x.players, MAX_PLAYERS, (e) => {
         if (!isObj(e) || !playerId(e.id) || !aircraft(e.aircraftId)) return null
         const name = cleanName(e.name)
         const sp = e.spawn
         const spawn = isObj(sp) && typeof sp.airportId === 'string' && typeof sp.runwayEnd === 'string' && sp.airportId.length <= 32 && sp.runwayEnd.length <= 4 ? { spawn: { airportId: sp.airportId, runwayEnd: sp.runwayEnd } } : {}
-        return name ? { id: e.id, name, aircraftId: e.aircraftId, ...spawn } : null
+        const team = (TEAMS as readonly unknown[]).includes(e.team) ? { team: e.team as Team } : {}
+        return name ? { id: e.id, name, aircraftId: e.aircraftId, ...spawn, ...team } : null
       })
       return players ? { t: 'roster', players } : null
     }
@@ -400,8 +445,22 @@ export function parseServerMessage(raw: string): ServerMessage | null {
           ? { id: e.id, kills: e.kills, deaths: e.deaths, health: e.health }
           : null,
       )
-      if (!entries || !int(x.target, 1, 1000) || (x.winner !== null && !playerId(x.winner))) return null
-      return { t: 'combat', target: x.target, winner: x.winner, entries }
+      if (!entries || !int(x.target, 0, 1000) || (x.winner !== null && !playerId(x.winner))) return null
+      const tk = x.teamKills
+      const teamKills = isObj(tk) && int(tk.red, 0, 1e6) && int(tk.blue, 0, 1e6) ? { teamKills: { red: tk.red as number, blue: tk.blue as number } } : {}
+      const winnerTeam = x.winnerTeam === null || (TEAMS as readonly unknown[]).includes(x.winnerTeam) ? { winnerTeam: x.winnerTeam as Team | null } : {}
+      const dv = x.domination
+      const domination =
+        isObj(dv) && isObj(dv.points) && int(dv.points.red, 0, 1e6) && int(dv.points.blue, 0, 1e6) && int(dv.target, 1, 1e6) && Array.isArray(dv.sites) && dv.sites.length <= 8
+          ? {
+              domination: {
+                points: { red: dv.points.red as number, blue: dv.points.blue as number },
+                target: dv.target as number,
+                sites: (dv.sites as unknown[]).flatMap((s) => (isObj(s) && typeof s.id === 'string' && num(s.red, 0, 1) && num(s.blue, 0, 1) ? [{ id: s.id, owner: (TEAMS as readonly unknown[]).includes(s.owner) ? (s.owner as Team) : null, red: s.red as number, blue: s.blue as number, contested: s.contested === true, active: s.active === true, locked: s.locked === true }] : [])),
+              },
+            }
+          : {}
+      return { t: 'combat', target: x.target, winner: x.winner, entries, ...teamKills, ...winnerTeam, ...domination }
     }
     case 'hit':
       if (!playerId(x.by) || !playerId(x.target) || !num(x.health, 0, 100) || !bool(x.killed)) return null

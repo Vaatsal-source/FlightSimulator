@@ -1,3 +1,6 @@
 {
-  "rewrites": [{ "source": "/neon-auth/:path*", "destination": "/api/neon-auth?path=:path*" }]
+  "rewrites": [
+    { "source": "/neon-auth/:path*", "destination": "/api/neon-auth?path=:path*" },
+    { "source": "/((?!api/|neon-auth/|assets/|models/|audio/|.*\\..*).*)", "destination": "/index.html" }
+  ]
 }

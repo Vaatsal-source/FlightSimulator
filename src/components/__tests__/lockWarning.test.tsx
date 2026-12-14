@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as sounds from '../../audio/combatSounds'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { useMultiplayerStore } from '../../state/multiplayerStore'
 import { emitCombat } from '../../state/combatFx'
@@ -46,5 +47,35 @@ describe('your lock-on reticle', () => {
     act(() => emitCombat({ kind: 'launchMine' }))
     setView({ lock: 0 })
     expect(screen.getByRole('status').textContent).toBe('Launched')
+  })
+})
+
+describe('the warning colours and the missile alarm', () => {
+  it('a lock is orange; a missile on the trail is the bigger red warning, and it beeps four times a second until it is gone', () => {
+    vi.useFakeTimers()
+    const play = vi.spyOn(sounds, 'playCombatSound').mockImplementation(() => {})
+    setView({ tracked: 1 })
+    const { rerender } = render(<LockWarning />)
+    expect(screen.getByRole('alert').className).toMatch(/\blocked\b/)
+    expect(screen.getByRole('alert').className).not.toMatch(/inbound/)
+    expect(play).not.toHaveBeenCalled()
+    setView({ tracked: 1, inbound: true })
+    rerender(<LockWarning />)
+    expect(screen.getByRole('alert').className).toMatch(/\binbound\b/)
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    const beeps = play.mock.calls.filter((c) => c[0] === 'warning').length
+    expect(beeps).toBeGreaterThanOrEqual(8)
+    // The missile hit or lost the trail: the beeping stops.
+    setView({ tracked: 0, inbound: false })
+    rerender(<LockWarning />)
+    play.mockClear()
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(play).not.toHaveBeenCalled()
+    vi.useRealTimers()
+    play.mockRestore()
   })
 })

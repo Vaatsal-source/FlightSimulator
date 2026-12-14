@@ -16,6 +16,8 @@
 import { createServer, type Server } from 'node:http'
 import { isIP } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
+import type { DominationMapId } from '../src/game/domination'
+import { normaliseRaceSetup } from '../src/game/races'
 import { encode, MAX_MESSAGE_BYTES, SERVER_TICK_HZ } from '../src/net/protocol'
 import { createApi } from './api'
 import { FileStore, MemoryStore, NameTakenError, type PlayerStore } from './store'
@@ -92,44 +94,56 @@ export class SkyHub {
     this.skies = {
       free: new SkyServer({ mode: 'free', verifyToken: verify, tokenRefused, nameReserved }),
       race: new SkyServer({ mode: 'race', verifyToken: verify, tokenRefused, nameReserved }),
-      dogfight: new SkyServer({ mode: 'dogfight', verifyToken: verify, tokenRefused, nameReserved }),
+      // The public dogfight has no kill limit: it is one running leaderboard. Private rooms get the limit their creator chose.
+      dogfight: new SkyServer({ mode: 'dogfight', killTarget: 0, verifyToken: verify, tokenRefused, nameReserved }),
     }
     this.makeRaceRoom = (race) => new SkyServer({ mode: 'race', race, verifyToken: verify, tokenRefused, nameReserved })
-    this.makePrivateRoom = (mode, race) => new SkyServer({ mode, ...(race ? { race } : {}), verifyToken: verify, tokenRefused, nameReserved })
+    this.teamSky = new SkyServer({ mode: 'dogfight', teams: true, killTarget: 0, verifyToken: verify, tokenRefused, nameReserved })
+    const mk = (domination: DominationMapId) => new SkyServer({ mode: 'dogfight', domination, verifyToken: verify, tokenRefused, nameReserved })
+    this.dominationSkies = { land: mk('land'), sea: mk('sea'), city: mk('city') }
+    this.makePrivateRoom = (mode, race, killTarget, teams, domination) => new SkyServer({ mode, ...(race ? { race } : {}), ...(killTarget !== undefined ? { killTarget } : {}), ...(teams ? { teams: true } : {}), ...(domination ? { domination } : {}), verifyToken: verify, tokenRefused, nameReserved })
   }
 
   /** The other race rooms (a mode and a difficulty each), made when the first pilot asks for one; the default room is skies.race. */
-  private readonly raceRooms = new Map<string, SkyServer>()
+  private readonly raceRooms = new Map<string, { sky: SkyServer; emptySince: number | null }>()
   private readonly makeRaceRoom: (race: RaceSetup) => SkyServer
-  private readonly makePrivateRoom: (mode: SkyMode, race?: RaceSetup) => SkyServer
+  /** The public teamed dogfight (two teams, no kill limit). */
+  private readonly teamSky: SkyServer
+  /** The public Domination skies, one for each map. */
+  private readonly dominationSkies: Record<DominationMapId, SkyServer>
+  private readonly makePrivateRoom: (mode: SkyMode, race?: RaceSetup, killTarget?: number, teams?: boolean, domination?: DominationMapId) => SkyServer
 
   /** Private rooms, made when the first pilot with a code arrives and dropped a minute after the last one leaves. */
   private readonly privateRooms = new Map<string, { sky: SkyServer; emptySince: number | null }>()
 
-  private privateSky(mode: SkyMode, race: RaceSetup | undefined, room: string): SkyServer | null {
-    const key = `${mode}:${mode === 'race' && race ? `${race.mode}:${race.difficulty}` : ''}:${room}`
+  private privateSky(mode: SkyMode, race: RaceSetup | undefined, room: string, kills?: number, teams = false, domination?: DominationMapId): SkyServer | null {
+    // The code alone names a private room: a pilot who types it joins that room whatever setup they had chosen (the creator's counts).
+    const key = `${mode}${domination ? `+dom-${domination}` : teams ? '+teams' : ''}:${room}`
     let entry = this.privateRooms.get(key)
     if (!entry) {
       if (this.privateRooms.size >= MAX_PRIVATE_ROOMS) return null
-      entry = { sky: this.makePrivateRoom(mode, mode === 'race' ? race ?? DEFAULT_RACE_SETUP : undefined), emptySince: null }
+      entry = { sky: this.makePrivateRoom(mode, mode === 'race' ? race ?? DEFAULT_RACE_SETUP : undefined, mode === 'dogfight' ? kills : undefined, mode === 'dogfight' && teams, mode === 'dogfight' ? domination : undefined), emptySince: null }
       this.privateRooms.set(key, entry)
     }
     return entry.sky
   }
 
+  /** Public race rooms are told apart by everything the creator chose: mode, difficulty, length and the runway the race starts from. */
   private raceSky(race: RaceSetup | undefined): SkyServer {
-    if (!race || (race.mode === DEFAULT_RACE_SETUP.mode && race.difficulty === DEFAULT_RACE_SETUP.difficulty)) return this.skies.race
-    const key = `${race.mode}:${race.difficulty}`
-    let room = this.raceRooms.get(key)
-    if (!room) this.raceRooms.set(key, (room = this.makeRaceRoom(race)))
-    return room
+    const def = normaliseRaceSetup(DEFAULT_RACE_SETUP)!
+    const same = (a: RaceSetup, b: RaceSetup) => a.mode === b.mode && a.difficulty === b.difficulty && a.length === b.length && a.airportId === b.airportId && a.runwayEnd === b.runwayEnd
+    if (!race || same(race, def)) return this.skies.race
+    const key = `${race.mode}:${race.difficulty}:${race.length}:${race.airportId}:${race.runwayEnd}`
+    let entry = this.raceRooms.get(key)
+    if (!entry) this.raceRooms.set(key, (entry = { sky: this.makeRaceRoom(race), emptySince: null }))
+    return entry.sky
   }
 
   get playerCount(): number {
     let rooms = 0
-    for (const r of this.raceRooms.values()) rooms += r.playerCount
+    for (const r of this.raceRooms.values()) rooms += r.sky.playerCount
     for (const r of this.privateRooms.values()) rooms += r.sky.playerCount
-    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount + rooms
+    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount + this.teamSky.playerCount + Object.values(this.dominationSkies).reduce((n, s) => n + s.playerCount, 0) + rooms
   }
 
   connect(conn: Connection, ip: string): ClientHandle {
@@ -157,7 +171,17 @@ export class SkyHub {
             }
             // A frame that is not a hello still goes to a sky, which answers or counts it as a bad message.
             const room = msg?.t === 'hello' ? msg.room : undefined
-            const sky = room ? this.privateSky(mode, msg?.t === 'hello' ? msg.race : undefined, room) : mode === 'race' ? this.raceSky(msg?.t === 'hello' ? msg.race : undefined) : this.skies[mode]
+            // A race starts from a runway: a setup naming an airport that is not there, or a ship, is refused.
+            let race = msg?.t === 'hello' ? msg.race : undefined
+            if (mode === 'race' && race) {
+              race = normaliseRaceSetup(race) ?? undefined
+              if (!race) {
+                conn.send(encode({ t: 'error', code: 'BAD_MESSAGE', message: 'A race starts from an airport runway' }))
+                conn.close()
+                return
+              }
+            }
+            const sky = room ? this.privateSky(mode, race, room, msg?.t === 'hello' ? msg.kills : undefined, msg?.t === 'hello' && msg.teams === true, msg?.t === 'hello' && msg.domination === true ? (msg.dominationMap ?? 'land') : undefined) : mode === 'race' ? this.raceSky(race) : mode === 'dogfight' && msg?.t === 'hello' && msg.domination === true ? this.dominationSkies[msg.dominationMap ?? 'land'] : mode === 'dogfight' && msg?.t === 'hello' && msg.teams === true ? this.teamSky : this.skies[mode]
             if (!sky) {
               conn.send(encode({ t: 'error', code: 'SERVER_FULL', message: 'Too many private rooms right now' }))
               conn.close()
@@ -182,7 +206,15 @@ export class SkyHub {
 
   tick(): void {
     for (const sky of Object.values(this.skies)) sky.tick()
-    for (const sky of this.raceRooms.values()) sky.tick()
+    this.teamSky.tick()
+    for (const sky of Object.values(this.dominationSkies)) sky.tick()
+    const nowMs = Date.now()
+    for (const [key, entry] of this.raceRooms) {
+      entry.sky.tick()
+      if (entry.sky.playerCount > 0) entry.emptySince = null
+      else if (entry.emptySince === null) entry.emptySince = nowMs
+      else if (nowMs - entry.emptySince > PRIVATE_ROOM_GRACE_MS) this.raceRooms.delete(key)
+    }
     const now = Date.now()
     for (const [key, entry] of this.privateRooms) {
       entry.sky.tick()

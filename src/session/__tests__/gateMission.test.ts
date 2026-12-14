@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { getAirport } from '../../config/airports'
 import { getAircraft } from '../../config/aircraftCatalog'
 import { getRunwayEnd, headingVector } from '../../game/airportGeometry'
-import { generateMissionBoard } from '../../game/missions'
+import { gateStandSpawn } from '../../game/groundOps'
+import { generateFreeTasks, generateMissionBoard } from '../../game/missions'
 import { resetAutopilot } from '../../state/autopilotStore'
 import { getTelemetry } from '../../state/telemetry'
 import { FlightSession } from '../FlightSession'
@@ -67,6 +68,43 @@ describe('a gate-to-gate mission in the session', () => {
     for (let i = 0; i < 600; i++) session.frame(FRAME, false)
     expect(getTelemetry().challenge?.status).toBe('active')
     expect(getTelemetry().challenge?.objective).toMatch(/taxi to the gate|Vacate/i)
+    session.dispose()
+  })
+})
+
+describe('a free-flight gate-to-gate task begun on the ground', () => {
+  beforeEach(() => resetAutopilot())
+
+  it('starts where the aircraft stands, taxis in to the jet bridge first, and only then begins the departure with boarding', () => {
+    const harbor = getAirport('harbor')
+    const end = getRunwayEnd('harbor', 'xx')
+    const here = { x: end.runway.rect.cx, z: end.runway.rect.cz, headingDeg: end.headingDeg }
+    const tasks = generateFreeTasks('a320', 'harbor', 5, here)
+    const job = tasks.find((j) => j.mission!.kind === 'gatePassenger')!
+    expect(job.mission!.fromHere).toEqual(here)
+    expect(job.mission!.free).toBe(true)
+    const place = { airportId: job.fromId, runwayEnd: job.fromEnd }
+    const session = new FlightSession({ mode: 'job', aircraft: 'a320', place, job, onFinish: () => {} })
+    session.reset('job')
+    for (let i = 0; i < 30; i++) session.frame(FRAME, false)
+    let t = getTelemetry()
+    // On the runway, engines running, taxiing in: the arrival panel, no turnaround yet.
+    expect(t.onGround).toBe(true)
+    expect(t.engineRunning).toBe(true)
+    expect(Math.hypot(t.position.x - here.x, t.position.z - here.z)).toBeLessThan(60)
+    expect(t.ground?.services ?? null).toBeNull()
+    expect(['rollout', 'vacating', 'taxiIn', 'parking']).toContain(t.ground?.phase)
+    // Parked at the stand with the engines off: the departure begins there, with the passengers still to board.
+    const stand = gateStandSpawn(place, 'a320')
+    session.physics.reset({ position: stand.position, headingDeg: stand.headingDeg, pitchDeg: 0, airspeed: 0, throttle: 0, flaps: 0, onGround: true, engineRunning: false })
+    session.keyboard.keyDown('KeyK')
+    session.keyboard.keyUp('KeyK')
+    for (let i = 0; i < 1200; i++) session.frame(FRAME, false)
+    t = getTelemetry()
+    expect(harbor.id).toBe('harbor')
+    expect(t.ground?.phase).toBe('coldDark')
+    expect(t.ground?.services).not.toBeNull()
+    expect(t.ground?.services?.loading.pax).toBe(0)
     session.dispose()
   })
 })

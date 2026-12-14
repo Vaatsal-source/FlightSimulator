@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { playCombatSound } from '../audio/combatSounds'
 import { onCombat } from '../state/combatFx'
+import { useGameStore } from '../state/gameStore'
 import { fireMissile, LOCK_WARN, useMultiplayerStore } from '../state/multiplayerStore'
 
 export function LockReticle() {
@@ -62,6 +64,16 @@ export function LockReticle() {
 
 export function LockWarning() {
   const view = useMultiplayerStore((s) => s.soloView)
+  const volume = useGameStore((s) => s.settings.masterVolume)
+  const paused = useGameStore((s) => s.paused)
+  const inbound = !!view?.inbound && !paused
+  // A missile on your trail: a steady beep, four a second, from the moment it locks on to you until it hits or loses you.
+  useEffect(() => {
+    if (!inbound) return
+    playCombatSound('warning', volume)
+    const timer = window.setInterval(() => playCombatSound('warning', volume), 250)
+    return () => window.clearInterval(timer)
+  }, [inbound, volume])
   if (!view) return null
   if (view.inbound)
     return (

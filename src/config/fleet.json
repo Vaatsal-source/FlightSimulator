@@ -1202,6 +1202,8 @@
   "minRunway": 3000,
   "wheelRadius": 0.7,
   "tris": 120000,
+  "fixWinding": true,
+  "flatNormals": true,
   "texture": 2048,
   "gearTransit": 12,
   "specs": [

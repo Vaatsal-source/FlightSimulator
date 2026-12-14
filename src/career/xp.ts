@@ -25,6 +25,8 @@ export const XP = {
   /** Dogfight: per kill and for winning a match. */
   kill: 60,
   dogfightWin: 150,
+  /** A hot air balloon reached in the sky. */
+  balloon: 60,
   /** New certification and achievement bonuses. */
   certification: 300,
 } as const
@@ -45,6 +47,8 @@ export const MISSION_XP: Record<MissionKind, number> = {
   airPatrol: 360,
   strikeRun: 400,
   recon: 380,
+  /** Flying the tanker: a long, steady formation job. */
+  aerialRefuel: 380,
 }
 
 /** A mission's XP: the base scaled by how well it was flown (a score of 0..1000 gives 50% to 150%). */

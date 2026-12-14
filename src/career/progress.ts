@@ -106,6 +106,13 @@ function finish(p: PlayerProgress, xp: number, entry: { aircraft: AircraftId; ti
   return { progress: p, xpGained: gained, achievements, certifications, rankUp: after.xp > before.xp ? after : null, afGained: 0, afRankUp: null }
 }
 
+/** Extra XP for something found in the sky: a hot air balloon (counted on the pilot's stats). */
+export function recordBalloon(prev: PlayerProgress, aircraft: AircraftId, now = Date.now(), xpMult = 1): Outcome {
+  const p = clone(prev)
+  p.stats.balloons += 1
+  return finish(p, XP.balloon, { aircraft, title: 'Hot air balloon', score: null }, now, xpMult)
+}
+
 /** A finished (or abandoned) flight: time, distance, landings and records. A crash ends the flight without its landing bonuses. */
 export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.now(), xpMult = 1): Outcome {
   const p = clone(prev)

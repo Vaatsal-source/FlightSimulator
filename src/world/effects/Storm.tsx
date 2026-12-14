@@ -21,7 +21,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
  * and thunder that arrives later, by the distance (the audio reads fxBus.thunder). The look of the sky, cloud and haze comes from the
  * weather preset itself (world/environment/constants.ts); this adds the moving parts. Two draw calls.
  */
-export function Storm({ renderState, quality, terrain }: { renderState: AircraftRenderState; quality: 'low' | 'medium' | 'high'; terrain: TerrainSampler }) {
+export function Storm({ renderState, quality, terrain, lightning = true }: { renderState: AircraftRenderState; quality: 'low' | 'medium' | 'high'; terrain: TerrainSampler; lightning?: boolean }) {
   const air = useAir()
   const camera = useThree((s) => s.camera)
   const count = RAIN[quality]
@@ -112,7 +112,7 @@ export function Storm({ renderState, quality, terrain }: { renderState: Aircraft
     // Lightning every so often, somewhere ahead or beside the camera.
     const now = performance.now()
     st.next -= dt
-    if (st.next <= 0 && air.rain > 0.1) {
+    if (lightning && st.next <= 0 && air.rain > 0.1) {
       st.next = rnd(5, 15)
       const a = rnd(0, Math.PI * 2)
       const dist = rnd(1500, 7500)

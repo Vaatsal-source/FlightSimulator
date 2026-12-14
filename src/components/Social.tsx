@@ -52,7 +52,7 @@ export function joinInvite(i: InviteData): void {
   const mp = useMultiplayerStore.getState()
   if (mp.status !== 'idle' && mp.status !== 'error') mp.leaveSky()
   mp.setMode(i.mode, false)
-  if (i.mode === 'race' && i.race) mp.setRaceSetup(i.race)
+  if (i.mode === 'race' && i.race) mp.setRaceSetup({ ...mp.raceSetup, ...i.race })
   useGameStore.getState().goToMultiplayer()
 }
 

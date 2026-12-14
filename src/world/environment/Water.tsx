@@ -240,7 +240,7 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
     })
   }, [animated])
 
-  const chop = weather === 'thunderstorm' ? 1.6 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
+  const chop = weather === 'thunderstorm' ? 1.6 : weather === 'rain' ? 1.3 : weather === 'overcast' ? 1.15 : weather === 'fog' ? 0.8 : 1
   useEffect(() => {
     const look = environmentFor(timeOfDay, weather)
     const u = material.uniforms
@@ -252,7 +252,7 @@ export function Water({ profile, timeOfDay, weather = 'clear' }: { profile: Qual
     u.uZenith.value.copy(displayColor(look.zenithColor))
     u.uLight.value = look.waterLight
     // Sea state follows the weather: a storm heaps the sea up and breaks it white.
-    u.uFoam.value = weather === 'thunderstorm' ? 1.2 : weather === 'overcast' ? 0.55 : weather === 'fog' ? 0.2 : 0.3
+    u.uFoam.value = weather === 'thunderstorm' ? 1.2 : weather === 'rain' ? 0.8 : weather === 'overcast' ? 0.55 : weather === 'fog' ? 0.2 : 0.3
   }, [material, timeOfDay, weather])
 
   useEffect(() => () => geometry.dispose(), [geometry])

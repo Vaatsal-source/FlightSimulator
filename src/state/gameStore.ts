@@ -16,7 +16,9 @@ import { CAMERA_MODES, type CameraMode, type FlightResult, type GameMode } from 
 import { WIND_SETTINGS, type WindSetting } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/types'
 
-export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'catalogue' | 'flight' | 'results'
+/** The Multiplayer menu has three pages: the modes, the dogfight choices (single player / online / leaderboard) and the leaderboard. */
+export type HubView = 'modes' | 'dogfight' | 'onlineMode' | 'raceMode' | 'board'
+export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'keybindings' | 'settings' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -38,6 +40,8 @@ export interface Settings {
   masterVolume: number
   timeOfDay: TimeOfDay
   weather: Weather
+  /** The weather keeps changing by itself during a flight (step by step, every few minutes); the chosen weather is put back afterwards. */
+  dynamicWeather: boolean
   /** Strength of the wind (its direction depends on the airport). */
   wind: WindSetting
   /** 'auto' lowers the render resolution when frames run under about 55 fps (down to 65%); 'smooth' aims a little higher and may go down to 60%; 'native' always renders at full sharpness (unless there is no GPU). */
@@ -63,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   masterVolume: 0.6,
   timeOfDay: 'noon',
   weather: 'clear',
+  dynamicWeather: false,
   wind: 'light',
   resolution: 'auto',
   autoQuality: 'off',
@@ -108,11 +113,15 @@ export interface GameState {
   goToFlightSchool(): void
   goToMultiplayer(): void
   /** Multiplayer: choose free flight, air / rally races or dogfight. */
-  goToMultiplayerHub(): void
+  /** Open the Multiplayer menu on one of its pages (the modes unless told otherwise). */
+  goToMultiplayerHub(view?: HubView): void
+  hubView: HubView
+  setHubView(view: HubView): void
   /** Career mode: profile, missions, licences, achievements and the league. */
   goToCareer(): void
   goToManual(): void
-  goToCatalogue(): void
+  goToKeybindings(): void
+  goToSettings(): void
   /** Back from the Career screen: to the screen it was opened from (the main menu or the Fly page). */
   leaveCareer(): void
   openOverlay(overlay: Exclude<Overlay, 'none'>): void
@@ -198,6 +207,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     masterVolume: typeof vol === 'number' && Number.isFinite(vol) ? Math.min(1, Math.max(0, vol)) : d.masterVolume,
     timeOfDay: oneOf(r.timeOfDay, TIMES_OF_DAY, d.timeOfDay),
     weather: oneOf(r.weather, WEATHERS, d.weather),
+    dynamicWeather: bool(r.dynamicWeather, d.dynamicWeather),
     wind: oneOf(r.wind, WIND_SETTINGS, d.wind),
     resolution: oneOf(r.resolution, ['auto', 'smooth', 'native'] as const, d.resolution),
     autoQuality: oneOf(r.autoQuality, ['off', 'on'] as const, d.autoQuality),
@@ -284,7 +294,9 @@ export const useGameStore = create<GameState>()(
         set({ screen: 'flightSchool', overlay: 'none', paused: false, result: null, newBest: false }),
       goToMultiplayer: () =>
         set({ screen: 'multiplayer', overlay: 'none', paused: false, result: null, newBest: false }),
-      goToMultiplayerHub: () => set({ screen: 'multiplayerHub', overlay: 'none', paused: false, result: null, newBest: false }),
+      hubView: 'modes',
+      setHubView: (hubView) => set({ hubView }),
+      goToMultiplayerHub: (view) => set({ screen: 'multiplayerHub', hubView: view === 'dogfight' || view === 'onlineMode' || view === 'raceMode' || view === 'board' ? view : 'modes', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCareer: () => {
         // Remember where Career was opened from, so Back returns there.
         // Opened from a flight (a race started in Career), it keeps the place it was first opened from.
@@ -292,7 +304,8 @@ export const useGameStore = create<GameState>()(
         set({ screen: 'career', overlay: 'none', paused: false, result: null, newBest: false })
       },
       goToManual: () => set({ screen: 'manual', overlay: 'none', paused: false, result: null, newBest: false }),
-      goToCatalogue: () => set({ screen: 'catalogue', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToSettings: () => set({ screen: 'settings', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToKeybindings: () => set({ screen: 'keybindings', overlay: 'none', paused: false, result: null, newBest: false }),
       leaveCareer: () => (careerFrom === 'mainMenu' ? get().goToMainMenu() : get().goToFlyHub()),
       openOverlay: (overlay) => set({ overlay }),
       closeOverlay: () => set({ overlay: 'none' }),

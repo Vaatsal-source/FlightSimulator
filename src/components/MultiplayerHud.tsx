@@ -3,6 +3,7 @@ import { getAircraft } from '../config/aircraftCatalog'
 import { getAirport } from '../config/airports'
 import { AirportPicker } from './AirportPicker'
 import { useGameStore } from '../state/gameStore'
+import { currentDominationMap, sitesOf } from '../game/domination'
 import { holdEject, runwayTakenByOther, sendRaceReady, useMultiplayerStore } from '../state/multiplayerStore'
 import { clock, renoRace } from '../game/races'
 import { formatTime } from './format'
@@ -278,7 +279,7 @@ export function ModeHud() {
         <ol className="mp-mini">
           {rows.map((r) => (
             <li key={r.id} className={r.id === myId ? 'me' : undefined}>
-              {name(r.id)} {r.sitOut ? '· next round' : race?.phase !== 'racing' ? (r.ready ? '· ready' : '· not ready') : r.failed ? '· out of time' : r.place ? `· P${r.place} ${(Math.round((r.timeMs ?? 0) / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
+              {name(r.id)} {r.sitOut ? '· next round' : race?.phase !== 'racing' ? (r.ready ? '· ready' : '· not ready') : r.failed ? '· out of time' : r.place ? r.timeMs === null ? `· P${r.place} (race over)` : `· P${r.place} ${(Math.round(r.timeMs / 100) / 10).toFixed(1)} s` : `· gate ${r.gate}/${race?.gates ?? 0}`}
             </li>
           ))}
         </ol>
@@ -288,6 +289,7 @@ export function ModeHud() {
   }
 
   const mine = combat?.entries.find((e) => e.id === myId)
+  const teamOf = (id: string) => roster.find((p) => p.id === id)?.team
   const rows = [...(combat?.entries ?? [])].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
   const shown = lastHit && performance.now() < lastHit.until ? lastHit.text : null
   const said = notice && performance.now() < notice.until ? notice.text : null
@@ -297,7 +299,7 @@ export function ModeHud() {
     <section className="panel mp-panel mp-chip" aria-label="Dogfight">
       <div className="mp-chip-row">
         <strong>Dogfight</strong>
-        <span className="mp-chip-mult">{combat?.target === 0 ? 'Multi-Fight' : combat?.target === 1 ? 'first kill wins' : solo ? `squadron of ${combat?.target}` : `first to ${combat?.target ?? 10}`}</span>
+        <span className="mp-chip-mult">{combat?.target === 0 ? (solo ? 'Multi-Fight' : 'no kill limit') : combat?.target === 1 ? 'first kill wins' : solo ? `squadron of ${combat?.target}` : `first to ${combat?.target ?? 10}`}</span>
       </div>
       <div className={`mp-integrity ${critical ? 'critical' : ''}`}>
         <span>Aircraft integrity</span>
@@ -321,10 +323,38 @@ export function ModeHud() {
           {view.inbound && <p className="mp-warn flash">MISSILE INBOUND: flares (O)</p>}
         </>
       )}
+      {combat?.domination && (
+        <div className="mp-domination" aria-label="Domination">
+          <p className="mp-team-score">
+            <span className="mp-team red">Red {combat.domination.points.red}</span> / {combat.domination.target} <span className="mp-team blue">Blue {combat.domination.points.blue}</span>
+          </p>
+          <ul className="mp-sites">
+            {sitesOf(currentDominationMap()).map((site) => {
+              const st = combat.domination!.sites.find((s) => s.id === site.id)
+              const who = st?.contested ? 'contested' : (st?.owner ?? 'none')
+              return (
+                <li key={site.id} className={`mp-site ${who}${st?.active ? ' live' : ''}${st && !st.active && !st.locked ? ' waiting' : ''}`}>
+                  <span>{site.name}</span>
+                  <span className="mp-site-bars" aria-hidden="true">
+                    <i className="red" style={{ width: `${Math.round((st?.red ?? 0) * 50)}%` }} />
+                    <i className="blue" style={{ width: `${Math.round((st?.blue ?? 0) * 50)}%` }} />
+                  </span>
+                  <span>{st?.locked ? `held by ${st.owner}` : st?.active ? (who === 'none' ? 'LIVE: take it' : who === 'contested' ? 'contested' : who) : 'next'}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+      {combat?.teamKills && !combat.domination && (
+        <p className="mp-team-score">
+          <span className="mp-team red">Red {combat.teamKills.red}</span> : <span className="mp-team blue">{combat.teamKills.blue} Blue</span>
+        </p>
+      )}
       <ol className="mp-mini">
         {rows.map((r) => (
           <li key={r.id} className={r.id === myId ? 'me' : undefined}>
-            {name(r.id)} · {r.kills} kills · {r.deaths} deaths
+            {teamOf(r.id) && <span className={`mp-team ${teamOf(r.id)}`}>{teamOf(r.id) === 'red' ? 'Red' : 'Blue'}</span>} {name(r.id)} · {r.kills} kills · {r.deaths} deaths
           </li>
         ))}
       </ol>
@@ -336,7 +366,9 @@ export function ModeHud() {
               ? combat.winner === myId
                 ? `Squadron destroyed: all ${combat.target} bandits down${view ? `. Your final score: ${view.score}` : ''}`
                 : `You were shot down after destroying ${mine?.kills ?? 0} of ${combat.target} bandits${view ? `. Your final score: ${view.score}` : ''}`
-              : `${name(combat.winner)} wins the match${view && solo ? `. Your final score: ${view.score}` : ''}`}
+              : combat.winnerTeam
+                ? `${combat.winnerTeam === 'red' ? 'Red' : 'Blue'} team wins the match`
+                : `${name(combat.winner)} wins the match${view && solo ? `. Your final score: ${view.score}` : ''}`}
         </p>
       )}
       {shown && <p className="mp-grade">{shown}</p>}

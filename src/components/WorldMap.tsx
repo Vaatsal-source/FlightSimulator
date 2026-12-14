@@ -5,6 +5,10 @@ import { WORLD } from '../config/world'
 import { airportRunways, headingVector, longestRunway, runwayEnds } from '../game/airportGeometry'
 import { liftSunFor, thermalsIn } from '../simulation/lift'
 import { useGameStore } from '../state/gameStore'
+import { useRaceGates } from '../state/raceCourse'
+import { useBalloonStore } from '../state/balloonStore'
+import { currentDominationMap, sitesOf } from '../game/domination'
+import { useMultiplayerStore } from '../state/multiplayerStore'
 import { getTelemetry, useTelemetry } from '../state/telemetry'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { LAKES } from '../world/terrain/heightField'
@@ -147,6 +151,16 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const chosen = ends.find((e) => e.designator === runwayEnd)
   const approachDir = chosen ? headingVector(chosen.headingDeg) : null
   const hovered = AIRPORTS.find((a) => a.id === hoverId)
+  // The pylons of the race being flown (the in-game map only): the course as a line, each pylon numbered, the next one lit.
+  const raceCourse = useRaceGates()
+  const balloons = useBalloonStore((s) => s.list)
+  const dominationOn = useMultiplayerStore((s) => s.mode === 'dogfight' && s.domination && !s.solo)
+  const dominationView = useMultiplayerStore((s) => s.combat?.domination)
+  const pylons = useMemo(() => {
+    if (!raceCourse || !showAircraft) return []
+    const list = raceCourse.gates.filter((g, i) => raceCourse.gates.findIndex((o) => o.x === g.x && o.z === g.z) === i)
+    return list
+  }, [raceCourse, showAircraft])
   // A glider's lift stations: the thermals over land near the aircraft (and all in view when zoomed in), only while the sun makes them.
   const isGlider = showAircraft && getAircraft(t.aircraftId).glider === true
   const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
@@ -326,6 +340,53 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
             </g>
           )
         })}
+      {showAircraft && dominationOn && (
+        <g className="map-domination" data-testid="map-domination">
+          {/* The edge of the play zone: beyond it the aircraft has ten seconds to turn back. */}
+          <circle cx={0} cy={0} r={currentDominationMap().playRadius} className="map-playzone" strokeWidth={220 * f} />
+          {sitesOf(currentDominationMap()).map((site) => {
+            const st = dominationView?.sites.find((s) => s.id === site.id)
+            const cls = (st?.contested ? 'contested' : (st?.owner ?? 'none')) + (st && !st.active && !st.locked ? ' waiting' : '')
+            return (
+              <g key={site.id}>
+                <title>{`${site.name}: ${st?.owner ? `held by ${st.owner}` : 'nobody holds it'}`}</title>
+                <circle cx={site.x} cy={site.z} r={site.radius} className={`map-site ${cls}`} />
+                <text x={site.x} y={site.z + 500 * f} fontSize={1500 * f} textAnchor="middle" className="map-pylon-num">
+                  {site.name}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+      )}
+      {showAircraft && balloons.length > 0 && (
+        <g className="map-balloons" data-testid="map-balloons">
+          {balloons.map((b) => (
+            <g key={b.id}>
+              <title>Hot air balloon: fly to it for bonus XP</title>
+              <circle cx={b.x} cy={b.z} r={1000 * f} className="map-balloon" style={{ fill: `hsl(${b.hue} 80% 55%)` }} />
+              <text x={b.x} y={b.z + 420 * f} fontSize={1250 * f} textAnchor="middle" className="map-pylon-num">
+                ★
+              </text>
+            </g>
+          ))}
+        </g>
+      )}
+      {pylons.length > 0 && (
+        <g className="map-pylons" data-testid="map-pylons">
+          <polyline points={[...pylons, pylons[0]].map((g) => `${g.x},${g.z}`).join(' ')} className="map-pylon-line" strokeWidth={260 * f} />
+          {pylons.map((g, i) => (
+            <g key={`${g.x},${g.z}`}>
+              <title>{`Pylon ${i + 1}${g.minAgl ? `: fly between ${g.minAgl} and ${g.maxAgl} m` : `: fly under ${g.maxAgl} m`}`}</title>
+              <circle cx={g.x} cy={g.z} r={Math.max(g.radius, 900 * f)} className="map-pylon-zone" />
+              <circle cx={g.x} cy={g.z} r={900 * f} className="map-pylon" />
+              <text x={g.x} y={g.z + 420 * f} fontSize={1200 * f} textAnchor="middle" className="map-pylon-num">
+                {i + 1}
+              </text>
+            </g>
+          ))}
+        </g>
+      )}
       {hovered && <AirportTooltip a={hovered} below={hovered.center.z < -half + 9000} />}
       {thermalMarks}
       {showAircraft && (

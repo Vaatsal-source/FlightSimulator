@@ -138,7 +138,8 @@ export function playCombatSound(kind: CombatKind, volume: number): void {
       tone(ctx, master, t, 0.3, 0.3, 300, 900, 'sawtooth')
       break
     case 'warning':
-      tone(ctx, master, t, 0.16, 0.35, 1400, 1400, 'square')
+      // One beep of the missile alarm (LockWarning repeats it, four a second, for as long as the missile is on its trail): short, high, loud.
+      tone(ctx, master, t, 0.11, 0.6, 1500, 1500, 'square')
       break
     case 'lockTone':
       // A lower two-note warble than the missile warning, so the two are told apart by ear.

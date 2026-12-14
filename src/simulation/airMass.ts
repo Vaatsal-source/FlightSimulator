@@ -11,7 +11,7 @@ export const CLOUD_BANDS = [
   { height: 10840, depth: 840, drift: 1.65, scale: 1900, stretch: 3.5, offset: 73, opacity: 0.38 },
 ]
 
-const threshold: Record<Weather, number> = { clear: 0.59, fog: 0.52, overcast: 0.18, thunderstorm: 0.12 }
+const threshold: Record<Weather, number> = { clear: 0.59, partlyCloudy: 0.42, haze: 0.55, fog: 0.52, overcast: 0.18, rain: 0.14, thunderstorm: 0.12 }
 
 export function smooth(lo: number, hi: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)))
@@ -67,7 +67,9 @@ export class AirMass {
     }
     if (this.weather === 'fog') this.density = Math.max(this.density, 0.32 * (1 - smooth(30, 450, agl)))
     const low = CLOUD_BANDS[0]
-    this.rain = storm ? (0.28 + 0.72 * this.front) * (1 - smooth(low.height, low.height + low.depth, y)) : 0
+    // A thunderstorm rains in sheets that come and go; a plain rain is steadier and lighter.
+    const wet = (this.weather === 'rain' ? 0.5 + 0.22 * this.front : 0.28 + 0.72 * this.front) * (1 - smooth(low.height, low.height + low.depth, y))
+    this.rain = storm || this.weather === 'rain' ? wet : 0
 
     // Shear and gusts fade out near the runway. The same eddy moves the aircraft and modulates the sound.
     const airborne = smooth(35, 240, agl)

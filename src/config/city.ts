@@ -4,7 +4,7 @@
  * Pure constants, shared by the tree placement (no trees in the city), the scenery plan and the renderer.
  */
 
-import { URBAN_CITIES } from './arenas'
+import { DOMCITY_CITIES, URBAN_CITIES } from './arenas'
 import { WORLD_ID } from './worldId'
 
 export const CITY = {
@@ -43,7 +43,7 @@ const MAIN_CITIES: readonly CitySite[] = [
 ]
 
 /** The cities of this world: the main island's, the urban arena's, or none (the other worlds have no cities). */
-export const CITIES: readonly CitySite[] = WORLD_ID === 'main' ? MAIN_CITIES : WORLD_ID === 'urban' ? URBAN_CITIES : []
+export const CITIES: readonly CitySite[] = WORLD_ID === 'main' ? MAIN_CITIES : WORLD_ID === 'urban' ? URBAN_CITIES : WORLD_ID === 'domcity' ? DOMCITY_CITIES : []
 
 /** Half the width of the square that holds a city's whole grid, whatever its rotation (m). */
 export const cityHalfExtent = (c: CitySite): number => ((c.blocks * c.pitch) / 2) * Math.SQRT2

@@ -18,6 +18,7 @@ import {
   PROTOCOL_VERSION,
   SERVER_TICK_HZ,
   SPAWN_GRACE_S,
+  DOGFIGHT_RESPAWN_GRACE_S,
   RESPAWN_LOCK_PAUSE_S,
   type ErrorCode,
   type GradeKind,
@@ -29,13 +30,15 @@ import {
   type RaceSetup,
   type RosterEntry,
   type SpawnPick,
+  type Team,
   type ServerMessage,
   type SkyMode,
 } from '../src/net/protocol'
 import { isFighter } from '../src/config/aircraftCatalog'
-import { getAirport } from '../src/config/airports'
 import { runwayKey } from '../src/game/runwayKey'
-import { renoRace, RACE_AIRCRAFT, type RaceGate } from '../src/game/races'
+import { freshDomination, getDominationMap, inZone, POINTS_TO_WIN, sitesOf, stepDomination, type DominationMapId, type DominationState } from '../src/game/domination'
+import { normaliseRaceSetup, onlinePlanGates, RACE_AIRCRAFT, onlineRacePlan, type RaceGate } from '../src/game/races'
+import { getTerrainSampler } from '../src/world/terrain/terrainSampler'
 import { rotateVec } from '../src/simulation/math'
 import type { AircraftId } from '../src/config/aircraftCatalog'
 import type { Vec3 } from '../src/simulation/types'
@@ -70,6 +73,12 @@ export interface SkyServerOptions {
   maxBadMessages?: number
   /** Which sky this is: free flight (default), the Reno race or the dogfight. */
   mode?: SkyMode
+  /** Dogfight: two teams. Pilots on one side never hurt or lock each other; the kills of a team add up. */
+  teams?: boolean
+  /** Domination: teams too, with three airbases to hold; the match is won on points, not kills. */
+  domination?: DominationMapId
+  /** Dogfight: kills that win a match (0 = no limit, a running leaderboard only). Default: DOGFIGHT_KILL_TARGET. */
+  killTarget?: number
   /** A race sky's mode (timed or ranked) and difficulty. */
   race?: RaceSetup
   /** Name behind a sign-in token, or null when it is not valid. Race and dogfight skies need one. */
@@ -103,6 +112,8 @@ const MATCH_PAUSE_MS = 10_000
 const RACE_TAIL_MS = 120_000
 /** Race: how long the final standings stay up before the next round. */
 const RACE_RESULTS_MS = 10_000
+/** Race: the round ends once this many pilots have finished (the rest are ranked by how far they got). */
+const RACE_PODIUM = 3
 /** Race: the count-down once everyone is ready. */
 const RACE_COUNTDOWN_MS = 5000
 
@@ -122,6 +133,8 @@ interface Player {
   tickPos: Vec3 | null
   /** Collision immunity ends at this time (ms). */
   graceUntil: number
+  /** Locking on others waits until this time (ms): the short spawn pause, not the long respawn protection. */
+  lockOkAt: number
   /** Teleport penalty: no collisions, no airborne time and no grades until this time (ms). */
   suspectUntil: number
   lastRespawnAt: number
@@ -154,6 +167,8 @@ interface Player {
   health: number
   kills: number
   deaths: number
+  /** Teamed dogfight: this pilot's side. */
+  team: Team | null
   lastFireAt: number
 }
 
@@ -201,10 +216,15 @@ export class SkyServer {
   private readonly tokenRefused: ((token: string) => boolean) | null
   private readonly nameReserved: ((name: string) => boolean) | null
   private readonly raceSetup: RaceSetup
+  private readonly killTarget: number
+  private readonly teams: boolean
+  private readonly domination: DominationMapId | null
+  private dom: DominationState
+  private teamKills: { red: number; blue: number } = { red: 0, blue: 0 }
+  private matchWinnerTeam: Team | null = null
   private readonly gates: RaceGate[]
   /** Timed rooms: how long (ms) each aircraft type has to fly every gate, from its own pilot's first lift-off. */
   private readonly limits = new Map<string, number>()
-  private readonly gateGround = getAirport('central').elevation
   private raceRound = 1
   private firstFinishAt: number | null = null
   /** Race rounds start only when every pilot in the sky is ready: waiting, then a count-down, then racing. */
@@ -217,8 +237,12 @@ export class SkyServer {
 
   constructor(opts: SkyServerOptions = {}) {
     this.mode = opts.mode ?? 'free'
-    this.raceSetup = opts.race ?? DEFAULT_RACE_SETUP
-    this.gates = renoRace('trainer', 'central', 3, undefined, false, { mode: this.raceSetup.mode, difficulty: this.raceSetup.difficulty }).race!.gates
+    this.raceSetup = normaliseRaceSetup(opts.race ?? DEFAULT_RACE_SETUP) ?? normaliseRaceSetup(DEFAULT_RACE_SETUP)!
+    this.domination = opts.domination ?? null
+    this.dom = freshDomination(getDominationMap(this.domination ?? 'land'))
+    this.killTarget = this.domination ? 0 : (opts.killTarget ?? DOGFIGHT_KILL_TARGET)
+    this.teams = opts.teams === true || this.domination !== null
+    this.gates = this.mode === 'race' ? onlinePlanGates(this.raceSetup) : []
     this.verifyToken = opts.verifyToken ?? null
     this.tokenRefused = opts.tokenRefused ?? null
     this.nameReserved = opts.nameReserved ?? null
@@ -249,6 +273,7 @@ export class SkyServer {
       poseAt: 0,
       tickPos: null,
       graceUntil: 0,
+      lockOkAt: 0,
       suspectUntil: 0,
       runwayKey: null,
       spawn: null,
@@ -275,6 +300,7 @@ export class SkyServer {
       health: 100,
       kills: 0,
       deaths: 0,
+      team: null,
       lastFireAt: 0,
     }
     return {
@@ -342,6 +368,8 @@ export class SkyServer {
         if (!this.allowJoin(p.ip, now)) return this.error(p, 'RATE_LIMITED', 'Too many attempts, wait a minute')
         if (msg.v !== PROTOCOL_VERSION) return this.error(p, 'VERSION_MISMATCH', 'Please reload the page')
         if (this.players.length >= this.maxPlayers) return this.error(p, 'SERVER_FULL', 'The sky is full, try later')
+        // A race takes the pilots who were in the waiting room: nobody joins once it has started.
+        if (this.mode === 'race' && this.racePhase === 'racing') return this.error(p, 'RACE_STARTED', 'A race is under way. Join when it is over, before the next one starts')
         if (msg.token && this.tokenRefused?.(msg.token)) return this.error(p, 'NAME_TAKEN', 'That pilot name belongs to another account')
         let name = msg.name
         let signedIn = false
@@ -364,12 +392,17 @@ export class SkyServer {
         const key = name.trim().toLowerCase()
         if (this.players.some((o) => o.joined && o.name.trim().toLowerCase() === key) || (!signedIn && this.nameReserved?.(name))) return this.error(p, 'NAME_TAKEN', 'That pilot name is already in use')
         // Dogfight: two pilots never take off from the same runway (the airport may be shared).
-        if (this.mode === 'dogfight' && msg.spawn) {
+        if (this.mode === 'dogfight' && !this.domination && msg.spawn) {
           const key = runwayKey(msg.spawn.airportId, msg.spawn.runwayEnd)
           if (!key) return this.error(p, 'BAD_MESSAGE', 'Unknown runway')
           if (this.players.some((o) => o.joined && o.runwayKey === key)) return this.error(p, 'RUNWAY_TAKEN', 'Another pilot starts from that runway, choose a different one')
           p.runwayKey = key
           p.spawn = msg.spawn
+        }
+        // Teamed dogfight: the side the pilot asked for, else the smaller one.
+        if (this.teams) {
+          const count = (t: Team) => this.players.filter((o) => o.joined && o.team === t).length
+          p.team = msg.team ?? (count('red') <= count('blue') ? 'red' : 'blue')
         }
         this.enter(p, name, msg.aircraftId, now)
         return
@@ -426,11 +459,13 @@ export class SkyServer {
       case 'respawn': {
         if (!p.joined) return this.error(p, 'NOT_JOINED', 'Join the sky first')
         const afterCrash = p.awaitingRespawn || p.pose === null || p.pose.crashed
+        // Died in the middle of the match (not the first spawn after joining, which has no pose yet).
+        const died = p.awaitingRespawn || (p.pose?.crashed ?? false)
         // Without a crash, a respawn can't be spammed to stay permanently immune.
                 if (!afterCrash && now - p.lastRespawnAt < RESPAWN_COOLDOWN_MS) return
         // Dogfight: a respawn may pick another runway, but never one another pilot starts from.
         let moved = false
-        if (this.mode === 'dogfight' && msg.spawn) {
+        if (this.mode === 'dogfight' && !this.domination && msg.spawn) {
           const key = runwayKey(msg.spawn.airportId, msg.spawn.runwayEnd)
           if (!key) return this.error(p, 'BAD_MESSAGE', 'Unknown runway')
           if (this.players.some((o) => o !== p && o.joined && o.runwayKey === key)) return this.error(p, 'RUNWAY_TAKEN', 'Another pilot starts from that runway')
@@ -448,7 +483,9 @@ export class SkyServer {
         this.weapons.reset(p.id)
         if (this.mode === 'dogfight') this.locksResumeAt = now + RESPAWN_LOCK_PAUSE_S * 1000
         if (this.mode === 'race') this.restartRacer(p)
-        p.graceUntil = now + SPAWN_GRACE_S * 1000
+        // A dogfight pilot back after dying is untouchable for a while, so the others already in the air cannot lock on as they take off.
+        p.lockOkAt = now + SPAWN_GRACE_S * 1000
+        p.graceUntil = now + (this.mode === 'dogfight' && died ? DOGFIGHT_RESPAWN_GRACE_S : SPAWN_GRACE_S) * 1000
         if (moved) this.sendRoster()
         return
       }
@@ -484,14 +521,14 @@ export class SkyServer {
   }
 
   private enter(p: Player, name: string, aircraftId: AircraftId, now: number): void {
-    Object.assign(p, { joined: true, name, aircraftId, pose: null, graceUntil: now + SPAWN_GRACE_S * 1000, ready: false, sitOut: this.mode === 'race' && this.racePhase === 'racing' })
+    Object.assign(p, { joined: true, name, aircraftId, pose: null, graceUntil: now + SPAWN_GRACE_S * 1000, lockOkAt: now + SPAWN_GRACE_S * 1000, ready: false, sitOut: this.mode === 'race' && this.racePhase === 'racing' })
     p.seconds = 0
     p.multiplier = BASE_MULTIPLIER
     p.resets = 0
     p.awaitingRespawn = false
     p.crashCounted = false
     this.players.push(p)
-    this.send(p, { t: 'welcome', id: p.id })
+    this.send(p, { t: 'welcome', id: p.id, slot: this.players.length - 1, ...(this.mode === 'race' ? { race: this.raceSetup } : {}) })
     this.sendRoster()
     this.sendLeaderboard()
     if (this.mode === 'race') this.sendRace(now)
@@ -588,6 +625,24 @@ export class SkyServer {
     p.timeMs = null
   }
 
+  /**
+   * The round is over: every pilot who has not finished gets the next places automatically, the one furthest round the course first
+   * (most gates, then nearest to the next one). They have no race time. A pilot who ran out of time ranks after those still racing.
+   */
+  private rankTheRest(field: Player[]): void {
+    const now = this.now()
+    const left = field.filter((p) => p.place === null)
+    const distance = (p: Player): number => {
+      const g = this.gates[Math.min(p.gate, this.gates.length - 1)]
+      if (!p.pose || !g) return Infinity
+      const at = this.estimate(p as Player & { pose: PoseData }, now)
+      return Math.hypot(at.x - g.x, at.z - g.z)
+    }
+    left.sort((a, b) => Number(a.failed) - Number(b.failed) || b.gate - a.gate || distance(a) - distance(b))
+    let next = field.filter((p) => p.place !== null).length + 1
+    for (const p of left) p.place = next++
+  }
+
   private raceEntries(now: number): RaceEntry[] {
     return this.players.map((p) => ({ id: p.id, gate: p.gate, place: p.place, timeMs: p.timeMs, failed: p.failed, elapsedMs: p.raceStartAt === null ? null : Math.round(now - p.raceStartAt), ready: p.ready, sitOut: p.sitOut }))
   }
@@ -601,7 +656,7 @@ export class SkyServer {
     if (this.raceSetup.mode !== 'timed') return null
     let ms = this.limits.get(aircraftId)
     if (ms === undefined) {
-      const plan = renoRace(aircraftId as AircraftId, 'central', 3, undefined, false, { mode: 'timed', difficulty: this.raceSetup.difficulty }).race!
+      const plan = onlineRacePlan(this.raceSetup, aircraftId as AircraftId).job.race!
       ms = (plan.timeLimit ?? 0) * 1000
       this.limits.set(aircraftId, ms)
     }
@@ -649,7 +704,9 @@ export class SkyServer {
       const g = this.gates[p.gate]
       if (!g || p.pose.onGround) continue
       const at = this.estimate(p, now)
-      if (Math.hypot(at.x - g.x, at.z - g.z) > g.radius || at.y - this.gateGround > g.maxAgl) continue
+      // The pylon's height window is above the ground under it.
+      const agl = at.y - getTerrainSampler().heightAt(at.x, at.z)
+      if (Math.hypot(at.x - g.x, at.z - g.z) > g.radius || agl > g.maxAgl || agl < (g.minAgl ?? 0)) continue
       p.gate++
       changed = true
       if (p.gate >= this.gates.length) {
@@ -669,9 +726,13 @@ export class SkyServer {
       return
     }
     const racing = field.length > 0
-    const everyoneDone = racing && field.every((p) => p.place !== null || p.failed)
+    // The podium is decided: the top three are in (or every pilot has finished or run out of time).
+    const finished = field.filter((p) => p.place !== null).length
+    const podiumDone = racing && this.roundOverAt === null && finished >= Math.min(RACE_PODIUM, field.length)
+    const everyoneDone = racing && (podiumDone || field.every((p) => p.place !== null || p.failed))
     const tailOver = this.firstFinishAt !== null && now - this.firstFinishAt > RACE_TAIL_MS
     if ((everyoneDone || tailOver) && this.roundOverAt === null) {
+      this.rankTheRest(field)
       // Show the final standings for a while before the next round.
       this.roundOverAt = now
       changed = true
@@ -695,7 +756,22 @@ export class SkyServer {
   }
 
   private sendCombat(): void {
-    this.broadcast({ t: 'combat', target: DOGFIGHT_KILL_TARGET, winner: this.matchWinner, entries: this.combatEntries() })
+    this.broadcast({
+      t: 'combat',
+      target: this.killTarget,
+      winner: this.matchWinner,
+      entries: this.combatEntries(),
+      ...(this.teams ? { teamKills: { ...this.teamKills }, winnerTeam: this.matchWinnerTeam } : {}),
+      ...(this.domination
+        ? {
+            domination: {
+              sites: this.dom.sites.map((s) => ({ ...s })),
+              points: { red: Math.floor(this.dom.points.red), blue: Math.floor(this.dom.points.blue) },
+              target: POINTS_TO_WIN,
+            },
+          }
+        : {}),
+    })
   }
 
   /** A burst from `shooter`: the nearest aircraft inside a narrow cone along the nose, within gun range, takes the damage. */
@@ -708,6 +784,7 @@ export class SkyServer {
     let best: { p: Player; along: number } | null = null
     for (const t of this.players) {
       if (t === shooter || !this.isLive(t, now) || now < t.graceUntil || t.pose.onGround) continue
+      if (this.teams && t.team === shooter.team) continue
       const at = this.estimate(t, now)
       const dx = at.x - from.x
       const dy = at.y - from.y
@@ -725,19 +802,16 @@ export class SkyServer {
 
   /** `t` takes `amount` from `shooter`'s gun or missile; at zero it is shot down, and enough kills win the match. */
   private damage(shooter: Player, t: Player, amount: number, weapon: 'gun' | 'missile', now: number): void {
+    if (this.teams && shooter.team === t.team) return
     t.health = Math.max(0, t.health - amount)
     const killed = t.health === 0
     this.broadcast({ t: 'hit', by: shooter.id, target: t.id, health: t.health, killed, weapon })
     if (killed) {
       t.deaths++
-      shooter.kills++
       t.awaitingRespawn = true
       t.crashCounted = true
       if (t.pose) t.pose.crashed = true
-      if (shooter.kills >= DOGFIGHT_KILL_TARGET) {
-        this.matchWinner = shooter.id
-        this.matchOverAt = now
-      }
+      this.scoreKill(shooter, now)
       this.sendCombat()
     }
   }
@@ -749,18 +823,57 @@ export class SkyServer {
    */
   private scoreCrash(p: Player, now: number): void {
     if (this.matchWinner) return
-    const others = this.players.filter((o) => o !== p && o.joined)
+    // Teamed: the crash is a kill for the other side; free for all: for whoever leads among the others.
+    const others = this.players.filter((o) => o !== p && o.joined && (!this.teams || o.team !== p.team))
     if (others.length === 0) return
     const winner = others.reduce((best, o) => (o.kills > best.kills ? o : best), others[0])
     p.deaths++
-    winner.kills++
     p.health = 0
     p.awaitingRespawn = true
-    if (winner.kills >= DOGFIGHT_KILL_TARGET) {
-      this.matchWinner = winner.id
+    this.scoreKill(winner, now)
+    this.sendCombat()
+  }
+
+  /** `shooter` has a kill (a shot-down opponent or a crash): the pilot's, the team's, and the match may be won. */
+  private scoreKill(shooter: Player, now: number): void {
+    shooter.kills++
+    if (this.teams && shooter.team) {
+      this.teamKills[shooter.team]++
+      if (this.killTarget > 0 && this.teamKills[shooter.team] >= this.killTarget) {
+        this.matchWinner = shooter.id
+        this.matchWinnerTeam = shooter.team
+        this.matchOverAt = now
+      }
+    } else if (this.killTarget > 0 && shooter.kills >= this.killTarget) {
+      this.matchWinner = shooter.id
       this.matchOverAt = now
     }
-    this.sendCombat()
+  }
+
+  /**
+   * Domination: which teams have a pilot inside each airbase's zone (a pilot who has crashed does not count), and the sites step.
+   * A team that reaches the points wins the match.
+   */
+  private stepSites(now: number): void {
+    const present: Record<string, { red: boolean; blue: boolean }> = {}
+    for (const site of sitesOf(getDominationMap(this.domination ?? 'land'))) {
+      const here = { red: false, blue: false }
+      for (const p of this.players) {
+        if (!p.team || !this.isLive(p, now) || p.pose.crashed || p.awaitingRespawn) continue
+        if (inZone(site, this.estimate(p as Player & { pose: PoseData }, now))) here[p.team] = true
+      }
+      present[site.id] = here
+    }
+    const won = stepDomination(this.dom, present, 1 / SERVER_TICK_HZ)
+    if (won) {
+      const member = this.players.find((p) => p.team === won) ?? this.players[0]
+      if (member) {
+        this.matchWinner = member.id
+        this.matchWinnerTeam = won
+        this.matchOverAt = now
+        this.sendCombat()
+      }
+    }
   }
 
   /** After a match the scores clear for the next one; the combat table is refreshed once a second. */
@@ -772,9 +885,13 @@ export class SkyServer {
         p.deaths = 0
         p.health = 100
       }
+      this.teamKills = { red: 0, blue: 0 }
+      this.matchWinnerTeam = null
+      this.dom = freshDomination(getDominationMap(this.domination ?? 'land'))
       this.weapons.clear()
       this.sendCombat()
     }
+    if (this.domination && !this.matchWinner) this.stepSites(now)
     // Missiles, flares and locks: stepped every tick; each pilot's HUD and everyone's picture of the weapons in the air ten times a second.
     const fighters = this.players.map((p) => this.combatant(p, now))
     for (const e of this.weapons.step(1 / SERVER_TICK_HZ, fighters)) {
@@ -809,7 +926,8 @@ export class SkyServer {
       q: pose?.q ?? { x: 0, y: 0, z: 0, w: 1 },
       targetable: flying && now >= p.graceUntil && !this.matchWinner,
       armed: flying && !this.matchWinner,
-      lockPaused: now < this.locksResumeAt || now < p.graceUntil,
+      lockPaused: now < this.locksResumeAt || now < p.lockOkAt,
+      team: this.teams ? p.team : null,
     }
   }
 
@@ -823,7 +941,7 @@ export class SkyServer {
   }
 
   private sendRoster(): void {
-    const players: RosterEntry[] = this.players.map(({ id, name, aircraftId, spawn }) => ({ id, name, aircraftId, ...(spawn ? { spawn } : {}) }))
+    const players: RosterEntry[] = this.players.map(({ id, name, aircraftId, spawn, team }) => ({ id, name, aircraftId, ...(spawn ? { spawn } : {}), ...(this.teams && team ? { team } : {}) }))
     this.broadcast({ t: 'roster', players })
   }
 

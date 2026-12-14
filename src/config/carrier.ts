@@ -93,8 +93,13 @@ export const CARRIER_SHIPS: readonly CarrierShip[] = (() => {
         makeShip('arena-carrier-2', 'FNAD', 'Valiant (carrier)', 35, { x: 7500, z: -6500 }),
         makeShip('arena-carrier-3', 'FNAE', 'Steadfast (carrier)', 330, { x: -7000, z: -8500 }),
       ]
+    case 'domsea':
+      // The Domination sea map: one carrier for each team, bows toward the middle, the islands between them.
+      return [makeShip('domsea-red', 'FSRC', 'Red Carrier', 90, { x: -16500, z: 0 }), makeShip('domsea-blue', 'FSBC', 'Blue Carrier', 270, { x: 16500, z: 0 })]
     case 'urban':
     case 'country':
+    case 'domination':
+    case 'domcity':
       // The land arenas have no ships: one carrier far out of the way keeps the code that expects a first ship happy.
       return [makeShip('arena-carrier', 'FUAC', 'Reserve (carrier)', 0, { x: 140000, z: 140000 })]
     default:

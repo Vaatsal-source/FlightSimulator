@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getAirport } from '../config/airports'
 import { nearestAirport, runwayAt } from '../game/airportGeometry'
 import { JOB_KIND_LABEL, generateJobs, jobAirports, type Job } from '../game/jobs'
-import { generateGateTask } from '../game/missions'
+import { generateFreeTasks, MISSION_LABEL } from '../game/missions'
 import { useGameStore } from '../state/gameStore'
 import { useGroundStore } from '../state/groundStore'
 import { useTelemetry } from '../state/telemetry'
@@ -85,9 +85,10 @@ export function FreeJobs() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [here?.id, eligible, t.aircraftId, done, flightId])
 
-  // Airliners can also take a gate-to-gate passenger flight (no time limit; it starts at the stand).
-  const gateTask = useMemo(
-    () => (onField && here ? generateGateTask(t.aircraftId, here.id, here.id.length * 31 + done * 7 + flightId) : null),
+  // The career's missions for this aircraft as free tasks: no time limit, less XP, a Forfeit button. Gate to gate begins where the aircraft stands.
+  const heading = t.headingDeg
+  const tasks = useMemo(
+    () => (onField && here ? generateFreeTasks(t.aircraftId, here.id, here.id.length * 31 + done * 7 + flightId, { x: t.position.x, z: t.position.z, headingDeg: heading }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [onField, here?.id, t.aircraftId, done, flightId],
   )
@@ -120,13 +121,15 @@ export function FreeJobs() {
   const dest = active ? getAirport(active.job.toId) : null
   const left = active ? Math.max(0, Math.round(active.job.timeLimit - (t.simTime - active.since))) : 0
   const toGo = dest ? Math.hypot(dest.center.x - t.position.x, dest.center.z - t.position.z) : 0
-  const hasList = onField && ((eligible && jobs.length > 0) || gateTask !== null)
+  const hasList = onField && ((eligible && jobs.length > 0) || tasks.length > 0)
   const show = active !== null || hasList
   if (!show && !note) return null
 
-  const options = jobs.length + (gateTask ? 1 : 0) - 1
-  const gateSel = gateTask !== null && Math.min(choice, options) === jobs.length
-  const pick = gateSel ? undefined : jobs[Math.min(choice, jobs.length - 1)]
+  // The missions come first, then (for an aircraft with no missions) the plain deliveries.
+  const options = tasks.length + jobs.length - 1
+  const sel = Math.min(choice, Math.max(0, options))
+  const task = sel < tasks.length ? tasks[sel] : undefined
+  const pick = task ? undefined : jobs[sel - tasks.length]
   return (
     <aside className="freejobs panel" aria-label="Tasks">
       {note && (
@@ -160,20 +163,24 @@ export function FreeJobs() {
                 <label className="freejobs-label" htmlFor="freejobs-select">
                   Choose a task
                 </label>
-                <select id="freejobs-select" className="freejobs-select" value={Math.min(choice, options)} onChange={(e) => setChoice(Number(e.target.value))}>
-                  {jobs.map((j, i) => (
+                <select id="freejobs-select" className="freejobs-select" value={sel} onChange={(e) => setChoice(Number(e.target.value))}>
+                  {tasks.map((j, i) => (
                     <option key={j.id} value={i}>
+                      {MISSION_LABEL[j.mission!.kind]}: {j.mission!.title} ({formatDistance(j.distance, units)})
+                    </option>
+                  ))}
+                  {jobs.map((j, i) => (
+                    <option key={j.id} value={tasks.length + i}>
                       {JOB_KIND_LABEL[j.kind]}: {j.payload} to {getAirport(j.toId).code} ({formatDistance(j.distance, units)})
                     </option>
                   ))}
-                  {gateTask && <option value={jobs.length}>Gate to gate: passenger flight to {getAirport(gateTask.toId).code} ({formatDistance(gateTask.distance, units)})</option>}
                 </select>
-                {gateSel && gateTask && (
+                {task && (
                   <div className="freejobs-meta">
-                    {getAirport(gateTask.toId).name} · from the stand to the stand, {gateTask.payload}, no time limit, reduced XP. You can forfeit at any time.
+                    {task.mission!.briefing} {task.payload}. {task.mission!.fromHere ? 'You are on the ground here: taxi to the jet bridge first, then board. ' : ''}No time limit, reduced XP, and you can forfeit at any time.
                   </div>
                 )}
-                {pick && !gateSel && (
+                {pick && (
                   <div className="freejobs-meta">
                     {getAirport(pick.toId).name} · {formatTime(pick.timeLimit)} limit
                   </div>
@@ -181,9 +188,9 @@ export function FreeJobs() {
                 <button
                   type="button"
                   className="btn primary"
-                  disabled={!pick && !gateSel}
+                  disabled={!pick && !task}
                   onClick={() => {
-                    if (gateSel && gateTask) startJob(gateTask)
+                    if (task) startJob(task)
                     else if (pick) setActive({ job: pick, since: t.simTime })
                   }}
                 >

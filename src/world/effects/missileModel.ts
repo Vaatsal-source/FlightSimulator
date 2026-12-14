@@ -8,6 +8,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 /** Where the nozzle is behind the model's centre (m): the smoke and flame start here. */
 export const MISSILE_TAIL = 3
+/** Its length (m): the model is 6 m from nose to tail, with the centre in the middle. */
+export const MISSILE_LENGTH = 6
 
 let cache: Promise<BufferGeometry | null> | null = null
 

@@ -5,6 +5,7 @@
  */
 
 import type { ControlInputs } from '../simulation/types'
+import { keysFor } from './bindings'
 
 /** Stick/pedal travel per second while a key is held. */
 const AXIS_RATE = 3
@@ -16,31 +17,13 @@ export const FLAP_DETENTS = [0, 1 / 3, 2 / 3, 1] as const
 /** Airliner spoiler lever notches (V extends one, Shift+V retracts one). */
 export const SPOILER_NOTCHES = 4
 
-const KEYS = {
-  pitchDown: ['KeyW', 'ArrowUp'],
-  pitchUp: ['KeyS', 'ArrowDown'],
-  precision: ['ShiftLeft', 'ShiftRight'],
-  rollLeft: ['KeyA', 'ArrowLeft'],
-  rollRight: ['KeyD', 'ArrowRight'],
-  yawLeft: ['KeyQ'],
-  yawRight: ['KeyE'],
-  throttleUp: ['KeyR', 'PageUp', 'Equal', 'NumpadAdd'],
-  throttleDown: ['KeyF', 'PageDown', 'Minus', 'NumpadSubtract'],
-  flapsDown: ['BracketRight', 'KeyX'],
-  flapsUp: ['BracketLeft', 'KeyZ'],
-  brakes: ['KeyB', 'Space'],
-  trimUp: ['Period'],
-  trimDown: ['Comma'],
-  gear: ['KeyG'],
-  speedbrake: ['KeyV'],
-  reverse: ['KeyY'],
-  engines: ['KeyN'],
-  parkingBrake: ['KeyK'],
-  pushback: ['KeyT'],
-  launch: ['KeyL'],
-} as const
+/** The keys of each flight action, as the pilot has set them (see bindings.ts): read on every use, so a change applies at once. */
+const FLIGHT_ACTIONS = ['pitchDown', 'pitchUp', 'precision', 'rollLeft', 'rollRight', 'yawLeft', 'yawRight', 'throttleUp', 'throttleDown', 'flapsDown', 'flapsUp', 'brakes', 'trimUp', 'trimDown', 'gear', 'speedbrake', 'reverse', 'engines', 'parkingBrake', 'pushback', 'launch'] as const
+type FlightAction = (typeof FLIGHT_ACTIONS)[number]
+const KEYS = Object.fromEntries(FLIGHT_ACTIONS.map((id) => [id, null])) as unknown as Record<FlightAction, readonly string[]>
+for (const id of FLIGHT_ACTIONS) Object.defineProperty(KEYS, id, { get: () => keysFor(id), enumerable: true })
 
-const FLIGHT_CODES: ReadonlySet<string> = new Set(Object.values(KEYS).flat())
+const isFlightCode = (code: string): boolean => FLIGHT_ACTIONS.some((id) => keysFor(id).includes(code))
 
 function approach(value: number, target: number, rate: number, dt: number): number {
   // Moving back through centre uses the faster centring rate.
@@ -115,7 +98,7 @@ export class KeyboardControls {
 
   /** True for codes this controller uses (callers preventDefault on them). */
   static isFlightKey(code: string): boolean {
-    return FLIGHT_CODES.has(code)
+    return isFlightCode(code)
   }
 
   /** True while the flaps follow the gear (an aircraft that schedules them), false once the pilot has taken them over. */
@@ -130,7 +113,7 @@ export class KeyboardControls {
   }
 
   keyDown(code: string, repeat = false, shift = false): void {
-    if (!FLIGHT_CODES.has(code)) return
+    if (!isFlightCode(code)) return
     const alreadyHeld = this.pressed.has(code)
     this.pressed.add(code)
     if (repeat) return

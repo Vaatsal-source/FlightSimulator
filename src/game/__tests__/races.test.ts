@@ -87,7 +87,8 @@ describe('races', () => {
 describe('weather and ships', () => {
   it('weather moves to a neighbouring state', () => {
     expect(nextWeather('clear', 0.99)).toBe('fog')
-    expect(nextWeather('thunderstorm', 0.1)).toBe('overcast')
+    expect(nextWeather('thunderstorm', 0.1)).toBe('rain')
+    expect(nextWeather('rain', 0.1)).toBe('overcast')
   })
 
   it('ships stay on their route', () => {
