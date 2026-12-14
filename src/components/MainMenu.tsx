@@ -1,4 +1,4 @@
-import { type CSSProperties } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import { useGameStore } from '../state/gameStore'
 import { AuthChip } from './AuthPanel'
 import { TIMES_OF_DAY, WEATHERS, WEATHER_LABEL, type Weather } from '../world/types'
@@ -79,12 +79,22 @@ function ReadyCard() {
 }
 
 /** Title screen: a photograph of the sky, the game's name, a stack of angled buttons, and the flight setup. */
+/**
+ * The opening animation plays when the game is opened (each time the page loads), and not again when the menu comes back from another
+ * page. It stays pending until a menu has been on screen; the effect below ends it (so React's double render in development shows it too).
+ */
+let introPending = true
+
 export function MainMenu() {
   const goToFlyHub = useGameStore((s) => s.goToFlyHub)
   const goToMultiplayerHub = useGameStore((s) => s.goToMultiplayerHub)
   const goToKeybindings = useGameStore((s) => s.goToKeybindings)
   const goToSettings = useGameStore((s) => s.goToSettings)
   const goToManual = useGameStore((s) => s.goToManual)
+  const [intro] = useState(() => introPending)
+  useEffect(() => {
+    introPending = false
+  }, [])
 
   const actions: Action[] = [
     { label: 'Fly', hint: 'Commercial flights or your career', icon: ICONS.quick, run: goToFlyHub },
@@ -95,7 +105,7 @@ export function MainMenu() {
   ]
 
   return (
-    <div className="screen main-menu">
+    <div className={`screen main-menu${intro ? '' : ' no-intro'}`}>
       <div className="mm-bg" style={{ backgroundImage: `url(${BACKDROP})` }} aria-hidden="true" />
       <div className="mm-shade" aria-hidden="true" />
 

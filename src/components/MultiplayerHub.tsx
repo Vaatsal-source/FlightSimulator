@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useCareerStore } from '../career/careerStore'
 import { WORLD_ID } from '../config/worldId'
 import { dominationMapForWorld } from '../game/domination'
+import { DEFAULT_STRIKE, strikeKey } from '../game/searchDestroy'
 import { switchWorld } from '../state/worldSwitch'
 import { useGameStore } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
@@ -9,7 +10,7 @@ import { AuthChip, AuthDialog } from './AuthPanel'
 import { DogfightLeaderboard } from './Social'
 
 interface Choice {
-  id: 'free' | 'race' | 'dogfight' | 'domination'
+  id: 'free' | 'race' | 'dogfight' | 'domination' | 'strike'
   title: string
   blurb: string
   ready: boolean
@@ -19,6 +20,7 @@ const CHOICES: Choice[] = [
   { id: 'free', title: 'Free Flight', blurb: 'Share the sky with other pilots: fly together, see each other, and score by flying well. Fly in the public sky, or create a private room and share its code with friends.', ready: true },
   { id: 'race', title: 'Air / Rally Races', blurb: 'The Reno pylon race against other pilots, scored by finishing place. Solo rally races and the weekly league are in Career.', ready: true },
   { id: 'domination', title: 'Domination', blurb: 'Two teams, red and blue, on a map of their own: take off from your base and hold the three airbases. The team that holds them longest wins.', ready: true },
+  { id: 'strike', title: 'Search & Destroy', blurb: 'Two teams, red and blue, hunt the marked targets on the ground with guns and missiles. The first team to destroy them all wins; when time runs out, the team with most hits wins. Pick the length and how hard the targets are to hit: the tougher, the more XP.', ready: true },
   { id: 'dogfight', title: 'Dogfight', blurb: 'Fighter jets, guns and missiles. Play the computer on your own (a duel to the first kill, or Multi-Fight with new bandits all the time), or other pilots online (a public sky with a running kill scoreboard, or a private room with the kill limit its creator sets).', ready: true },
 ]
 
@@ -40,16 +42,18 @@ export function MultiplayerHub() {
   const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
   const setTeams = useMultiplayerStore((s) => s.setTeams)
   const setDomination = useMultiplayerStore((s) => s.setDomination)
+  const setStrike = useMultiplayerStore((s) => s.setStrike)
   const board = hubView === 'board'
 
   const choose = (c: Choice) => {
     if (c.id === 'dogfight') return setHubView('dogfight')
-    if (c.id === 'domination') {
+    if (c.id === 'domination' || c.id === 'strike') {
       if (!user) return setSignIn(true)
       // The map is chosen in the lobby; a page that is not on a Domination map yet reloads into the land map first.
-      if (!dominationMapForWorld(WORLD_ID)) return switchWorld('domination', 'domination')
+      if (!dominationMapForWorld(WORLD_ID)) return switchWorld('domination', c.id === 'strike' ? `strike:${strikeKey(DEFAULT_STRIKE)}` : 'domination')
       setMode('dogfight')
       setDomination(true)
+      setStrike(c.id === 'strike' ? DEFAULT_STRIKE : null)
       return goToMultiplayer()
     }
     if (c.id !== 'free' && !user) return setSignIn(true)

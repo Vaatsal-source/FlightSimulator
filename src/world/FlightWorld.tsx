@@ -21,6 +21,7 @@ import { CrashEffects } from './effects/CrashEffects'
 import { CombatEffects } from './effects/CombatEffects'
 import { Balloons } from './effects/Balloons'
 import { DominationSites } from './effects/DominationSites'
+import { SearchTargets } from './effects/SearchTargets'
 import { SonicEffects } from './effects/SonicEffects'
 import { WaterSpray } from './effects/WaterSpray'
 import { WaterWash } from './effects/WaterWash'
@@ -125,6 +126,7 @@ function WorldContent({
       <StrikeRangeView terrain={terrain} />
       <Balloons />
       <DominationSites />
+      <SearchTargets />
       {(weather === 'thunderstorm' || weather === 'rain') && <Storm renderState={renderState} quality={quality} terrain={terrain} lightning={weather === 'thunderstorm'} />}
       {cameraMode === 'cockpit' && <CockpitModel renderState={renderState} />}
       {hasOtherPilots && <RemoteAircraft flyby={flyby} player={renderState} terrain={terrain} shadows={profile.shadows} />}

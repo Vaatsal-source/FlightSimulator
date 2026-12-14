@@ -164,6 +164,8 @@ These are the defaults. The **Controls** page in the main menu lists every key a
 
 **Domination** is the fourth mode: two teams, red and blue, spawn at their own base on a map of their own and fight for three airbases. One airbase at a time goes live (picked at random): a team that holds its huge zone alone fills it in 30 seconds and keeps it for good, scoring a point a second, and the next goes live. The team with most airbases when all three are taken wins, or the first to 400 points. Three maps, each a world of its own, chosen in the lobby with a top view: **Land** (rolling country between two bases), **Sea** (a carrier for each team and the airbases on small islands) and **City** (a plain covered in towers and blocks). Fly out of the play zone and you have ten seconds to return before the aircraft is destroyed. There is no autopilot and there are no airport tasks.
 
+**Search & Destroy** is the fifth mode, on the same three maps and with the same teams, play zone and rules (no autopilot, no airport tasks). Ten targets are marked on the ground across the map (tall orange beams in the world, crosshairs on the map and minimap). Destroy them with guns or a missile: each team has its own list, so a target the other team has destroyed is still yours to hit. The first team to destroy all ten wins; when the clock runs out, the team with the most hits wins (a tie goes to the team that got there first). The room creator picks the **match length** (5, 10 or 15 minutes) and the **target toughness** (Easy, Medium, Hard: a hit within 120, 75 or 40 m of the target counts), and the win pays 1x, 1.6x or 2.5x the usual dogfight win XP, plus XP for every target your team destroys. Targets sit on the ground heights baked by `npx tsx scripts/bakeSearchDestroyGround.ts <land|sea|city>` (run it again, and paste the result into `src/game/searchDestroyGround.ts`, if you change a map's terrain).
+
 **Run it locally**
 
 Start the room server in one terminal and the game in another:
@@ -278,8 +280,8 @@ src/
 ├── session/      Flight session lifecycle
 ├── net/          Multiplayer protocol, client and remote-pose smoothing, and the single-player dogfight (the AI pilot, its weapons and the radar contacts)
 └── state/        Zustand stores, and the page addresses (router.ts)
-server/           Backend (Node + ws): HTTP API (accounts, progress, league, friends and chats, profiles, the dogfight leaderboard), Neon Auth token check, Postgres store, and the free / race / dogfight / Domination skies, private rooms
-scripts/          Build-time tools that shrink the 3D models for the web
+server/           Backend (Node + ws): HTTP API (accounts, progress, league, friends and chats, profiles, the dogfight leaderboard), Neon Auth token check, Postgres store, and the free / race / dogfight / Domination and Search & Destroy skies, private rooms
+scripts/          Build-time tools: shrink the 3D models for the web, bake the map pictures and the Search & Destroy ground heights
 public/models/    Web-ready 3D models and their licences (aircraft, carrier, traffic)
 public/terrain/   Baked colour map for the mountain scenery
 public/maps/      Top-down map pictures for the dogfight and Domination menus (see `scripts/bake-map-previews.ts`)

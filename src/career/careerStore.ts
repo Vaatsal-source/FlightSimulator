@@ -26,6 +26,7 @@ import { currentAirline, isCivilMission } from './airlines'
 /** A free-flight task pays this share of the career mission's XP. */
 const FREE_TASK_XP = 0.35
 import type { Sortie } from './airforce'
+import type { StrikeDifficulty } from '../game/searchDestroy'
 import { withCreatorLicences } from './creator'
 import { emptyProgress, type MissionKind, type PlayerProgress, type RaceKind } from './types'
 
@@ -64,7 +65,7 @@ interface CareerState {
   /** A hot air balloon collected: bonus XP. */
   balloon(aircraft: AircraftId): Outcome
   race(r: { kind: RaceKind; key: string; aircraft: AircraftId; finished: boolean; place: number | null; score: number }): Outcome
-  dogfight(d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo'] }): Outcome
+  dogfight(d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo']; strike?: { difficulty: StrikeDifficulty; hits: number } }): Outcome
   /** Join an airline (the career rank must be high enough), or leave the current one with null. */
   joinAirline(id: string | null): void
   /** Send a league score (signed-in pilots; a guest's score stays local). */

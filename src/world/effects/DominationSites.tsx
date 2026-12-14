@@ -9,7 +9,7 @@ const COLOURS = { none: '#d8e0ea', red: '#ff4a4a', blue: '#4a8cff', contested: '
  * while nobody does), a ring at its top, and a tall column so it can be found from far away.
  */
 export function DominationSites() {
-  const on = useMultiplayerStore((s) => s.mode === 'dogfight' && s.domination && !s.solo)
+  const on = useMultiplayerStore((s) => s.mode === 'dogfight' && s.domination && !s.solo && !s.strike)
   const view = useMultiplayerStore((s) => s.combat?.domination)
   if (!on) return null
   return (

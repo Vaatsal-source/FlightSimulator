@@ -1,7 +1,7 @@
 import { WORLD_IDS, type WorldId } from '../config/worldId'
 
 /** Where a page opens after switching worlds. */
-export type AfterSwitch = 'modeSelect' | 'flyHub' | 'dogfight' | 'multiplayerHub' | 'mainMenu' | 'domination'
+export type AfterSwitch = 'modeSelect' | 'flyHub' | 'dogfight' | 'multiplayerHub' | 'mainMenu' | 'domination' | `strike:${string}`
 
 /**
  * The maps are different worlds chosen when the page loads, so switching reloads it with `?world=...`; the page then opens on `screen`

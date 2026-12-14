@@ -227,6 +227,16 @@ export function ModeHud() {
   const notice = useMultiplayerStore((s) => s.notice)
   const solo = useMultiplayerStore((s) => s.solo)
   const ejecting = useMultiplayerStore((s) => s.ejecting)
+  const myTeam = useMultiplayerStore((s) => s.team)
+  // Search and Destroy: targets this team has destroyed, and a message for a moment after each new one.
+  const mineDone = combat?.strike?.done[myTeam].length ?? 0
+  const [flash, setFlash] = useState(false)
+  useEffect(() => {
+    if (mineDone === 0) return
+    setFlash(true)
+    const t = setTimeout(() => setFlash(false), 2500)
+    return () => clearTimeout(t)
+  }, [mineDone])
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!lastHit) return
@@ -323,6 +333,17 @@ export function ModeHud() {
           {view.inbound && <p className="mp-warn flash">MISSILE INBOUND: flares (O)</p>}
         </>
       )}
+      {combat?.strike && (
+        <div className="mp-domination" aria-label="Search and Destroy">
+          <p className="mp-team-score">
+            <span className="mp-team red">Red {combat.strike.done.red.length}</span> / {combat.strike.total} <span className="mp-team blue">Blue {combat.strike.done.blue.length}</span>
+          </p>
+          <p className="mp-panel-note">
+            Time left {Math.floor(combat.strike.remainingS / 60)}:{String(combat.strike.remainingS % 60).padStart(2, '0')} · {combat.strike.difficulty} targets · your team: {mineDone}/{combat.strike.total}
+          </p>
+          {flash && <p className="mp-grade good">Target destroyed: {mineDone} of {combat.strike.total}</p>}
+        </div>
+      )}
       {combat?.domination && (
         <div className="mp-domination" aria-label="Domination">
           <p className="mp-team-score">
@@ -346,7 +367,7 @@ export function ModeHud() {
           </ul>
         </div>
       )}
-      {combat?.teamKills && !combat.domination && (
+      {combat?.teamKills && !combat.domination && !combat.strike && (
         <p className="mp-team-score">
           <span className="mp-team red">Red {combat.teamKills.red}</span> : <span className="mp-team blue">{combat.teamKills.blue} Blue</span>
         </p>
@@ -366,7 +387,9 @@ export function ModeHud() {
               ? combat.winner === myId
                 ? `Squadron destroyed: all ${combat.target} bandits down${view ? `. Your final score: ${view.score}` : ''}`
                 : `You were shot down after destroying ${mine?.kills ?? 0} of ${combat.target} bandits${view ? `. Your final score: ${view.score}` : ''}`
-              : combat.winnerTeam
+              : combat.strike && !combat.winnerTeam
+                ? 'Time is up: a draw'
+                : combat.winnerTeam
                 ? `${combat.winnerTeam === 'red' ? 'Red' : 'Blue'} team wins the match`
                 : `${name(combat.winner)} wins the match${view && solo ? `. Your final score: ${view.score}` : ''}`}
         </p>

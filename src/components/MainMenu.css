@@ -332,6 +332,13 @@
   .mm-setup { position: relative; right: auto; bottom: auto; width: auto; padding: 18px 20px 70px; }
   .mm-foot { position: relative; left: auto; right: auto; bottom: auto; padding: 0 20px 18px; flex-direction: column; gap: 8px; }
 }
+/* Not the first visit: the menu is simply there (the background still drifts and the main button still pulses). */
+.main-menu.no-intro::after { display: none; }
+.main-menu.no-intro .mm-shade, .main-menu.no-intro .mm-swoosh-trail, .main-menu.no-intro .mm-swoosh-plane, .main-menu.no-intro .mm-title,
+.main-menu.no-intro .mm-subtitle, .main-menu.no-intro .mm-subtitle span, .main-menu.no-intro .mm-tag, .main-menu.no-intro .mm-btn,
+.main-menu.no-intro .mm-setup .mm-card, .main-menu.no-intro .mm-foot { animation: none; }
+.main-menu.no-intro .mm-bg { animation: mm-drift 40s ease-in-out infinite alternate; }
+.main-menu.no-intro .mm-btn.primary { animation: mm-pulse 3.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .main-menu::after { display: none; }
   .mm-bg, .mm-shade, .mm-plane, .mm-swoosh-trail, .mm-swoosh-plane, .mm-title, .mm-subtitle, .mm-subtitle span, .mm-tag,

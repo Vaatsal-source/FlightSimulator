@@ -6,6 +6,7 @@
 import { AIRCRAFT_IDS, FIGHTER_IDS, type AircraftId } from '../config/aircraftCatalog'
 import { ACHIEVEMENTS, achievementDone, type Achievement } from './achievements'
 import { newlyCertified, type Certification } from './certifications'
+import { STRIKE_HIT_XP, STRIKE_LEVELS, type StrikeDifficulty } from '../game/searchDestroy'
 import { afRankFor, sortiePoints, type AirForceRank, type Sortie } from './airforce'
 import { airlineById, canJoin } from './airlines'
 import { rankFor, type Rank } from './ranks'
@@ -200,7 +201,7 @@ export function recordRace(
 /** A dogfight match: career XP as before, and Air Force combat points (more against people than against the computer). */
 export function recordDogfight(
   prev: PlayerProgress,
-  d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo'] },
+  d: { aircraft: AircraftId; kills: number; deaths: number; won: boolean; solo?: Sortie['solo']; strike?: { difficulty: StrikeDifficulty; hits: number } },
   now = Date.now(),
 ): Outcome {
   const p = clone(prev)
@@ -211,7 +212,9 @@ export function recordDogfight(
   const pts = sortiePoints(d)
   p.stats.airForcePoints += pts
   const afAfter = afRankFor(p.stats.airForcePoints)
-  const xp = d.kills * XP.kill + (d.won ? XP.dogfightWin : 0)
+  // Search and Destroy: every target the team destroyed pays, and the win pays more the harder the targets were to hit.
+  const factor = d.strike ? STRIKE_LEVELS[d.strike.difficulty].xpFactor : 1
+  const xp = d.kills * XP.kill + Math.round((d.strike?.hits ?? 0) * STRIKE_HIT_XP * factor) + Math.round((d.won ? XP.dogfightWin : 0) * factor)
   const out = finish(p, xp, { aircraft: d.aircraft, title: `Dogfight: ${d.kills} kills${d.won ? ', won' : ''}`, score: null }, now)
   return { ...out, afGained: pts, afRankUp: afAfter.points > before.points ? afAfter : null }
 }

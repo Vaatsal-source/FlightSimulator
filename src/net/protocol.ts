@@ -57,6 +57,9 @@ export interface PoseData {
 export type Team = 'red' | 'blue'
 export const TEAMS: readonly Team[] = ['red', 'blue']
 
+import type { StrikeDifficulty, StrikeSetup, StrikeView } from '../game/searchDestroy'
+import { normaliseStrike, STRIKE_DIFFICULTIES } from '../game/searchDestroy'
+
 /** Domination: where the three airbases stand, and each team's points. */
 export interface DominationView {
   sites: { id: string; owner: Team | null; red: number; blue: number; contested: boolean; active: boolean; locked: boolean }[]
@@ -182,7 +185,7 @@ export const cleanRoomCode = (x: unknown): string | null => (typeof x === 'strin
 
 export type ClientMessage =
   | { t: 'ready'; ready: boolean }
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; team?: Team; domination?: boolean; dominationMap?: 'land' | 'sea' | 'city'; token?: string }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; team?: Team; domination?: boolean; dominationMap?: 'land' | 'sea' | 'city'; strike?: StrikeSetup; token?: string }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
   /** Dogfight: launch a missile (guided when the server says this pilot has a lock). */
@@ -216,7 +219,7 @@ export type ServerMessage =
   /** Race: how far each pilot has got through the gates, and the finishing order. */
   | { t: 'race'; round: number; gates: number; setup: RaceSetup; phase: RacePhase; countdownMs: number | null; entries: RaceEntry[] }
   /** Dogfight: health, kills and deaths of everyone, the kills that win, and who has won (null while the match runs). */
-  | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[]; teamKills?: { red: number; blue: number }; winnerTeam?: Team | null; domination?: DominationView }
+  | { t: 'combat'; target: number; winner: PlayerId | null; entries: CombatEntry[]; teamKills?: { red: number; blue: number }; winnerTeam?: Team | null; strike?: StrikeView; domination?: DominationView }
   /** Dogfight: a burst hit `target`; `killed` when it was their last health. */
   | { t: 'hit'; by: PlayerId; target: PlayerId; health: number; killed: boolean; weapon?: 'gun' | 'missile' }
   /** Dogfight, to one pilot: their lock (0..1, on `target`), the strongest lock on them, a missile after them, and their ammunition. */
@@ -339,7 +342,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (x.teams !== undefined && typeof x.teams !== 'boolean') return null
       if (x.team !== undefined && !(TEAMS as readonly unknown[]).includes(x.team)) return null
       if (x.dominationMap !== undefined && !['land', 'sea', 'city'].includes(x.dominationMap as string)) return null
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as 'land' | 'sea' | 'city' } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
+      // Search and Destroy: a Domination map with a setup (difficulty and length).
+      const strike = x.strike === undefined ? null : normaliseStrike(x.strike)
+      if (x.strike !== undefined && (!strike || x.domination !== true)) return null
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(strike ? { strike } : {}), ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as 'land' | 'sea' | 'city' } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
     }
     case 'ready':
       return typeof x.ready === 'boolean' ? { t: 'ready', ready: x.ready } : null
@@ -460,7 +466,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
               },
             }
           : {}
-      return { t: 'combat', target: x.target, winner: x.winner, entries, ...teamKills, ...winnerTeam, ...domination }
+      const sv = x.strike
+      const strike =
+        isObj(sv) && isObj(sv.done) && Array.isArray(sv.done.red) && Array.isArray(sv.done.blue) && sv.done.red.length <= 64 && sv.done.blue.length <= 64 && int(sv.remainingS, 0, 3600) && int(sv.total, 1, 64) && int(sv.minutes, 1, 60) && (STRIKE_DIFFICULTIES as readonly unknown[]).includes(sv.difficulty)
+          ? { strike: { difficulty: sv.difficulty as StrikeDifficulty, minutes: sv.minutes as number, remainingS: sv.remainingS as number, total: sv.total as number, done: { red: (sv.done.red as unknown[]).filter((i): i is string => typeof i === 'string').slice(0, 64), blue: (sv.done.blue as unknown[]).filter((i): i is string => typeof i === 'string').slice(0, 64) } } }
+          : {}
+      return { t: 'combat', target: x.target, winner: x.winner, entries, ...teamKills, ...winnerTeam, ...domination, ...strike }
     }
     case 'hit':
       if (!playerId(x.by) || !playerId(x.target) || !num(x.health, 0, 100) || !bool(x.killed)) return null

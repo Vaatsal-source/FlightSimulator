@@ -3,6 +3,7 @@ import { DOGFIGHT_KILL_TARGET, DOGFIGHT_RESPAWN_GRACE_S, encode, GUN_DAMAGE, par
 import { renoRace } from '../../src/game/races'
 import { getAirport } from '../../src/config/airports'
 import { CAPTURE_S, getDominationMap, POINTS_TO_WIN, sitesOf } from '../../src/game/domination'
+import { strikeTargets, TARGET_COUNT } from '../../src/game/searchDestroy'
 import { SkyHub } from '../index'
 import { NameTakenError } from '../store'
 import { SkyServer, type ClientHandle } from '../SkyServer'
@@ -671,3 +672,59 @@ describe('domination sky', () => {
   })
 })
 
+
+describe('search and destroy sky', () => {
+  const setup = () => {
+    const s = new SkyServer({ now: () => clock, mode: 'dogfight', domination: 'land', strike: { difficulty: 'easy', minutes: 5 }, verifyToken: verify })
+    const hello = (name: string, team: 'red' | 'blue') => {
+      const f = new Fake((c) => s.connect(c, `10.2.${name.length}.${name.charCodeAt(0)}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name, aircraftId: 'f22', token: `tok-${name}`, teams: true, team, domination: true, strike: { difficulty: 'easy', minutes: 5 } } as ClientMessage)
+      return f
+    }
+    return { s, a: hello('Ace', 'red'), b: hello('Bee', 'blue') }
+  }
+  // 45 degrees nose down, 300 m before the target and 300 m above it, so the burst passes through the target.
+  const aim = (f: Fake, t: { x: number; y: number; z: number }, off = 0) => {
+    const a = (-45 * Math.PI) / 180
+    f.send({ t: 'pose', seq: 1, p: { x: t.x + off, y: t.y + 306, z: t.z + 300 }, q: { x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }, v: { x: 0, y: 0, z: -200 }, onGround: false, crashed: false })
+  }
+
+  it('lets a team destroy a target with the gun, once, on its own list only', () => {
+    const { s, a, b } = setup()
+    clock += 4000
+    for (let t = 0; t < 40; t++) s.tick()
+    const t1 = strikeTargets('land')[0]
+    aim(a, t1)
+    clock += 200
+    a.send({ t: 'fire' })
+    for (let t = 0; t < 40; t++) s.tick()
+    const view = a.last('combat')!.strike!
+    expect(view.done.red).toEqual([t1.id])
+    expect(view.done.blue).toEqual([])
+    expect(view.total).toBe(TARGET_COUNT)
+    expect(a.last('combat')!.domination).toBeUndefined()
+    // The same target is still there for the other team.
+    aim(b, t1)
+    clock += 200
+    b.send({ t: 'fire' })
+    for (let t = 0; t < 40; t++) s.tick()
+    expect(a.last('combat')!.strike!.done.blue).toEqual([t1.id])
+  })
+
+  it('ends when the clock runs out, and the team with most hits wins', () => {
+    const { s, a } = setup()
+    clock += 4000
+    for (let t = 0; t < 40; t++) s.tick()
+    const t1 = strikeTargets('land')[0]
+    aim(a, t1)
+    clock += 200
+    a.send({ t: 'fire' })
+    s.tick()
+    clock += 5 * 60_000 + 1000
+    s.tick()
+    s.tick()
+    const c = a.last('combat')!
+    expect(c.winnerTeam).toBe('red')
+    expect(c.winner).not.toBeNull()
+  })
+})

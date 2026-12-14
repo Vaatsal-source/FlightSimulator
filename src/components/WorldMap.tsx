@@ -8,6 +8,7 @@ import { useGameStore } from '../state/gameStore'
 import { useRaceGates } from '../state/raceCourse'
 import { useBalloonStore } from '../state/balloonStore'
 import { currentDominationMap, sitesOf } from '../game/domination'
+import { strikeTargets } from '../game/searchDestroy'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { getTelemetry, useTelemetry } from '../state/telemetry'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -156,6 +157,9 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const balloons = useBalloonStore((s) => s.list)
   const dominationOn = useMultiplayerStore((s) => s.mode === 'dogfight' && s.domination && !s.solo)
   const dominationView = useMultiplayerStore((s) => s.combat?.domination)
+  const strike = useMultiplayerStore((s) => s.strike)
+  const myTeam = useMultiplayerStore((s) => s.team)
+  const strikeDone = useMultiplayerStore((s) => s.combat?.strike?.done[s.team])
   const pylons = useMemo(() => {
     if (!raceCourse || !showAircraft) return []
     const list = raceCourse.gates.filter((g, i) => raceCourse.gates.findIndex((o) => o.x === g.x && o.z === g.z) === i)
@@ -344,7 +348,20 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
         <g className="map-domination" data-testid="map-domination">
           {/* The edge of the play zone: beyond it the aircraft has ten seconds to turn back. */}
           <circle cx={0} cy={0} r={currentDominationMap().playRadius} className="map-playzone" strokeWidth={220 * f} />
-          {sitesOf(currentDominationMap()).map((site) => {
+          {strike &&
+            strikeTargets(currentDominationMap().id).map((t, i) => {
+              const done = strikeDone?.includes(t.id) ?? false
+              return (
+                <g key={t.id} className={`map-target ${done ? 'done' : ''} ${myTeam}`}>
+                  <title>{done ? `Target ${i + 1}: destroyed` : `Target ${i + 1}: destroy it`}</title>
+                  <circle cx={t.x} cy={t.z} r={650 * f} className="map-target-ring" strokeWidth={130 * f} />
+                  <circle cx={t.x} cy={t.z} r={210 * f} className="map-target-dot" />
+                  <path d={`M ${t.x - 1000 * f} ${t.z} H ${t.x + 1000 * f} M ${t.x} ${t.z - 1000 * f} V ${t.z + 1000 * f}`} className="map-target-cross" strokeWidth={110 * f} />
+                </g>
+              )
+            })}
+          {!strike &&
+            sitesOf(currentDominationMap()).map((site) => {
             const st = dominationView?.sites.find((s) => s.id === site.id)
             const cls = (st?.contested ? 'contested' : (st?.owner ?? 'none')) + (st && !st.active && !st.locked ? ' waiting' : '')
             return (

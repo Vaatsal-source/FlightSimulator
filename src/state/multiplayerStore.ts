@@ -41,6 +41,7 @@ import { pickAiBase } from '../game/dogfightBase'
 import { useGameStore } from './gameStore'
 import { useTerrainLoad } from './terrainLoad'
 import { currentDominationMap } from '../game/domination'
+import { strikeTargets, type StrikeDifficulty, type StrikeSetup, type StrikeView } from '../game/searchDestroy'
 import { normaliseRaceSetup } from '../game/races'
 import { runwayKey } from '../game/runwayKey'
 import { useCareerStore } from '../career/careerStore'
@@ -132,11 +133,14 @@ export interface MultiplayerState {
   /** Online dogfight: the Domination mode (two teams holding airbases) instead of a plain dogfight. */
   domination: boolean
   setDomination(on: boolean): void
+  /** Online dogfight on a Domination map: Search and Destroy (hit the marked ground targets) with this difficulty and length; null otherwise. */
+  strike: StrikeSetup | null
+  setStrike(setup: StrikeSetup | null): void
   team: Team
   setTeam(team: Team): void
   setKillLimit(n: number): void
   /** Dogfight: everyone's health and kills, the kills that win, and the winner once there is one. */
-  combat: { target: number; winner: PlayerId | null; entries: CombatEntry[]; domination?: DominationView; teamKills?: { red: number; blue: number }; winnerTeam?: Team | null } | null
+  combat: { target: number; winner: PlayerId | null; entries: CombatEntry[]; domination?: DominationView; teamKills?: { red: number; blue: number }; winnerTeam?: Team | null; strike?: StrikeView } | null
   /** Dogfight: the last hit that involved this pilot, for the HUD. */
   lastHit: { text: string; until: number } | null
 
@@ -360,14 +364,23 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       }
       case 'combat': {
         const wasOver = s.combat?.winner != null
-        set({ combat: { target: msg.target, winner: msg.winner, entries: msg.entries, ...(msg.teamKills ? { teamKills: msg.teamKills } : {}), ...(msg.domination ? { domination: msg.domination } : {}), ...(msg.winnerTeam !== undefined ? { winnerTeam: msg.winnerTeam } : {}) } })
+        set({ combat: { target: msg.target, winner: msg.winner, entries: msg.entries, ...(msg.teamKills ? { teamKills: msg.teamKills } : {}), ...(msg.domination ? { domination: msg.domination } : {}), ...(msg.strike ? { strike: msg.strike } : {}), ...(msg.winnerTeam !== undefined ? { winnerTeam: msg.winnerTeam } : {}) } })
         if (msg.winner && !wasOver && s.myId) {
           const me = msg.entries.find((e) => e.id === s.myId)
-          if (me) creditDogfight(me.kills, me.deaths, msg.winner === s.myId)
+          if (me) creditDogfight(me.kills, me.deaths, msg.strike ? msg.winnerTeam === s.team : msg.winner === s.myId, msg.strike ? strikeCredit(msg.strike, s.team) : undefined)
         } else if (s.myId) {
           // Mid-match: every kill counts at once, so leaving early still pays out.
           const me = msg.entries.find((e) => e.id === s.myId)
-          if (me) creditDogfight(me.kills, me.deaths)
+          if (me) creditDogfight(me.kills, me.deaths, false, msg.strike ? strikeCredit(msg.strike, s.team) : undefined)
+        }
+        // Search and Destroy: a target of this team's list has just gone up in flames.
+        if (msg.strike && s.combat?.strike) {
+          const before = new Set(s.combat.strike.done[s.team])
+          const map = currentDominationMap().id
+          for (const id of msg.strike.done[s.team]) {
+            const t = before.has(id) ? undefined : strikeTargets(map).find((x) => x.id === id)
+            if (t) emitCombat({ kind: 'explosionEnemy', at: { x: t.x, y: t.y + 8, z: t.z } })
+          }
         }
         return
       }
@@ -447,7 +460,9 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     teams: false,
     setTeams: (teams) => set({ teams }),
     domination: false,
-    setDomination: (domination) => set({ domination, ...(domination ? { teams: true } : {}) }),
+    setDomination: (domination) => set({ domination, ...(domination ? { teams: true } : { strike: null }) }),
+    strike: null,
+    setStrike: (strike) => set({ strike, ...(strike ? { domination: true, teams: true } : {}) }),
     team: 'red' as Team,
     setTeam: (team) => set({ team }),
     setKillLimit: (killLimit) => {
@@ -530,7 +545,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     soloView: null,
     notice: null,
     ejecting: false,
-    setMode: (mode, solo = false) => set({ mode, solo: mode === 'dogfight' && solo, ...(mode !== 'dogfight' ? { domination: false } : {}) }),
+    setMode: (mode, solo = false) => set({ mode, solo: mode === 'dogfight' && solo, ...(mode !== 'dogfight' ? { domination: false, strike: null } : {}) }),
     startSoloDogfight: (aircraftId) => startSolo(aircraftId),
 
     setPlayerName: (playerName) => {
@@ -571,7 +586,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       )
       client = c
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {
@@ -580,7 +595,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       const mine = get().myId ? get().combat?.entries.find((x) => x.id === get().myId) : undefined
       if (solo) creditDogfight(solo.playerKills, solo.aiKills)
       else if (mine) creditDogfight(mine.kills, mine.deaths)
-      credited = { kills: 0, deaths: 0 }
+      credited = { kills: 0, deaths: 0, hits: 0 }
       stopSolo()
       client?.close()
       client = null
@@ -853,20 +868,25 @@ export function soloSnapshot(): SoloView | null {
 }
 
 /** The kills and deaths of the current match that the career has already been paid for. */
-let credited = { kills: 0, deaths: 0 }
+let credited = { kills: 0, deaths: 0, hits: 0 }
+
+/** Search and Destroy: what this pilot's team has destroyed so far, as the career is paid for it. */
+const strikeCredit = (v: StrikeView, team: Team): { difficulty: StrikeDifficulty; minutes: number; hits: number } => ({ difficulty: v.difficulty, minutes: v.minutes, hits: v.done[team].length })
 
 /**
  * Pay the career for the dogfight's new kills and deaths since the last payment (and the win bonus, once). Called as kills happen and
  * when leaving, so quitting mid-match, closing the tab or a dropped connection never loses them. A new match (the counts go back
  * to zero) starts a new tally.
  */
-export function creditDogfight(kills: number, deaths: number, won = false): void {
-  if (kills < credited.kills || deaths < credited.deaths) credited = { kills: 0, deaths: 0 }
+export function creditDogfight(kills: number, deaths: number, won = false, strike?: { difficulty: StrikeDifficulty; minutes: number; hits: number }): void {
+  const hits = strike?.hits ?? 0
+  if (kills < credited.kills || deaths < credited.deaths || hits < credited.hits) credited = { kills: 0, deaths: 0, hits: 0 }
   const dk = kills - credited.kills
   const dd = deaths - credited.deaths
-  if (dk <= 0 && dd <= 0 && !won) return
-  credited = { kills, deaths }
-  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won, ...(solo ? { solo: { difficulty: useMultiplayerStore.getState().difficulty } } : {}) })
+  const dh = hits - credited.hits
+  if (dk <= 0 && dd <= 0 && dh <= 0 && !won) return
+  credited = { kills, deaths, hits }
+  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won, ...(strike ? { strike: { difficulty: strike.difficulty, hits: dh } } : {}), ...(solo ? { solo: { difficulty: useMultiplayerStore.getState().difficulty } } : {}) })
   if (solo) useMultiplayerStore.setState({ battleXp: useMultiplayerStore.getState().battleXp + outcome.xpGained })
 }
 

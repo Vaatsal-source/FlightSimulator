@@ -1,3 +1,4 @@
+import { parseStrikeKey, strikeKey } from '../game/searchDestroy'
 import { useGameStore, type HubView, type Screen } from './gameStore'
 import { useMultiplayerStore } from './multiplayerStore'
 
@@ -75,6 +76,7 @@ export function addressFor(screen: Screen, search = window.location.search, hub?
   q.delete('teams')
   q.delete('race')
   q.delete('domination')
+  q.delete('strike')
   if (screen !== 'career') q.delete('tab')
   if (screen === 'multiplayer') {
     const mp = useMultiplayerStore.getState()
@@ -83,6 +85,7 @@ export function addressFor(screen: Screen, search = window.location.search, hub?
     if (mp.mode === 'dogfight' && !mp.solo && mp.teams) q.set('teams', '1')
     if (mp.mode === 'race') q.set('race', mp.raceSetup.mode)
     if (mp.mode === 'dogfight' && !mp.solo && mp.domination) q.set('domination', '1')
+    if (mp.mode === 'dogfight' && !mp.solo && mp.domination && mp.strike) q.set('strike', strikeKey(mp.strike))
   }
   const rest = q.toString()
   const path = screen === 'multiplayerHub' ? HUB_PATHS[hub ?? 'modes'] : PATHS[screen]
@@ -108,6 +111,7 @@ function applyAddress(): void {
     }
     useMultiplayerStore.getState().setTeams(mode === 'dogfight' && q.get('teams') === '1' && q.get('solo') !== '1')
     useMultiplayerStore.getState().setDomination(mode === 'dogfight' && q.get('domination') === '1' && q.get('solo') !== '1')
+    if (useMultiplayerStore.getState().domination) useMultiplayerStore.getState().setStrike(q.get('strike') ? parseStrikeKey(q.get('strike')) : null)
   }
   useGameStore.setState({ screen: page.screen, hubView: page.hub ?? 'modes', overlay: 'none', paused: false, result: null, newBest: false })
 }

@@ -4,6 +4,7 @@ import { useCareerStore } from '../career/careerStore'
 import { afRankFor } from '../career/airforce'
 import { AirForceBadge } from './AirForceBadge'
 import { currentDominationMap, DOMINATION_MAPS, POINTS_TO_WIN } from '../game/domination'
+import { strikeKey, STRIKE_DIFFICULTIES, STRIKE_LEVELS, STRIKE_MINUTES, TARGET_COUNT } from '../game/searchDestroy'
 import { LENGTH_SETTINGS, RACE_AIRCRAFT, RACE_LENGTHS, clock, normaliseRaceSetup, onlineRacePlan } from '../game/races'
 import { cleanName, KILL_LIMIT_CHOICES, RACE_ROOM_DIFFICULTIES } from '../net/protocol'
 import { DIFFICULTIES, SQUAD_MAX, SQUAD_MIN } from '../net/soloDogfight'
@@ -67,6 +68,8 @@ export function MultiplayerLobby() {
   const setKillLimit = useMultiplayerStore((s) => s.setKillLimit)
   const teams = useMultiplayerStore((s) => s.teams)
   const domination = useMultiplayerStore((s) => s.domination) && mode === 'dogfight' && !solo
+  const strike = useMultiplayerStore((s) => s.strike)
+  const setStrike = useMultiplayerStore((s) => s.setStrike)
   const team = useMultiplayerStore((s) => s.team)
   const setTeam = useMultiplayerStore((s) => s.setTeam)
   const setRoomPrivate = useMultiplayerStore((s) => s.setRoomPrivate)
@@ -153,7 +156,7 @@ export function MultiplayerLobby() {
   return (
     <div className="screen screen-scroll">
       <div className="mode-header">
-        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `Multiplayer · Domination · ${currentDominationMap().name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
+        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `Multiplayer · ${strike ? 'Search & Destroy' : 'Domination'} · ${currentDominationMap().name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
         <button type="button" className="btn" onClick={() => goToHub(mode === 'dogfight' ? (solo ? 'dogfight' : domination ? 'modes' : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes')}>
           Back
         </button>
@@ -190,7 +193,12 @@ export function MultiplayerLobby() {
           </>
         )}
         {mode === 'dogfight' && solo && <p className="mp-intro">One AI fighter against you. Hold Left Shift for guns. Choose a duel (the first kill ends it) or Multi-Fight (new bandits keep coming until you are shot down); your result counts for your career.</p>}
-        {domination && (
+        {domination && strike && (
+          <p className="mp-intro">
+            Search &amp; Destroy: pick a team and take off from your base. {TARGET_COUNT} targets are marked on the ground across the map (look for the tall beams, and on your map). Destroy them with your guns or a missile: the targets are the same for both teams, but each team has its own list, so a target the other team has hit is still yours to hit. The first team to destroy all {TARGET_COUNT} wins; when the time runs out, the team with the most hits wins. Fly out of the play zone and you have ten seconds to return before you are destroyed. After you die you come back with 15 seconds of protection.
+          </p>
+        )}
+        {domination && !strike && (
           <p className="mp-intro">
             Domination: pick a team and take off from your base. One airbase at a time goes live, picked at random: hold its zone (huge, so you can hold it at full speed) with no pilot of the other team inside and it fills; when it is full it is yours for good, scores a point a second, and the next airbase goes live. The team with most airbases when all three are taken wins, or the first to {POINTS_TO_WIN} points. Fly out of the play zone and you have ten seconds to return before you are destroyed. After you die you come back with 15 seconds of protection.
           </p>
@@ -220,7 +228,7 @@ export function MultiplayerLobby() {
                 className={`dg-map ${m.world === WORLD_ID ? 'on' : ''}`}
                 disabled={busy}
                 // Each map is a world of its own: the page reloads into it and comes back to this lobby.
-                onClick={() => m.world !== WORLD_ID && switchWorld(m.world, 'domination')}
+                onClick={() => m.world !== WORLD_ID && switchWorld(m.world, strike ? `strike:${strikeKey(strike)}` : 'domination')}
               >
                 <img src={`${import.meta.env.BASE_URL}maps/map-${m.world}.png`} alt={`Top view of the ${m.name} map`} loading="lazy" />
                 <strong>{m.name}</strong>
@@ -339,6 +347,34 @@ export function MultiplayerLobby() {
               </div>
               <span className="note">Two teams: pilots on your team can't hurt or lock you, and your team's kills add up.</span>
             </div>
+          )}
+          {domination && strike && !(roomPrivate && !roomHost) && (
+            <>
+              <div className="field" role="group" aria-label="Match length">
+                <span className="field-label">Match length</span>
+                <div className="mp-difficulty">
+                  {STRIKE_MINUTES.map((m) => (
+                    <button key={m} type="button" className={`btn ${strike.minutes === m ? 'primary' : ''}`} aria-pressed={strike.minutes === m} disabled={busy} onClick={() => setStrike({ ...strike, minutes: m })}>
+                      {m} min
+                    </button>
+                  ))}
+                </div>
+                <span className="note">If time runs out before one team has destroyed every target, the team with the most hits wins.</span>
+              </div>
+              <div className="field" role="group" aria-label="Target toughness">
+                <span className="field-label">Target toughness</span>
+                <div className="mp-difficulty">
+                  {STRIKE_DIFFICULTIES.map((d) => (
+                    <button key={d} type="button" className={`btn ${strike.difficulty === d ? 'primary' : ''}`} aria-pressed={strike.difficulty === d} disabled={busy} onClick={() => setStrike({ ...strike, difficulty: d })}>
+                      {STRIKE_LEVELS[d].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="note">
+                  {STRIKE_LEVELS[strike.difficulty].blurb} A hit within {STRIKE_LEVELS[strike.difficulty].radius} m of the target counts. Winning pays {STRIKE_LEVELS[strike.difficulty].xpFactor}× the usual win XP, and every target your team destroys pays XP too.
+                </span>
+              </div>
+            </>
           )}
           {!solo && mode === 'dogfight' && !domination && roomPrivate && roomHost && (
             <div className="field" role="group" aria-label="Kills to win">

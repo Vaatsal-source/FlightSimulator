@@ -88,6 +88,8 @@ export type WeaponEvent =
   | { type: 'flare'; by: string; at: Vec3 }
   | { type: 'missileHit'; by: string; target: string }
   | { type: 'missileMiss'; by: string }
+  /** Search and Destroy: a missile came down on a ground target. */
+  | { type: 'missileGround'; by: string; target: string }
 
 export interface ArmsView {
   lock: number
@@ -98,6 +100,13 @@ export interface ArmsView {
   flares: number
   missileWait: number
   flareWait: number
+}
+
+/** Search and Destroy: something on the ground a missile can hit (the middle of the target and how close counts). */
+export interface GroundTarget {
+  id: string
+  pos: Vec3
+  radius: number
 }
 
 export interface InFlight {
@@ -204,7 +213,7 @@ export class DogfightWeapons {
   }
 
   /** One step: cooldowns and reloads, every pilot's lock, the flares falling and the missiles flying. */
-  step(dt: number, fighters: Combatant[]): WeaponEvent[] {
+  step(dt: number, fighters: Combatant[], ground: readonly GroundTarget[] = []): WeaponEvent[] {
     const events: WeaponEvent[] = []
     const byId = new Map(fighters.map((f) => [f.id, f]))
     for (const f of fighters) {
@@ -267,6 +276,12 @@ export class DogfightWeapons {
           if (d < SEEKER_RANGE_M && angleBetween(to, m.dir) < SEEKER_CONE_DEG * DEG && (!near || d < near.d)) near = { id: t.id, d }
         }
         if (near) m.target = near.id
+      }
+      // A missile that comes down on a ground target destroys it (before it counts as having hit the ground).
+      const struck = ground.find((g) => len(sub(g.pos, m.pos)) <= g.radius + 15)
+      if (struck) {
+        events.push({ type: 'missileGround', by: m.owner, target: struck.id })
+        continue
       }
       const t = this.targetOf(m, byId)
       const unguided = m.target === null

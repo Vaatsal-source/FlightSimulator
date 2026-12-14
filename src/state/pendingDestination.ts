@@ -1,3 +1,4 @@
+import { DEFAULT_STRIKE, parseStrikeKey } from '../game/searchDestroy'
 import { useGameStore } from './gameStore'
 import { useMultiplayerStore } from './multiplayerStore'
 
@@ -15,7 +16,13 @@ export function applyPendingDestination(): void {
     if (goto === 'modeSelect') game.goToModeSelect()
     else if (goto === 'flyHub') game.goToFlyHub()
     else if (goto === 'multiplayerHub') game.goToMultiplayerHub()
-    else if (goto === 'domination') {
+    else if (goto.startsWith('strike:')) {
+      // Search and Destroy: the Domination map the page just switched to, with the setup the pilot had chosen.
+      const mp = useMultiplayerStore.getState()
+      mp.setMode('dogfight')
+      mp.setStrike(parseStrikeKey(goto.slice(7)) ?? DEFAULT_STRIKE)
+      game.goToMultiplayer()
+    } else if (goto === 'domination') {
       const mp = useMultiplayerStore.getState()
       mp.setMode('dogfight')
       mp.setDomination(true)

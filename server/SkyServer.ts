@@ -4,7 +4,7 @@
  * it to `ws`. Authority model: docs/adr/0002-single-shared-sky.md.
  */
 
-import { DogfightWeapons, MISSILE_DAMAGE, type Combatant } from './dogfightWeapons'
+import { DogfightWeapons, MISSILE_DAMAGE, type Combatant, type GroundTarget } from './dogfightWeapons'
 import {
   collisionRadius,
   DOGFIGHT_KILL_TARGET,
@@ -36,6 +36,7 @@ import {
 } from '../src/net/protocol'
 import { isFighter } from '../src/config/aircraftCatalog'
 import { runwayKey } from '../src/game/runwayKey'
+import { rayNearPoint, STRIKE_LEVELS, strikeTargets, targetCentre, TARGET_COUNT, type StrikeSetup, type StrikeView } from '../src/game/searchDestroy'
 import { freshDomination, getDominationMap, inZone, POINTS_TO_WIN, sitesOf, stepDomination, type DominationMapId, type DominationState } from '../src/game/domination'
 import { normaliseRaceSetup, onlinePlanGates, RACE_AIRCRAFT, onlineRacePlan, type RaceGate } from '../src/game/races'
 import { getTerrainSampler } from '../src/world/terrain/terrainSampler'
@@ -77,6 +78,8 @@ export interface SkyServerOptions {
   teams?: boolean
   /** Domination: teams too, with three airbases to hold; the match is won on points, not kills. */
   domination?: DominationMapId
+  /** Search and Destroy (on the Domination map): hit the marked targets on the ground; the setup is the match's difficulty and length. */
+  strike?: StrikeSetup
   /** Dogfight: kills that win a match (0 = no limit, a running leaderboard only). Default: DOGFIGHT_KILL_TARGET. */
   killTarget?: number
   /** A race sky's mode (timed or ranked) and difficulty. */
@@ -220,6 +223,11 @@ export class SkyServer {
   private readonly teams: boolean
   private readonly domination: DominationMapId | null
   private dom: DominationState
+  private readonly strike: StrikeSetup | null
+  /** Search and Destroy: the targets each team has destroyed, who finished first, and when the clock started (null while the room is empty). */
+  private strikeDone: Record<Team, Set<string>> = { red: new Set(), blue: new Set() }
+  private strikeLast: Record<Team, number> = { red: Infinity, blue: Infinity }
+  private strikeStartAt: number | null = null
   private teamKills: { red: number; blue: number } = { red: 0, blue: 0 }
   private matchWinnerTeam: Team | null = null
   private readonly gates: RaceGate[]
@@ -239,6 +247,7 @@ export class SkyServer {
     this.mode = opts.mode ?? 'free'
     this.raceSetup = normaliseRaceSetup(opts.race ?? DEFAULT_RACE_SETUP) ?? normaliseRaceSetup(DEFAULT_RACE_SETUP)!
     this.domination = opts.domination ?? null
+    this.strike = this.domination ? (opts.strike ?? null) : null
     this.dom = freshDomination(getDominationMap(this.domination ?? 'land'))
     this.killTarget = this.domination ? 0 : (opts.killTarget ?? DOGFIGHT_KILL_TARGET)
     this.teams = opts.teams === true || this.domination !== null
@@ -762,7 +771,8 @@ export class SkyServer {
       winner: this.matchWinner,
       entries: this.combatEntries(),
       ...(this.teams ? { teamKills: { ...this.teamKills }, winnerTeam: this.matchWinnerTeam } : {}),
-      ...(this.domination
+      ...(this.strike ? { strike: this.strikeView(this.now()) } : {}),
+      ...(this.domination && !this.strike
         ? {
             domination: {
               sites: this.dom.sites.map((s) => ({ ...s })),
@@ -796,6 +806,7 @@ export class SkyServer {
       if (perp > collisionRadius(t.aircraftId) * 0.7 + 4 + along * 0.012) continue
       if (!best || along < best.along) best = { p: t, along }
     }
+    if (this.strike && shooter.team) this.gunTargets(shooter, from, dir, now)
     if (!best) return
     this.damage(shooter, best.p, GUN_DAMAGE, 'gun', now)
   }
@@ -876,6 +887,67 @@ export class SkyServer {
     }
   }
 
+  private groundTargets(): GroundTarget[] {
+    if (!this.domination || !this.strike) return []
+    const radius = STRIKE_LEVELS[this.strike.difficulty].radius
+    return strikeTargets(this.domination).map((t) => ({ id: t.id, pos: targetCentre(t), radius }))
+  }
+
+  /** A gun burst from `shooter` along `dir`: every target of its team's list that the burst passes close enough to is destroyed. */
+  private gunTargets(shooter: Player, from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, now: number): void {
+    const team = shooter.team!
+    for (const g of this.groundTargets()) {
+      if (!this.strikeDone[team].has(g.id) && rayNearPoint(from, dir, g.pos, g.radius, GUN_MIN_RANGE_M, GUN_RANGE_M)) this.strikeHit(team, g.id, now)
+    }
+  }
+
+  /** A team destroys one of its targets; clearing all of them wins the match. */
+  private strikeHit(team: Team, id: string, now: number): void {
+    if (this.matchWinner || this.strikeDone[team].has(id)) return
+    this.strikeDone[team].add(id)
+    this.strikeLast[team] = now
+    if (this.strikeDone[team].size >= TARGET_COUNT) this.endStrike(team, now)
+    else this.sendCombat()
+  }
+
+  private endStrike(team: Team | null, now: number): void {
+    const member = this.players.find((p) => p.team === team) ?? this.players[0]
+    if (!member) return
+    this.matchWinner = member.id
+    this.matchWinnerTeam = team
+    this.matchOverAt = now
+    this.sendCombat()
+  }
+
+  private strikeView(now: number): StrikeView {
+    const s = this.strike!
+    const total = s.minutes * 60
+    const used = this.strikeStartAt === null ? 0 : (now - this.strikeStartAt) / 1000
+    return {
+      difficulty: s.difficulty,
+      minutes: s.minutes,
+      remainingS: Math.max(0, Math.ceil(total - used)),
+      total: TARGET_COUNT,
+      done: { red: [...this.strikeDone.red], blue: [...this.strikeDone.blue] },
+    }
+  }
+
+  /** The clock runs while pilots are in the room; at zero the team with the most targets wins (the one that got there first on a tie). */
+  private stepStrike(now: number): void {
+    if (this.matchWinner) return
+    if (!this.players.some((p) => p.joined)) {
+      this.strikeDone = { red: new Set(), blue: new Set() }
+      this.strikeLast = { red: Infinity, blue: Infinity }
+      this.strikeStartAt = null
+      return
+    }
+    this.strikeStartAt ??= now
+    if (now - this.strikeStartAt < this.strike!.minutes * 60_000) return
+    const r = this.strikeDone.red.size
+    const b = this.strikeDone.blue.size
+    this.endStrike(r > b ? 'red' : b > r ? 'blue' : this.strikeLast.red < this.strikeLast.blue ? 'red' : this.strikeLast.blue < this.strikeLast.red ? 'blue' : null, now)
+  }
+
   /** After a match the scores clear for the next one; the combat table is refreshed once a second. */
   private dogfightTick(now: number): void {
     if (this.matchWinner && now - this.matchOverAt > MATCH_PAUSE_MS) {
@@ -888,13 +960,22 @@ export class SkyServer {
       this.teamKills = { red: 0, blue: 0 }
       this.matchWinnerTeam = null
       this.dom = freshDomination(getDominationMap(this.domination ?? 'land'))
+      this.strikeDone = { red: new Set(), blue: new Set() }
+      this.strikeLast = { red: Infinity, blue: Infinity }
+      this.strikeStartAt = null
       this.weapons.clear()
       this.sendCombat()
     }
-    if (this.domination && !this.matchWinner) this.stepSites(now)
+    if (this.domination && !this.strike && !this.matchWinner) this.stepSites(now)
+    if (this.strike) this.stepStrike(now)
     // Missiles, flares and locks: stepped every tick; each pilot's HUD and everyone's picture of the weapons in the air ten times a second.
     const fighters = this.players.map((p) => this.combatant(p, now))
-    for (const e of this.weapons.step(1 / SERVER_TICK_HZ, fighters)) {
+    for (const e of this.weapons.step(1 / SERVER_TICK_HZ, fighters, this.strike && !this.matchWinner ? this.groundTargets() : [])) {
+      if (e.type === 'missileGround') {
+        const by = this.players.find((x) => x.id === e.by)
+        if (by?.team) this.strikeHit(by.team, e.target, now)
+        continue
+      }
       if (e.type !== 'missileHit' || this.matchWinner) continue
       const shooter = this.players.find((x) => x.id === e.by)
       const target = this.players.find((x) => x.id === e.target)

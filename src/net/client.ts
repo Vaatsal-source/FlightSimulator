@@ -17,6 +17,7 @@ import {
   type SkyMode,
 } from './protocol'
 import type { AircraftId } from '../config/aircraftCatalog'
+import type { StrikeSetup } from '../game/searchDestroy'
 import type { Quat, Vec3 } from '../simulation/types'
 
 /** The subset of the browser WebSocket the client uses. */
@@ -62,6 +63,8 @@ export interface Hello {
   /** Domination: the airbase-holding mode (it is teamed too). */
   domination?: boolean
   dominationMap?: 'land' | 'sea' | 'city'
+  /** Search and Destroy: the match's difficulty and length. */
+  strike?: StrikeSetup
   /** Gives a fresh sign-in token for every (re)connect (they expire): the server needs it for the race and the dogfight. */
   getToken?: () => Promise<string | null>
 }
@@ -171,7 +174,7 @@ export class MultiplayerClient {
       const h = this.hello!
       const hello = (token: string | null) => {
         if (this.socket !== s) return
-        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(h.kills !== undefined ? { kills: h.kills } : {}), ...(h.domination ? { domination: true, ...(h.dominationMap ? { dominationMap: h.dominationMap } : {}) } : {}), ...(h.teams ? { teams: true } : {}), ...(h.teams && h.team ? { team: h.team } : {}), ...(token ? { token } : {}) })
+        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(h.kills !== undefined ? { kills: h.kills } : {}), ...(h.domination ? { domination: true, ...(h.dominationMap ? { dominationMap: h.dominationMap } : {}), ...(h.strike ? { strike: h.strike } : {}) } : {}), ...(h.teams ? { teams: true } : {}), ...(h.teams && h.team ? { team: h.team } : {}), ...(token ? { token } : {}) })
       }
       if (h.getToken) void h.getToken().then(hello, () => hello(null))
       else hello(null)
