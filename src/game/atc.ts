@@ -89,11 +89,11 @@ export function initialAtc(): AtcState {
 const norm360 = (d: number): number => ((d % 360) + 360) % 360
 const angleDiff = (a: number, b: number): number => ((a - b + 540) % 360) - 180
 
-/** "FlySim 214": the same for a given aircraft all flight. */
+/** "Skybound 214": the same for a given aircraft all flight. */
 export function callsign(aircraft: AircraftId): string {
   let h = 0
   for (const ch of aircraft) h = (h * 31 + ch.charCodeAt(0)) % 900
-  return `FlySim ${100 + h}`
+  return `Skybound ${100 + h}`
 }
 
 /** An airport this aircraft can use (a floatplane needs a seaport, a fighter can use a carrier, an airliner cannot). */

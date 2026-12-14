@@ -107,7 +107,7 @@ const BASE_AIRCRAFT: readonly AircraftInfo[] = [
   {
     id: 'trainer',
     name: 'FS-1 Trainer',
-    manufacturer: 'FlySim',
+    manufacturer: 'Skybound',
     role: 'Light single-engine trainer',
     engineKind: 'piston',
     engines: 1,

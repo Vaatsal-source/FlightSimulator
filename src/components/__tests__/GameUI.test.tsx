@@ -49,7 +49,7 @@ afterEach(cleanup)
 describe('main menu', () => {
   it('shows the title and buttons that trigger store actions', () => {
     render(<GameUI />)
-    expect(screen.getByText('FlySim')).toBeTruthy()
+    expect(screen.getByText('Skybound')).toBeTruthy()
     click('Settings')
     // Settings is a page of its own (/settings), not a pop-up.
     expect(state().screen).toBe('settings')

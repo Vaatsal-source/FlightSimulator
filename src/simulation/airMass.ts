@@ -13,6 +13,9 @@ export const CLOUD_BANDS = [
 
 const threshold: Record<Weather, number> = { clear: 0.59, partlyCloudy: 0.42, haze: 0.55, fog: 0.52, overcast: 0.18, rain: 0.14, thunderstorm: 0.12 }
 
+/** The cloud-cover threshold a weather settles to (lower: more cloud). */
+export const cloudCutFor = (w: Weather): number => threshold[w]
+
 export function smooth(lo: number, hi: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)))
   return t * t * (3 - 2 * t)

@@ -9,7 +9,7 @@ export function OperatingManual() {
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Operating manual</h2>
-          <p className="fly-sub">How to fly every aircraft in FlySim</p>
+          <p className="fly-sub">How to fly every aircraft in Skybound</p>
         </div>
         <button type="button" className="btn fly-back" onClick={goToMainMenu}>
           Back

@@ -17,7 +17,16 @@
   overflow: hidden;
   color: #fff;
   background: #0a1424;
-  --red: #e0242a;
+  /* Design tokens (the Skybound navy and red). */
+  --flysim-navy-950: #07111f;
+  --flysim-navy-900: #0b1728;
+  --flysim-navy-800: #14243a;
+  --flysim-steel-700: #263a55;
+  --flysim-red-500: #e5242a;
+  --flysim-red-600: #c91824;
+  --flysim-white: #f5f7fa;
+  --flysim-muted: #aab7c8;
+  --red: var(--flysim-red-500);
   --red-deep: #8f0f18;
   --line: rgba(190, 215, 255, 0.28);
 }
@@ -62,7 +71,7 @@
   pointer-events: none;
 }
 .mm-logo { position: relative; padding-top: 6px; }
-.mm-swoosh { position: absolute; left: 190px; top: -14px; width: 130px; height: 44px; fill: none; }
+.mm-swoosh { position: absolute; left: 270px; top: -14px; width: 130px; height: 44px; fill: none; }
 .mm-swoosh-trail { stroke: var(--red); stroke-width: 3; stroke-linecap: round; opacity: 0.95; }
 .mm-swoosh-plane { fill: #fff; stroke: none; }
 .mm-title {
@@ -176,16 +185,17 @@
 .mm-setup {
   position: absolute;
   right: 36px;
-  bottom: 74px;
-  width: min(360px, 34vw);
+  bottom: 36px;
+  width: min(540px, 46vw);
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .mm-card {
-  padding: 14px 16px;
+  padding: 22px 24px;
+  border-radius: 18px;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--red);
   background: rgba(8, 16, 34, 0.62);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -193,7 +203,7 @@
   flex-direction: column;
   gap: 9px;
 }
-.mm-card-label { font-size: 0.68rem; letter-spacing: 0.3em; text-transform: uppercase; color: #aebfdc; font-weight: 700; }
+.mm-card-label { font-size: 0.82rem; letter-spacing: 0.3em; text-transform: uppercase; color: #aebfdc; font-weight: 700; }
 .mm-aircraft { display: flex; align-items: center; gap: 8px; }
 .mm-plane { flex: 1; min-width: 0; text-align: center; animation: mm-swap 0.28s ease-out; }
 .mm-plane-name { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -218,15 +228,15 @@
 .mm-dots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
 .mm-dots span.on { background: var(--red); transform: scale(1.3); }
 .mm-where { display: flex; justify-content: space-between; gap: 10px; font-size: 0.78rem; color: #d3def2; font-family: var(--font-mono); }
-.mm-chips { display: flex; gap: 4px; }
+.mm-chips { display: flex; gap: 6px; }
 .mm-chip {
   flex: 1;
-  padding: 6px 4px;
+  padding: 11px 6px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
   color: #e4ecfa;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.95rem;
   cursor: pointer;
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
   transition: background 0.12s;
@@ -345,3 +355,78 @@
   .mm-btn, .mm-btn.primary, .mm-setup .mm-card, .mm-foot { animation: none; }
   .mm-btn { transition: none; }
 }
+
+/* ---- the live 3D background ---- */
+.mm-stage { position: absolute; inset: 0; opacity: 0; transition: opacity 1.1s ease; }
+.mm-stage.ready { opacity: 1; }
+.mm-scene, .mm-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The dip through the dark between two looks (time of day, weather). */
+.mm-veil { position: absolute; inset: 0; background: var(--flysim-navy-950); opacity: 0; pointer-events: none; transition: opacity 0.7s ease; }
+.mm-veil.on { opacity: 0.94; transition-duration: 0.3s; }
+/* Once the scene has drawn, the photograph (the fallback) goes, and its slow drift stops. */
+.mm-bg { transition: opacity 1.1s ease; }
+.mm-bg.gone { opacity: 0; animation: none !important; }
+.mm-readout { font-family: var(--font-mono); letter-spacing: 0.14em; color: var(--flysim-muted); }
+@media (max-width: 1100px) { .mm-readout { display: none; } }
+/* The primary button no longer pulses for ever: it is brighter on hover and focus, and that is enough. */
+.main-menu .mm-btn.primary, .main-menu.no-intro .mm-btn.primary { animation-iteration-count: 1; }
+.main-menu .mm-btn:focus-visible { outline: 2px solid var(--flysim-white); outline-offset: 3px; }
+.main-menu .mm-chip:focus-visible, .main-menu .mm-arrow:focus-visible { outline: 2px solid var(--flysim-white); outline-offset: 2px; }
+/* A scrim behind the setup card, so it reads over bright cloud as well as dark sea. */
+.mm-card { background: linear-gradient(180deg, rgba(11, 23, 40, 0.74), rgba(7, 17, 31, 0.82)); }
+@media (prefers-reduced-motion: reduce) { .mm-stage, .mm-bg, .mm-veil { transition: none; } }
+
+/* Type: Rajdhani for the wordmark's neighbours and the headings, Inter for the descriptions, the mono face for the technical line. */
+.mm-btn-title, .mm-card-label, .mm-subtitle, .mm-plane-name { font-family: var(--font-display); }
+.mm-btn-title { font-weight: 700; letter-spacing: 0.14em; font-size: 1.12rem; }
+.mm-btn-hint { font-family: var(--font-ui); }
+
+/* ---- scene picker and inspect ---- */
+.mm-shade { pointer-events: none; }
+.mm-scenes {
+  position: absolute;
+  left: 44px;
+  bottom: 36px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(430px, calc(100vw - min(540px, 46vw) - 120px));
+  text-align: left;
+  pointer-events: none;
+}
+.mm-scene-caption { margin: 0; line-height: 1.35; font-size: 0.82rem; color: var(--flysim-white); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.75); }
+.mm-scene-caption strong { font-family: var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; margin-right: 8px; }
+.mm-scene-caption span { color: var(--flysim-muted); display: block; margin-top: 2px; }
+.mm-scene-row { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.mm-dots-row { display: flex; gap: 8px; }
+.mm-dot { width: 11px; height: 11px; padding: 0; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.7); background: rgba(7, 17, 31, 0.5); cursor: pointer; }
+.mm-dot.on { background: var(--red); border-color: var(--red); transform: scale(1.25); }
+.mm-dot:focus-visible, .mm-inspect-btn:focus-visible { outline: 2px solid var(--flysim-white); outline-offset: 3px; }
+.mm-inspect-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  background: rgba(11, 23, 40, 0.72);
+  color: var(--flysim-white);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: background 0.12s;
+}
+.mm-inspect-btn:hover { background: rgba(40, 66, 118, 0.85); }
+.mm-inspect-btn.on { background: var(--red); border-color: var(--red); }
+.mm-inspect-hint { margin: 0; font-size: 0.74rem; color: var(--flysim-muted); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
+/* Inspecting: the menu steps back, the whole picture is yours, and a drag turns it. */
+.mm-inspect-layer { position: absolute; inset: 0; z-index: 4; cursor: grab; touch-action: none; }
+.mm-inspect-layer:active { cursor: grabbing; }
+.main-menu.inspecting .mm-shade { opacity: 0.2; transition: opacity 0.5s; }
+.main-menu .mm-shade { transition: opacity 0.5s; }
+.main-menu.inspecting .mm-top, .main-menu.inspecting .mm-nav, .main-menu.inspecting .mm-setup, .main-menu.inspecting .mm-foot { opacity: 0.12; pointer-events: none; transition: opacity 0.4s; }
+.main-menu.inspecting .mm-nav *, .main-menu.inspecting .mm-setup *, .main-menu.inspecting .mm-top * { pointer-events: none; }
+.mm-top, .mm-nav, .mm-setup, .mm-foot { transition: opacity 0.4s; }
+@media (max-width: 900px) { .mm-scenes { position: relative; left: auto; bottom: auto; margin: 14px 20px 0; width: auto; } }
