@@ -1,7 +1,7 @@
 /**
  * Missiles, flares and radar locks for the online dogfight, with the same rules as the single-player one (src/net/soloDogfight.ts):
  * a lock builds while an enemy stays inside a 22 degree cone off the nose between 0.3 and 5.5 km for a second; a missile fired with a
- * lock homes on that aircraft, one fired without a lock flies straight until its seeker sees something; flares (15, then a 20 s reload)
+ * lock homes on that aircraft, one fired without a lock flies straight until its seeker sees something; flares (15: topped up 2.5 s after the last one is used, or after a 20 s reload when they run out)
  * give each missile chasing the aircraft one chance per flare to go after it instead. The server owns all of it, so nobody can lock or
  * hit from their own browser. Pure: no network, no clock.
  */
@@ -28,6 +28,8 @@ const SEEKER_CONE_DEG = 18
 const SEEKER_RANGE_M = 3500
 const SEEKER_ARM_S = 0.8
 const FLARE_RELOAD_S = 20
+/** A part-used magazine is topped up again after this long without a flare; only an empty one takes the long reload. */
+const FLARE_TOPUP_S = 2.5
 const FLARE_GAP_S = 0.08
 const FLARE_LIFE_S = 6
 const FLARE_DECOY_CHANCE = 0.65
@@ -79,6 +81,8 @@ interface Arms {
   flares: number
   flareWait: number
   flareGap: number
+  /** Seconds since this pilot last released a flare (while the magazine is part used). */
+  flareIdle: number
   lock: number
   lockTarget: string | null
 }
@@ -128,7 +132,7 @@ export function noseOf(q: Quat): Vec3 {
   return { x: -2 * (q.x * q.z + q.w * q.y), y: -2 * (q.y * q.z - q.w * q.x), z: -(1 - 2 * (q.x * q.x + q.y * q.y)) }
 }
 
-const freshArms = (): Arms => ({ missiles: MISSILE_MAGAZINE, missileWait: 0, missileRegen: 0, flares: FLARE_MAGAZINE, flareWait: 0, flareGap: 0, lock: 0, lockTarget: null })
+const freshArms = (): Arms => ({ missiles: MISSILE_MAGAZINE, missileWait: 0, missileRegen: 0, flares: FLARE_MAGAZINE, flareWait: 0, flareGap: 0, flareIdle: 0, lock: 0, lockTarget: null })
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 export class DogfightWeapons {
@@ -192,6 +196,7 @@ export class DogfightWeapons {
     if (!c.armed || a.flareWait > 0 || a.flares <= 0 || a.flareGap > 0) return null
     a.flares--
     a.flareGap = FLARE_GAP_S
+    a.flareIdle = 0
     if (a.flares === 0) a.flareWait = FLARE_RELOAD_S
     const ang = this.rng() * Math.PI * 2
     const flare: SkyFlare = {
@@ -223,6 +228,13 @@ export class DogfightWeapons {
       if (a.flareWait > 0) {
         a.flareWait = Math.max(0, a.flareWait - dt)
         if (a.flareWait === 0) a.flares = FLARE_MAGAZINE
+      } else if (a.flares > 0 && a.flares < FLARE_MAGAZINE) {
+        // Some are left: a couple of seconds after the last one goes, the magazine is full again (no waiting for it to run dry).
+        a.flareIdle += dt
+        if (a.flareIdle >= FLARE_TOPUP_S) {
+          a.flares = FLARE_MAGAZINE
+          a.flareIdle = 0
+        }
       }
       if (a.missiles < MISSILE_MAGAZINE) {
         a.missileRegen += dt

@@ -341,6 +341,22 @@ describe('missiles, flares, integrity and score', () => {
     expect(g.dropFlares()).toHaveLength(1)
   })
 
+  it('flares: a part-used magazine is topped up 2.5 s after the last flare, without waiting for it to run dry', () => {
+    const g = new SoloDogfight({ ...flat, rng: () => 0.9 })
+    g.setPlayer(player())
+    g.step(0.05)
+    for (let i = 0; i < 7; i++) {
+      g.dropFlares()
+      g.step(0.1)
+    }
+    expect(g.view().flares_left).toBe(8)
+    for (let t = 0; t < 2.0; t += 0.25) g.step(0.25)
+    expect(g.view().flares_left).toBe(8)
+    for (let t = 0; t < 1.0; t += 0.25) g.step(0.25)
+    expect(g.view().flares_left).toBe(15)
+    expect(g.view().flareWait).toBe(0)
+  })
+
   it('a flare gets one chance to draw a missile off; a stream of them is very likely to', () => {
     const decoyed = (flares: number) => {
       let n = 0

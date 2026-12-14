@@ -59,6 +59,8 @@ const SEEKER_ARM_S = 0.8
  */
 const FLARE_MAGAZINE = 15
 const FLARE_RELOAD_S = 20
+/** A part-used magazine is topped up again after this long without a flare; only an empty one takes the long reload. */
+const FLARE_TOPUP_S = 2.5
 /** The shortest gap between two of the player's flares (a held key streams about twelve a second). */
 const FLARE_GAP_S = 0.08
 const AI_FLARE_COOLDOWN_S = 2.5
@@ -325,6 +327,8 @@ export class SoloDogfight implements SoloGame {
   private flareWait = 0
   /** Seconds until the player's next flare may leave. */
   private flareGap = 0
+  /** Seconds since the player last released a flare, while the magazine is part used. */
+  private flareIdle = 0
   /** Bandits that have appeared this battle. */
   private banditNo = 1
   private aiMissileWait = 4
@@ -383,6 +387,7 @@ export class SoloDogfight implements SoloGame {
     this.missileWait = 0
     this.flareWait = 0
     this.flareGap = 0
+    this.flareIdle = 0
     this.lock = 0
     this.aiLock = 0
     this.missiles = this.missiles.filter((m) => m.target !== 'player')
@@ -409,6 +414,7 @@ export class SoloDogfight implements SoloGame {
     this.missileWait = o.missileWait
     this.flareWait = o.flareWait
     this.flareGap = o.flareGap
+    this.flareIdle = o.flareIdle
     this.playerMissileRegen = o.playerMissileRegen
   }
 
@@ -768,6 +774,7 @@ export class SoloDogfight implements SoloGame {
     if (this.flareWait > 0 || this.playerFlares <= 0 || this.flareGap > 0) return []
     this.playerFlares--
     this.flareGap = FLARE_GAP_S
+    this.flareIdle = 0
     if (this.playerFlares === 0) this.flareWait = FLARE_RELOAD_S
     this.releaseFlares('player', p.position, p.velocity, 1, PLAYER_FLARE_DECOY_CHANCE)
     return [{ type: 'flare', by: 'player' }]
@@ -842,6 +849,13 @@ export class SoloDogfight implements SoloGame {
     if (this.flareWait > 0) {
       this.flareWait = Math.max(0, this.flareWait - dt)
       if (this.flareWait === 0) this.playerFlares = FLARE_MAGAZINE
+    } else if (this.playerFlares > 0 && this.playerFlares < FLARE_MAGAZINE) {
+      // Some are left: a couple of seconds after the last one goes, the magazine is full again (no waiting for it to run dry).
+      this.flareIdle += dt
+      if (this.flareIdle >= FLARE_TOPUP_S) {
+        this.playerFlares = FLARE_MAGAZINE
+        this.flareIdle = 0
+      }
     }
     this.aiMissileWait = Math.max(0, this.aiMissileWait - dt)
     this.aiFlareWait = Math.max(0, this.aiFlareWait - dt)

@@ -12,6 +12,30 @@ const fighter = (id: string, z: number, over: Partial<Combatant> = {}): Combatan
 })
 
 describe('dogfight weapons (server)', () => {
+  it('tops a part-used flare magazine up 2.5 s after the last flare, and only an empty one takes the long reload', () => {
+    const w = new DogfightWeapons(() => 0.5)
+    const a = fighter('a', 0)
+    for (let i = 0; i < 7; i++) {
+      w.dropFlare(a)
+      w.step(0.1, [a])
+    }
+    expect(w.armsView('a').flares).toBe(8)
+    for (let i = 0; i < 20; i++) w.step(0.1, [a])
+    expect(w.armsView('a').flares).toBe(8)
+    for (let i = 0; i < 10; i++) w.step(0.1, [a])
+    expect(w.armsView('a').flares).toBe(15)
+    // Run it dry: the long reload applies.
+    for (let i = 0; i < 15; i++) {
+      w.dropFlare(a)
+      w.step(0.1, [a])
+    }
+    expect(w.armsView('a').flares).toBe(0)
+    for (let i = 0; i < 100; i++) w.step(0.1, [a])
+    expect(w.armsView('a').flares).toBe(0)
+    for (let i = 0; i < 120; i++) w.step(0.1, [a])
+    expect(w.armsView('a').flares).toBe(15)
+  })
+
   it('clears both lock displays on respawn and holds them at zero during grace', () => {
     const w = new DogfightWeapons(() => 0.5)
     const a = fighter('a', 0)
