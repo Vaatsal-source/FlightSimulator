@@ -185,6 +185,8 @@ export interface AirportLayout {
   apron: OrientedRect
   /** Everything paved, for point tests. */
   paved: OrientedRect[]
+  /** International airports: the taxiway of each parallel runway of its own (by runway index), on the side towards the primary runway. */
+  runwayTaxiways: Record<number, OrientedRect>
   /**
    * Areas flattened to the field elevation: first the primary zone (its paved
    * areas plus margin for buildings), then one around each other runway.
@@ -193,6 +195,11 @@ export interface AirportLayout {
 }
 
 const layoutCache = new Map<string, AirportLayout>()
+
+/** How far a rectangle's centre lies across the field from `origin`, along `right`. */
+function toAcross(r: OrientedRect, origin: { cx: number; cz: number }, right: { x: number; z: number }): number {
+  return (r.cx - origin.cx) * right.x + (r.cz - origin.cz) * right.z
+}
 
 /** Flat ground kept beside a secondary runway (m, each side of its edge). */
 const SECONDARY_FLAT_SIDE = 70
@@ -241,7 +248,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
   if (a.class === 'carrier' || a.class === 'seaport') {
     // A ship has a deck, nothing else: no taxiway, connectors or apron.
     const deck = rws[0].rect
-    const only = { runways: [deck], taxiway: deck, connectors: [], fillets: [], apron: deck, paved: [deck], flatZones: [deck] }
+    const only = { runways: [deck], taxiway: deck, connectors: [], fillets: [], apron: deck, paved: [deck], flatZones: [deck], runwayTaxiways: {} }
     layoutCache.set(a.id, only)
     return only
   }
@@ -267,8 +274,45 @@ export function airportLayout(a: AirportDef): AirportLayout {
     length: connectorLen,
     width: taxiWidth,
   }))
-  // A parallel runway gets connectors across from the primary's facing edge.
+  // An international airport gives each parallel runway a taxiway of its own, beside it on the side towards the primary runway, with connectors
+  // between the two, and a link at each end of the primary that carries the apron taxiway across it to all of them.
+  const runwayTaxiways: Record<number, OrientedRect> = {}
+  const longTaxiways: OrientedRect[] = []
+  const parallels = rws.slice(1).filter((rw) => (rw.def.headingDeg - h) % 180 === 0)
+  if (big && parallels.length > 0) {
+    for (const rw of parallels) {
+      const across = rw.def.across ?? 0
+      const side = Math.sign(across) || 1
+      const tAcross = across - side * (rw.def.width / 2 + 62)
+      const twy: OrientedRect = { ...at(0, tAcross), headingDeg: h, length: primary.length, width: taxiWidth }
+      runwayTaxiways[rw.index] = twy
+      longTaxiways.push(twy)
+      const from = tAcross + side * (taxiWidth / 2)
+      const to = across - side * (rw.def.width / 2)
+      for (const f of [-0.45, 0, 0.45]) {
+        connectors.push({
+          ...at((rw.def.along ?? 0) + f * (rw.def.length - taxiWidth), (from + to) / 2),
+          headingDeg: (h + 90) % 360,
+          length: Math.abs(to - from),
+          width: taxiWidth,
+        })
+      }
+    }
+    // The links run from the apron taxiway across the primary runway (at its ends) to the outermost parallel taxiway.
+    const low = Math.min(taxiOffset, ...Object.values(runwayTaxiways).map((t) => toAcross(t, at(0, 0), right)))
+    const high = Math.max(taxiOffset, ...Object.values(runwayTaxiways).map((t) => toAcross(t, at(0, 0), right)))
+    for (const end of [-1, 1]) {
+      connectors.push({
+        ...at(end * 0.5 * (primary.length - taxiWidth), (low + high) / 2),
+        headingDeg: (h + 90) % 360,
+        length: high - low,
+        width: taxiWidth,
+      })
+    }
+  }
+  // A parallel runway of a smaller airport gets connectors across from the primary's facing edge.
   for (const rw of rws.slice(1)) {
+    if (big && parallels.length > 0) break
     if ((rw.def.headingDeg - h) % 180 !== 0) continue
     const across = rw.def.across ?? 0
     const side = Math.sign(across)
@@ -290,7 +334,7 @@ export function airportLayout(a: AirportDef): AirportLayout {
     width: apronDepth,
   }
   const runways = rws.map((r) => r.rect)
-  const paved = [...runways, taxiway, ...connectors, apron]
+  const paved = [...runways, taxiway, ...longTaxiways, ...connectors, apron]
   // The main flat site holds the primary runway, the parallel runways beside it, the taxiway, the apron and room for the buildings behind it.
   // A runway crossing at 90 degrees has a flat zone of its own (the zones overlap where they meet).
   const frame = rws[0].rect
@@ -318,7 +362,8 @@ export function airportLayout(a: AirportDef): AirportLayout {
     if ((rw.def.headingDeg - h) % 180 === 0) continue
     flatZones.push({ ...rw.rect, length: rw.def.length + 2 * FLAT_END, width: rw.def.width + 2 * SECONDARY_FLAT_SIDE })
   }
-  const layout = { runways, taxiway, connectors, fillets: connectorFillets(a, connectors, big ? 70 : 50), apron, paved, flatZones }
+  // The long runway taxiways are drawn as plain strips: only the connectors (and links) get rounded corners.
+  const layout = { runways, taxiway, connectors: [...connectors, ...longTaxiways], fillets: connectorFillets(a, connectors, big ? 70 : 50), apron, paved, flatZones, runwayTaxiways }
   layoutCache.set(a.id, layout)
   return layout
 }

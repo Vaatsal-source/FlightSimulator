@@ -298,6 +298,8 @@ function buildTaxiwayLights(a: AirportDef, lights: LightPlacement[]): void {
   const t = rectLocal(rr, tw)
   // Things that cross the taxiway: its connectors, and any runway crossing it at 90 degrees.
   const crossing = [...lay.connectors, ...lay.runways.slice(1)]
+    // (The long taxiways of the parallel runways lie beside this one, they do not cross it.)
+    .filter((r) => ((((r.headingDeg - tw.headingDeg) % 180) + 180) % 180) !== 0)
     .filter((r) => Math.abs(rectLocal(rr, r).x - t.x) <= r.length / 2)
     .map((r) => ({ along: -rectLocal(rr, r).z, half: r.width / 2 }))
   for (let along = -tw.length / 2 + 20; along <= tw.length / 2 - 20; along += 80) {

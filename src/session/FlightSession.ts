@@ -15,7 +15,7 @@ import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { LandingAssist } from '../autopilot/landingAssist'
 import { Navigator } from '../autopilot/navigator'
-import { getAircraft, isFighter } from '../config/aircraftCatalog'
+import { getAircraft } from '../config/aircraftCatalog'
 import { AP_MIN_HEIGHT } from '../autopilot/tuning'
 import type { AutopilotTargets, TargetField } from '../autopilot/types'
 import { getAircraftConfig } from '../config/aircraft'
@@ -1307,18 +1307,14 @@ export class FlightSession {
     }
   }
 
-  /** Hot air balloons to collect for bonus XP: only on commercial flights in the career and in the online free-flight sky. */
+  /** Hot air balloons to collect for bonus XP: only in the online free-flight sky (none in the career missions). */
   private balloons: BalloonField | null = null
   private balloonsShown = -1
 
   private balloonsOn(): boolean {
-    if (this.multiplayerStart) {
-      const mp = useMultiplayerStore.getState()
-      return mp.mode === 'free' && !mp.solo
-    }
-    const job = this.job
-    // A commercial flight of the career: a civil aircraft on a job that is not a race (military missions and races have no balloons).
-    return this.mode === 'job' && !!job && !job.race && !isFighter(this.aircraftId)
+    if (!this.multiplayerStart) return false
+    const mp = useMultiplayerStore.getState()
+    return mp.mode === 'free' && !mp.solo
   }
 
   private updateBalloons(): void {

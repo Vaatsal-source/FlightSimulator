@@ -39,7 +39,7 @@ export interface TaxiRoute {
   holdIndex: number
   /** Index of the line-up point, and the heading to hold there. */
   lineUpIndex: number
-  /** The runway end the route leads to (always on the primary runway). */
+  /** The runway end the route leads to: on the primary runway, or on a runway parallel to it. */
   end: RunwayEnd
   /** The jet bridge at the stand: where it is rooted, which way it reaches, how far, and how high its floor is. */
   bridge: { base: Pt; dir: Pt; length: number; floorY: number; doorWorld: Pt; side: Pt }
@@ -80,10 +80,15 @@ function headingOf(dx: number, dz: number): number {
   return ((Math.atan2(dx, -dz) / RAD) % 360 + 360) % 360
 }
 
-/** The primary-runway end a gate departure uses for the chosen place (the end heading most nearly the same). */
+/**
+ * The runway end a gate departure uses for the chosen place. Any runway of the airport may be assigned (not only the one beside the
+ * terminal): the place's own end when it is on the primary runway or on a runway parallel to it, otherwise (a crossing runway has no
+ * taxiway of its own) the primary-runway end whose heading is most nearly the same.
+ */
 function departureEnd(place: FlightPlace): RunwayEnd {
   const wanted = getRunwayEnd(place.airportId, place.runwayEnd)
   const primary = airportRunways(wanted.airport)[0]
+  if (wanted.runway.index !== 0 && (wanted.runway.def.headingDeg - primary.def.headingDeg) % 180 === 0) return wanted
   const ends = endsOf(primary)
   const diff = (e: RunwayEnd) => Math.abs((((e.headingDeg - wanted.headingDeg) % 360) + 540) % 360 - 180)
   return diff(ends[0]) <= diff(ends[1]) ? ends[0] : ends[1]
@@ -149,13 +154,53 @@ export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320
     at(connectorAlong, 0),
     at(lineUpAlong, 0),
   ]
+  let holdIndex = 4
+  let lineUpIndex = 6
+  if (end.runway.index !== 0) {
+    const rw = end.runway
+    const acrossR = rw.def.across ?? 0
+    const alongR = rw.def.along ?? 0
+    const side = Math.sign(acrossR) || 1
+    const own = layout.runwayTaxiways[rw.index]
+    const parallelConnector = alongR + towardsEnd * 0.45 * (rw.def.length - layout.taxiway.width)
+    const parallelLineUp = alongR + towardsEnd * (rw.def.length / 2) - towardsEnd * LINEUP_ALONG
+    const holdR = acrossR - side * (rw.def.width / 2 + HOLD_OFFSET)
+    if (own) {
+      // A runway with a taxiway of its own: along the apron taxiway to the link at the end of the primary, across the primary runway and
+      // along the runway's own taxiway, then out its connector to the hold-short line and the runway.
+      const ownAcross = toLocal(primary.rect, own.cx, own.cz).across
+      points.length = 0
+      points.push(
+        stand,
+        at(standAlong, (standAcross + taxiAcross) / 2),
+        at(standAlong + towardsConnector * 40, taxiAcross),
+        at(connectorAlong, taxiAcross),
+        at(connectorAlong, holdAcross),
+        at(connectorAlong, 0),
+        at(connectorAlong, ownAcross),
+        at(parallelConnector, ownAcross),
+        at(parallelConnector, holdR),
+        at(parallelConnector, acrossR),
+        at(parallelLineUp, acrossR),
+      )
+      holdIndex = 8
+      lineUpIndex = 10
+    } else {
+      // A smaller airport: the route crosses the primary runway at its end connector, runs along the primary to the connector of the parallel
+      // runway nearest the departure end, crosses to it, holds short of it, and lines up on its threshold.
+      points.length = 5
+      points.push(at(connectorAlong, 0), at(parallelConnector, 0), at(parallelConnector, holdR), at(parallelConnector, acrossR), at(parallelLineUp, acrossR))
+      holdIndex = 7
+      lineUpIndex = 9
+    }
+  }
   return {
     airportId: airport.id,
     kind: 'departure',
     stand: { ...stand, headingDeg: standHeading },
     points,
-    holdIndex: 4,
-    lineUpIndex: 6,
+    holdIndex,
+    lineUpIndex,
     end,
     bridge: {
       base,

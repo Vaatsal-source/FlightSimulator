@@ -111,8 +111,8 @@ describe('GroundOps phases', () => {
     expect(tick({ engineStart: 0.3 }).phase).toBe('starting')
     expect(tick({ engineStart: 0, engineRunning: true }).phase).toBe('taxi')
     const v = tick({ parkingBrake: false, flaps: 1 / 3 })
-    // A gate departure always uses the primary runway: asking for 09L at Harbor gives 09R.
-    expect(route.end.designator).toBe('09R')
+    // Any runway can be assigned: asking for 09L at Harbor (a parallel runway) gives 09L, reached across the primary runway.
+    expect(route.end.designator).toBe('09L')
     expect(v.atc).toContain(`taxi to runway ${route.end.designator}`)
     expect(v.taxi).not.toBeNull()
     expect(v.taxi!.distanceToHold).toBeGreaterThan(100)

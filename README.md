@@ -29,7 +29,7 @@ Start cold and dark at the gate, push back, taxi, take off, fly and land: a ligh
 - **Fighter manoeuvres:** the fighters pitch and roll faster, and fly aerobatics by hand
 - **Aerial refuelling:** the heavy transports (C-17, C-5, C-130, Il-76) can fly a tanker mission: hold a steady height and speed inside two refuelling tracks while a receiver takes its fuel
 - **Free Flight tasks:** land and stop at an airport and a task list drops down with the same missions as the career board (medevac, cargo, charters, gate to gate, refuelling...), without a time limit, for less XP and with a **Forfeit** button. A gate-to-gate task begun on the ground makes you taxi in to the jet bridge and board first
-- **Hot air balloons:** on commercial career flights and in the online free-flight sky a few balloons float in the sky (and on the map); fly up to one for bonus XP, and a new one appears somewhere else
+- **Hot air balloons:** in the online free-flight sky (not in the career missions) a few balloons float in the sky (and on the map); fly up to one for bonus XP, and a new one appears somewhere else
 - **Achievements, trophies and certifications:** about 90 achievements, each a bronze, silver, gold or platinum trophy, and more ratings and endorsements
 - **Weather:** clear, partly cloudy, haze, overcast, rain, fog and thunderstorm, and an optional **dynamic weather** that keeps changing as you fly
 - **Customisable controls:** every key can be changed on the **Controls** page of the main menu (`/controls/keys`), the defaults one click away

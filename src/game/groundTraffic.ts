@@ -66,15 +66,16 @@ export class GroundTraffic {
     const dz = c.z - j.z
     const dl = Math.hypot(dx, dz) || 1
     const far: Pt = { x: j.x - (dx / dl) * LEAD_IN, z: j.z - (dz / dl) * LEAD_IN }
-    const path: Pt[] = [far, j, c, p[4], p[5], p[route.lineUpIndex]]
+    // Out to the hold-short point, then to the line-up point (a route to a parallel runway has more points between them).
+    const path: Pt[] = [far, j, c, ...p.slice(4, route.lineUpIndex + 1)]
     let at = 0
     for (let i = 0; i + 1 < path.length; i++) {
       const len = Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z)
       this.segs.push({ a: path[i], b: path[i + 1], len, start: at })
       at += len
     }
-    // Index 3 of the path is the hold-short point.
-    this.toHold = this.segs[3].start
+    // Index route.holdIndex - 1 of the path is the hold-short point.
+    this.toHold = this.segs[route.holdIndex - 1].start
     this.toLineUp = at
     this.lineUp = path[path.length - 1]
     this.runwayHeading = route.end.headingDeg
