@@ -26,6 +26,8 @@ import { SonicEffects } from './effects/SonicEffects'
 import { WaterSpray } from './effects/WaterSpray'
 import { WaterWash } from './effects/WaterWash'
 import { StrikeRangeView } from './effects/StrikeRangeView'
+import { DropView } from './effects/DropView'
+import { EscortAircraft } from './effects/EscortAircraft'
 import { Storm } from './effects/Storm'
 import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
@@ -124,6 +126,8 @@ function WorldContent({
       <WaterSpray renderState={renderState} />
       <WaterWash renderState={renderState} terrain={terrain} />
       <StrikeRangeView terrain={terrain} />
+      <DropView terrain={terrain} />
+      <EscortAircraft shadows={profile.shadows} />
       <Balloons />
       <DominationSites />
       <SearchTargets />

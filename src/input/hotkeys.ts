@@ -4,6 +4,7 @@
  */
 
 import { useStrikeStore } from '../state/strikeStore'
+import { useDropStore } from '../state/dropStore'
 import { useEffect } from 'react'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useAtcStore } from '../state/atcStore'
@@ -74,6 +75,7 @@ export function handleHotkey(code: string): boolean {
     else fireMissile()
   }
   else if (isBound('flares', code)) dropFlares()
+  else if (isBound('drop', code)) useDropStore.getState().requestDrop()
   else if (AUTOPILOT_ACTIONS.some((id) => isBound(id, code)) && (inDogfight() || flownByHand())) return true
   else if (isBound('landingAssist', code)) useAutopilotStore.getState().requestAssist()
   else if (isBound('autoland', code)) useAutopilotStore.getState().requestAutoland()

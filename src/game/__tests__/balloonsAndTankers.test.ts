@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BALLOON_COUNT, BalloonField, COLLECT_RADIUS, LOSE_DISTANCE } from '../balloons'
-import { generateFreeTasks, generateMissionBoard, missionKindsFor } from '../missions'
+import { generateFreeTasks, generateMissionBoard, missionKindsFor, REFUEL_DWELL, REFUEL_RANGE } from '../missions'
 import { createChallenge } from '../challenges'
 import { createAircraftState } from '../../simulation/state'
 
@@ -49,41 +49,46 @@ describe('aerial refuelling missions for the heavy transports', () => {
     for (const id of ['a320', 'f22', 'trainer'] as const) expect(missionKindsFor(id)).not.toContain('aerialRefuel')
   })
 
-  it('has two refuelling tracks with a height and speed window, then a landing', () => {
+  it('has two AI receivers to join up with, each held within a range for a time, then a landing', () => {
     const job = generateMissionBoard('c17', 'harbor', 3).find((j) => j.mission!.kind === 'aerialRefuel')!
     const stages = job.mission!.stages
     expect(stages.map((s) => s.type)).toEqual(['reach', 'reach', 'land'])
     for (const s of stages.slice(0, 2)) {
-      if (s.type !== 'reach') throw new Error('track expected')
-      expect(s.contact!.minAgl).toBeGreaterThan(1000)
-      expect(s.contact!.maxSpeed).toBeGreaterThan(s.contact!.minSpeed)
-      expect(s.dwell).toBeGreaterThanOrEqual(45)
+      if (s.type !== 'reach') throw new Error('receiver expected')
+      expect(s.escort?.model).toBeTruthy()
+      expect(s.radius).toBe(REFUEL_RANGE)
+      expect(s.dwell).toBe(REFUEL_DWELL)
     }
   })
 
-  it('transfers fuel only while the tanker holds the window, and the next track follows', () => {
+  it('transfers fuel only while the tanker stays within range of the receiver, and the next receiver follows', () => {
     const job = generateMissionBoard('c17', 'harbor', 3).find((j) => j.mission!.kind === 'aerialRefuel')!
     const challenge = createChallenge('job', undefined, { airportId: job.fromId, runwayEnd: job.fromEnd }, 'c17', job)
-    const track = job.mission!.stages[0]
-    if (track.type !== 'reach') throw new Error('track expected')
+    const first = job.mission!.stages[0]
+    if (first.type !== 'reach' || !first.escort) throw new Error('receiver expected')
     const s = createAircraftState()
     s.onGround = false
-    s.position.x = track.x
-    s.position.z = track.z
-    s.heightAboveGround = track.contact!.minAgl + 200
-    s.airspeed = (track.contact!.minSpeed + track.contact!.maxSpeed) / 2
+    s.heightAboveGround = 3000
+    // Far from the receiver: nothing is transferred.
+    s.position.x = first.x + 20_000
+    s.position.z = first.z
+    s.position.y = 3600
     for (let i = 0; i < 200; i++) {
       s.simTime += 0.5
       challenge.update(s, 0.5)
     }
-    // 100 s in the window: the first track (60 s) is done, and the next one is the objective.
-    expect(challenge.progress.objective).toMatch(/track 2/i)
-    // Too fast: nothing is transferred on the second track.
-    s.airspeed = track.contact!.maxSpeed * 1.5
-    const before = challenge.progress.detail
-    for (let i = 0; i < 100; i++) challenge.update(s, 0.5)
-    expect(challenge.progress.objective).toMatch(/track 2/i)
-    expect(before).toBeDefined()
+    expect(challenge.progress.objective).toMatch(/receiver 1/i)
+    // Alongside it (a little off its wing): the first receiver is fed, and the second one follows.
+    for (let i = 0; i < 100; i++) {
+      s.simTime += 0.5
+      const e = challenge.progress.escort!
+      s.position.x = e.x + 150
+      s.position.y = e.y
+      s.position.z = e.z
+      challenge.update(s, 0.5)
+    }
+    expect(challenge.progress.objective).toMatch(/receiver 2/i)
+    expect(challenge.takeNotice?.()).toMatch(/taken its fuel/)
   })
 
   it('the free-flight tasks are the career missions without a time limit, and a gate task on the ground starts where the aircraft stands', () => {

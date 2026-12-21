@@ -62,6 +62,7 @@ import { publishTelemetry, resetTelemetry, type NavInfo } from '../state/telemet
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { StrikeRange } from '../game/strike'
 import { setStrikeShots, useStrikeStore } from '../state/strikeStore'
+import { pushDroppedLoad, useDropStore } from '../state/dropStore'
 import { emitCombat } from '../state/combatFx'
 
 const TELEMETRY_INTERVAL = 1 / 30
@@ -1186,6 +1187,23 @@ export class FlightSession {
     this.updateCatapult(dt)
     this.updateStrike(dt)
     this.challenge.update(this.physics.state, dt)
+    this.updateMissionExtras()
+  }
+
+  private dropRequestsSeen = useDropStore.getState().requests
+
+  /** The drop key (water or supplies over a drop zone), and the messages a mission stage leaves when it finishes. */
+  private updateMissionExtras(): void {
+    const store = useDropStore.getState()
+    if (store.requests !== this.dropRequestsSeen) {
+      this.dropRequestsSeen = store.requests
+      const msg = this.physics.state.onGround ? 'Drop in the air, over the drop zone' : this.challenge.drop?.()
+      if (msg) useAutopilotStore.setState({ message: msg })
+    }
+    const dropped = this.challenge.takeDropped?.()
+    if (dropped) pushDroppedLoad({ ...dropped, vx: this.physics.state.velocity.x, vz: this.physics.state.velocity.z })
+    const notice = this.challenge.takeNotice?.()
+    if (notice) useAutopilotStore.setState({ message: notice })
   }
 
   /** The strike run's practice range: the target and the munitions, or null outside one. */

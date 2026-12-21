@@ -1,31 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useCareerStore } from '../career/careerStore'
 import { AIRCRAFT_NEEDS, licenceGap, MISSION_NEEDS, missingLicences } from '../career/certifications'
-import { AIRCRAFT, getAircraft, isFighter, runwayNeeded, type AircraftId } from '../config/aircraftCatalog'
-import { AIRPORTS, getAirport, HOME_AIRPORT_ID } from '../config/airports'
-import { generateMissionBoard, MISSION_LABEL, missionKindsFor, militaryBases } from '../game/missions'
+import { AIRCRAFT, getAircraft, type AircraftId } from '../config/aircraftCatalog'
+import { getAirport } from '../config/airports'
+import { generateMissionBoard, MISSION_LABEL, missionKindsFor } from '../game/missions'
 import { useGameStore } from '../state/gameStore'
 
-/** Career missions: pick an aircraft and a base, then take a job from the board. A mission needs the licences listed on it. */
+/** Career missions: pick an aircraft, then take a job from the board: each one starts from a different airport. A mission needs the licences listed on it. */
 export function MissionBoard() {
   const progress = useCareerStore((s) => s.progress)
   const startJob = useGameStore((s) => s.startJob)
   const selectAircraft = useGameStore((s) => s.selectAircraft)
   const storeAircraft = useGameStore((s) => s.aircraftId)
-  const storeAirport = useGameStore((s) => s.airportId)
   const [aircraftId, setAircraftId] = useState<AircraftId>(missionKindsFor(storeAircraft).length ? storeAircraft : 'trainer')
   const [seed, setSeed] = useState(1)
 
   const aircraft = AIRCRAFT.filter((a) => missionKindsFor(a.id).length > 0)
-  const bases = useMemo(() => {
-    const ac = getAircraft(aircraftId)
-    // A fighter's missions are military work: they start from an air base or a carrier, nowhere else.
-    if (isFighter(aircraftId)) return militaryBases(aircraftId)
-    return AIRPORTS.filter((a) => a.class !== 'carrier' && runwayNeeded(ac, a.class) !== Infinity)
-  }, [aircraftId])
-  // No base to choose: the airport picked in the game, else the home field, else the first that suits the aircraft.
-  const base = bases.some((b) => b.id === storeAirport) ? storeAirport : (bases.find((b) => b.id === HOME_AIRPORT_ID) ?? bases[0]).id
-  const board = useMemo(() => generateMissionBoard(aircraftId, base, seed, progress.completedMissions), [aircraftId, base, seed, progress.completedMissions])
+  const board = useMemo(() => generateMissionBoard(aircraftId, null, seed, progress.completedMissions), [aircraftId, seed, progress.completedMissions])
   const aircraftMissing = missingLicences(progress, AIRCRAFT_NEEDS[aircraftId] ?? [])
 
   return (
@@ -47,7 +38,7 @@ export function MissionBoard() {
       </div>
       {aircraftMissing.length > 0 && <p className="auth-error">This aircraft needs: {aircraftMissing.map((c) => c.name).join(', ')}</p>}
       <ul className="career-list">
-        {board.length === 0 && <li className="panel note">No missions for this aircraft at this base. Try another base.</li>}
+        {board.length === 0 && <li className="panel note">No missions on offer for this aircraft. Press New offers.</li>}
         {board.map((job) => {
           const m = job.mission!
           const missing = [...missingLicences(progress, MISSION_NEEDS[m.kind]), ...aircraftMissing]

@@ -5,6 +5,7 @@ import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore, type Units } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
+import { useDropStore } from '../state/dropStore'
 import { useStrikeStore } from '../state/strikeStore'
 import { ApproachIndicator } from './Approach'
 import { useAutopilotAllowed } from '../state/automation'
@@ -147,6 +148,11 @@ export function Hud() {
                 <div className="challenge-detail" data-testid="strike-status">
                   {strike.destroyed ? 'Target destroyed' : `Munitions ${strike.munitions} left · U to release`}
                 </div>
+              )}
+              {c.drop && (
+                <button type="button" className={`drop-button${c.drop.ready ? ' ready' : ''}`} data-testid="drop-button" onClick={() => useDropStore.getState().requestDrop()}>
+                  {c.drop.kind === 'water' ? 'Drop water' : 'Drop supplies'} (J){c.drop.ready ? '' : ' - not over the zone'}
+                </button>
               )}
               {c.radar && <RadarWarning radar={c.radar} agl={t.heightAboveGround} position={t.position} units={units} />}
               <div className="challenge-time">

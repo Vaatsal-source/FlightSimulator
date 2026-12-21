@@ -454,3 +454,8 @@
 .lock-warning.inbound { top: 100px; padding: 12px 34px; border-width: 4px; font-size: 2.1rem; font-weight: 900; letter-spacing: 0.12em; color: #ff2a1a; border-color: #ff2a1a; background: rgba(40, 4, 2, 0.85); box-shadow: 0 0 30px rgba(255, 30, 20, 0.7); animation: inbound-flash 0.5s steps(1, end) infinite; }
 .lock-warning.inbound small { font-size: 0.95rem; font-weight: 800; opacity: 1; }
 @keyframes inbound-flash { 50% { background: rgba(120, 8, 4, 0.9); box-shadow: 0 0 46px rgba(255, 30, 20, 0.95); } }
+
+/* The Drop button of a career drop stage (water on a fire, supplies on an airdrop). */
+.drop-button { pointer-events: auto; margin-top: 6px; padding: 7px 12px; width: 100%; border-radius: var(--radius); border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(40, 50, 66, 0.8); color: var(--text-dim); font-weight: 700; cursor: pointer; }
+.drop-button.ready { background: #2f9e5a; color: #fff; border-color: #7dffb0; animation: drop-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes drop-pulse { from { box-shadow: 0 0 0 rgba(125, 255, 176, 0); } to { box-shadow: 0 0 14px rgba(125, 255, 176, 0.8); } }

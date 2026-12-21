@@ -7,7 +7,7 @@ import { getAircraftConfig } from '../config/aircraft'
 import { getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import { getAirport, type AirportDef } from '../config/airports'
 import type { Job } from './jobs'
-import type { MissionStage } from './missions'
+import { escortPose, type MissionStage } from './missions'
 import { clock, raceScore, type RaceGate } from './races'
 import { racePlace, rivalFinishTime, rivalState } from './raceRivals'
 import { maritimeRoutes, shipPositionAt } from './maritime'
@@ -46,6 +46,12 @@ export interface Challenge {
   setGate?(gate: { phase: string; deplaned: boolean; checklistDone?: boolean }): void
   /** The session tells a strike run how the range is going: the target destroyed, or every munition spent without hitting it. */
   setStrike?(strike: { destroyed: boolean; outOfMunitions: boolean }): void
+  /** The pilot pressed the drop key: what to tell them (a drop stage releases its load when the aircraft is over the zone), or null when this mission has no drop. */
+  drop?(): string | null
+  /** A one-off message the challenge wants shown (a stage just finished), handed over once. */
+  takeNotice?(): string | null
+  /** The load just released by a drop stage (once), for the session to draw falling. */
+  takeDropped?(): { kind: 'water' | 'supplies'; x: number; y: number; z: number } | null
 }
 
 export const TAKEOFF_TARGET_AGL = 150
@@ -67,6 +73,8 @@ interface Description {
   /** Where to go next (drawn as a beacon in the world). */
   target?: { x: number; z: number; radius: number }
   radar?: ChallengeProgress['radar']
+  drop?: ChallengeProgress['drop']
+  escort?: ChallengeProgress['escort']
 }
 
 abstract class BaseChallenge implements Challenge {
@@ -109,6 +117,8 @@ abstract class BaseChallenge implements Challenge {
       fraction: d.fraction === null ? null : clamp(d.fraction, 0, 1),
       target: d.target ?? null,
       radar: d.radar ?? null,
+      drop: d.drop ?? null,
+      escort: d.escort ?? null,
       elapsed: this.elapsed,
       timeLimit: this.timeLimit,
       status: this.result ? (this.result.outcome === 'success' ? 'success' : 'failure') : 'active',
@@ -613,6 +623,12 @@ class MissionChallenge extends BaseChallenge {
   /** Recon: how close the radars are to a firm contact on the aircraft (0..1). */
   private detection = 0
   private strike = { destroyed: false, outOfMunitions: false }
+  /** A drop stage: whether the aircraft is over the zone and low enough to release. */
+  private inZone = false
+  private notice: string | null = null
+  private dropped: { kind: 'water' | 'supplies'; x: number; y: number; z: number } | null = null
+  private posY = 0
+  private posAgl = 0
 
   constructor(
     private readonly job: Job,
@@ -642,9 +658,16 @@ class MissionChallenge extends BaseChallenge {
     this.strike = strike
   }
 
+  /** Where the receiver of an aerial-refuelling stage is now. */
+  private escortAt(stage: MissionStage): { x: number; y: number; z: number; heading: number; bank: number } | null {
+    return stage.type === 'reach' && stage.escort ? escortPose(stage, stage.escort, this.simT) : null
+  }
+
   /** The point a search stage wants: fixed, or where its ship is now. */
   private reachPoint(stage: Extract<MissionStage, { type: 'reach' | 'strike' }>): { x: number; z: number } {
     if (stage.type === 'strike') return stage
+    const escort = this.escortAt(stage)
+    if (escort) return escort
     const ship = stage.ship === undefined ? undefined : maritimeRoutes()[stage.ship]
     return ship ? shipPositionAt(ship, this.simT) : stage
   }
@@ -664,8 +687,34 @@ class MissionChallenge extends BaseChallenge {
     return true
   }
 
+  takeNotice(): string | null {
+    const n = this.notice
+    this.notice = null
+    return n
+  }
+
+  /** The drop key: release the load when this stage is a drop and the aircraft is over its zone. */
+  drop(): string | null {
+    const stage = this.stage
+    if (this.result || this.loading > 0 || stage.type !== 'reach' || !stage.drop) return this.job.mission?.stages.some((st) => st.type === 'reach' && st.drop) ? 'Nothing to drop right now' : null
+    const what = stage.drop === 'water' ? 'water' : 'supplies'
+    if (!this.inZone) return `Not over the drop zone yet: fly over the marker below ${stage.maxAgl} m to drop the ${what}`
+    this.notice = stage.drop === 'water' ? 'Water dropped on the fire' : 'Supplies away: the crates are coming down on their parachutes'
+    this.dropped = { kind: stage.drop, x: this.pos.x, y: this.posY, z: this.pos.z }
+    this.advance()
+    return this.notice
+  }
+
+  /** The release the session turns into falling water or crates (taken once). */
+  takeDropped(): { kind: 'water' | 'supplies'; x: number; y: number; z: number } | null {
+    const d = this.dropped
+    this.dropped = null
+    return d
+  }
+
   private advance(): void {
     this.idx++
+    this.inZone = false
     this.airborne = false
     this.leftAnchor = false
     this.dwell = 0
@@ -676,6 +725,8 @@ class MissionChallenge extends BaseChallenge {
   protected evaluate(state: AircraftState, dt: number): void {
     const { x, z } = state.position
     this.pos = { x, z }
+    this.posY = state.position.y
+    this.posAgl = state.heightAboveGround
     this.simT = state.simTime
     if (state.heightAboveGround > 5) this.airborne = true
     if (this.watchRadars(state, dt)) return
@@ -715,15 +766,32 @@ class MissionChallenge extends BaseChallenge {
     if (stage.type === 'reach') {
       const at = this.reachPoint(stage)
       const c = stage.contact
-      const inside =
-        !state.onGround &&
-        Math.hypot(x - at.x, z - at.z) <= stage.radius &&
-        state.heightAboveGround <= stage.maxAgl &&
-        (!c || (state.heightAboveGround >= c.minAgl && state.airspeed >= c.minSpeed && state.airspeed <= c.maxSpeed))
-      this.dwell = inside ? this.dwell + dt : 0
-      if (this.dwell >= stage.dwell) {
-        this.advance()
-        return
+      if (stage.escort) {
+        // Aerial refuelling: stay within range of the receiver (in 3D). Falling out of range loses the contact slowly, not at once.
+        const e = this.escortAt(stage)!
+        const near = !state.onGround && Math.hypot(x - e.x, state.position.y - e.y, z - e.z) <= stage.radius
+        this.dwell = near ? this.dwell + dt : Math.max(0, this.dwell - dt * 1.5)
+        if (this.dwell >= stage.dwell) {
+          this.notice = `${stage.escort.who} has taken its fuel and breaks away`
+          this.advance()
+          return
+        }
+      } else {
+        const inside =
+          !state.onGround &&
+          Math.hypot(x - at.x, z - at.z) <= stage.radius &&
+          state.heightAboveGround <= stage.maxAgl &&
+          (!c || (state.heightAboveGround >= c.minAgl && state.airspeed >= c.minSpeed && state.airspeed <= c.maxSpeed))
+        if (stage.drop) {
+          this.inZone = inside
+        } else {
+          this.dwell = inside ? this.dwell + dt : 0
+          if (this.dwell >= stage.dwell) {
+            if (this.job.mission?.kind === 'searchRescue') this.notice = 'Survivors spotted! The rescue team has their position'
+            this.advance()
+            return
+          }
+        }
       }
       if (state.onGround && this.airborne) {
         const where = runwayAt(x, z)?.airport ?? airportSiteAt(x, z)
@@ -806,10 +874,25 @@ class MissionChallenge extends BaseChallenge {
     const radar = this.job.mission!.radars?.length
       ? { level: this.detection, ceiling: this.job.mission!.ceiling ?? 150, sites: this.job.mission!.radars! }
       : null
-    let extra = stage.type === 'reach' && this.dwell > 0 ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
+    let extra = stage.type === 'reach' && this.dwell > 0 && !stage.escort ? `, hold it ${Math.max(0, Math.ceil(stage.dwell - this.dwell))} s` : ''
+    let drop: Description['drop']
+    let escort: Description['escort']
     if (stage.type === 'reach' && stage.contact) {
-      // Aerial refuelling: how much has been transferred, and the window to hold.
+      // Older aerial-refuelling plans: how much has been transferred, and the window to hold.
       extra = `, fuel transferred ${Math.round((this.dwell / stage.dwell) * 100)}%. Hold ${stage.contact.minAgl}-${stage.maxAgl} m above the ground at ${Math.round(stage.contact.minSpeed * 1.944)}-${Math.round(stage.contact.maxSpeed * 1.944)} kt`
+    }
+    if (stage.type === 'reach' && stage.escort) {
+      const e = this.escortAt(stage)!
+      const d = Math.round(Math.hypot(this.pos.x - e.x, this.posY - e.y, this.pos.z - e.z))
+      extra = `, ${d} m from the ${stage.escort.who}, fuel transferred ${Math.round((this.dwell / stage.dwell) * 100)}%. Stay within ${stage.radius} m of it`
+      escort = { x: e.x, y: e.y, z: e.z, heading: e.heading, bank: e.bank, model: stage.escort.model, name: stage.escort.who, near: d <= stage.radius }
+    }
+    if (stage.type === 'reach' && stage.drop) {
+      drop = { kind: stage.drop, ready: this.inZone }
+      extra = this.inZone ? ', over the zone: press J to drop' : `, fly over the zone below ${stage.maxAgl} m`
+    } else if (stage.type === 'reach' && !stage.escort && !stage.contact) {
+      // A search area: say how high the survey has to be flown.
+      extra += `, fly below ${stage.maxAgl} m (now ${Math.round(this.posAgl)} m)`
     }
     return {
       objective: stage.label,
@@ -817,6 +900,8 @@ class MissionChallenge extends BaseChallenge {
       fraction: this.idx / this.stages.length,
       target: { x: t.x, z: t.z, radius: stage.type === 'reach' ? stage.radius : stage.type === 'strike' ? 120 : 300 },
       radar,
+      drop,
+      escort,
     }
   }
 }

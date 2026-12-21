@@ -94,6 +94,10 @@ export interface ChallengeProgress {
   target?: { x: number; z: number; radius: number } | null
   /** A recon mission's radar picture: how close the pilot is to being detected (0..1), the radar sites, and the height to stay under (m AGL). */
   radar?: { level: number; ceiling: number; sites: { x: number; z: number; range: number }[] } | null
+  /** A drop stage: what is carried, and whether the aircraft is over the zone and low enough to release it (key J / the Drop button). */
+  drop?: { kind: 'water' | 'supplies'; ready: boolean } | null
+  /** Aerial refuelling: the AI receiver to draw (position in metres, heading and bank in radians) and whether the pilot is close enough. */
+  escort?: { x: number; y: number; z: number; heading: number; bank: number; model: string; name: string; near: boolean } | null
 }
 
 /** How the UI should format a stat value (raw values are SI). */
