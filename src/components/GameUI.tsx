@@ -1,3 +1,4 @@
+import { hasHeavyCockpit } from '../world/cockpit/heavyModel'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { QUALITY_LEVELS } from '../config/quality'
 import { GAME_MODES, modeOffered } from '../game/modes'
@@ -647,7 +648,7 @@ export function GameUI() {
   const showHud = useGameStore((s) => s.settings.showHud)
   const weather = useGameStore((s) => s.settings.weather)
   // The 3D flight deck replaces the flat gauges in the cockpit view.
-  const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
+  const showInstruments = useGameStore((s) => s.settings.showInstruments && (s.cameraMode !== 'cockpit' || hasHeavyCockpit(s.aircraftId)))
   // The dogfight (online or against the AI) is about the fight: no airport tasks.
   const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && (s.status === 'inSky' || s.status === 'reconnecting'))
   // Career missions are flown by hand: no autopilot panel.
@@ -681,7 +682,7 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
-          {showHud && cockpitSpecFor(aircraftId).style === 'airliner' && !isFighter(aircraftId) && <CabinSwitches />}
+          {showHud && cockpitSpecFor(aircraftId).style === 'airliner' && !isFighter(aircraftId) && !hasHeavyCockpit(aircraftId) && <CabinSwitches />}
           {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotUnlessAtStand />}
           {showInstruments && <InstrumentPanel />}
           {!inOnlineRace && !inDominationSky && <GroundOpsPanel />}

@@ -1,0 +1,10 @@
+Flight deck of the C-17, C-130, C-5 and Il-76 (cockpit-heavy.glb)
+
+Based on "C-17A Globemaster III Cockpit" by VTX (https://sketchfab.com/VTX_car)
+https://sketchfab.com/3d-models/c-17a-globemaster-iii-cockpit-b89765a71c334eaab52c52b708d0c295
+Licensed under CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+Changes: only the flight deck was kept (the rest of the airframe, the window glass and the HUD combiner were removed) and the
+textures were resized to 1024 px and re-encoded as WebP. See scripts/prepare-heavy-cockpit.mjs.
+
+NonCommercial: this file may not be used for commercial purposes. ShareAlike: adaptations must be shared under the same licence.

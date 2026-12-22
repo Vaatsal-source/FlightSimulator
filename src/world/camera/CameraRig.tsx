@@ -10,6 +10,7 @@ import { playFlyby } from '../../audio/combatSounds'
 import { useGameStore } from '../../state/gameStore'
 import type { Flyby } from '../remote/Flyby'
 import { getTelemetry } from '../../state/telemetry'
+import { hasHeavyCockpit } from '../cockpit/heavyModel'
 import { HeadMotion, LOOK_PITCH_MAX, LOOK_PITCH_MIN, LOOK_YAW_LIMIT } from '../cockpit/headMotion'
 
 const FOV: Record<CameraMode, number> = { chase: 62, cockpit: 72, free: 60 }
@@ -249,9 +250,10 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       const tel = getTelemetry()
       r.head.update({
         dt,
-        gForce: tel.gForce,
+        // A modelled deck is close to the eye: the head stays put (no sag under g, a small touchdown bump), so the panel does not seem to wobble.
+        gForce: hasHeavyCockpit(rs.aircraftId) ? 1 : tel.gForce,
         touchdownAt: tel.touchdown ? tel.touchdown.simTime : null,
-        touchdownSink: tel.touchdown ? tel.touchdown.sink : 0,
+        touchdownSink: tel.touchdown ? tel.touchdown.sink * (hasHeavyCockpit(rs.aircraftId) ? 0.3 : 1) : 0,
         lookYaw: r.lookYaw,
         lookPitch: r.lookPitch,
       })
@@ -319,7 +321,9 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       if (!rs.crashed && mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.2 * r.shake)
       r.shake *= Math.exp(-2.8 * dt)
     }
-    if (!rs.crashed && mode === 'cockpit') {
+    // A gust shakes the view against the deck. A modelled flight deck is a few decimetres from the eye, so the same shake would make all of it
+    // tremble: there the aircraft's own motion is all the shake it gets.
+    if (!rs.crashed && mode === 'cockpit' && !hasHeavyCockpit(rs.aircraftId)) {
       camera.rotateZ(air.gust * 0.006)
       camera.rotateX(air.gust * 0.003)
     }

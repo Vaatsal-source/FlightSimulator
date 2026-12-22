@@ -459,3 +459,5 @@
 .drop-button { pointer-events: auto; margin-top: 6px; padding: 7px 12px; width: 100%; border-radius: var(--radius); border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(40, 50, 66, 0.8); color: var(--text-dim); font-weight: 700; cursor: pointer; }
 .drop-button.ready { background: #2f9e5a; color: #fff; border-color: #7dffb0; animation: drop-pulse 0.9s ease-in-out infinite alternate; }
 @keyframes drop-pulse { from { box-shadow: 0 0 0 rgba(125, 255, 176, 0); } to { box-shadow: 0 0 14px rgba(125, 255, 176, 0.8); } }
+.with-cabin .hud-rightcol { top: 48px; }
+.with-cabin.with-instruments .hud-rightcol { bottom: 152px; }

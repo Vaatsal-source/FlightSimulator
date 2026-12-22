@@ -40,6 +40,7 @@ import type { Ctx, PanelState } from './canvasKit'
 import { cockpitSpecFor, TEXTURE_SIZE } from './cockpitSpec'
 import { airspeed, altimeter, attitude, drawSixPack, drawStandbyLeft, drawStandbyRight, vsi } from './dialDraw'
 import { attachFighterModel, FIGHTER, type FighterModelHandle } from './fighterModel'
+import { attachHeavyModel, hasHeavyCockpit, type HeavyModelHandle } from './heavyModel'
 import { drawDed, drawHud, drawMfd, drawMfdAttitude, drawMfdNav } from './fighterDraw'
 import { drawEicas, drawEngines, drawMcp, drawPfd } from './glassDraw'
 
@@ -114,6 +115,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
   const screens: Screen[] = []
   let disposed = false
   let fighterHandle: FighterModelHandle | null = null
+  let heavyHandle: HeavyModelHandle | null = null
   let fighterPanel: Group | null = null
   let fighterHud: Screen | null = null
   const mergedMeshes: Mesh[] = []
@@ -743,6 +745,15 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
     })
   }
 
+  // The heavy military transports: the detailed cockpit model replaces the whole box-built deck.
+  if (hasHeavyCockpit(id)) {
+    heavyHandle = attachHeavyModel(root, options.envMap ?? null, () => disposed, () => {
+      for (const m of mergedMeshes) m.visible = false
+      for (const c of root.children) if (c.name !== 'heavy-cockpit-model') c.visible = false
+      screens.length = 0
+    })
+  }
+
   const level = (v: number): number => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
   let lastT: PanelState['t'] | null = null
   let lastDraw = -Infinity
@@ -767,6 +778,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
         s.draw(s.ctx, s.w, s.h, ps)
         s.texture.needsUpdate = true
       }
+      heavyHandle?.update(ps)
       const pitch = clamp1(c.pitch)
       const roll = clamp1(c.roll)
       if (yoke) {
@@ -784,6 +796,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
     dispose() {
       disposed = true
       fighterHandle?.dispose()
+      heavyHandle?.dispose()
       for (const d of disposables) d.dispose()
       disposables.length = 0
       screens.length = 0

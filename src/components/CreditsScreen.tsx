@@ -40,6 +40,7 @@ const SECTIONS: Section[] = [
       { what: 'MiG-29', by: 'Carlos.Maciel', licence: CC_BY, link: CC_BY_URL },
       { what: 'F-16', by: 'Pan_Ar4ik', licence: CC_BY, link: CC_BY_URL },
       { what: 'F-117 and Mirage 2000-5F', by: 'Jeyhun1985', licence: CC_BY, link: CC_BY_URL },
+      { what: 'C-17A Globemaster III cockpit (the flight deck of the C-17, C-130, C-5 and Il-76)', by: 'VTX', licence: 'CC BY-NC-SA 4.0', link: 'https://sketchfab.com/3d-models/c-17a-globemaster-iii-cockpit-b89765a71c334eaab52c52b708d0c295', note: 'Only the flight deck is used; textures resized for the web. Non-commercial, share-alike.' },
       { what: 'C-130', by: 'mgg8', licence: 'CC0' },
       { what: 'C-5 Galaxy', by: 'AC1MX', licence: CC_BY, link: CC_BY_URL },
       { what: 'Il-76', by: 'helijah', licence: CC_BY, link: CC_BY_URL },

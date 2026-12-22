@@ -1,3 +1,5 @@
+import { hasHeavyCockpit } from '../world/cockpit/heavyModel'
+import { CabinSwitches } from './GroundOpsPanel'
 import { getAircraft } from '../config/aircraftCatalog'
 import { getAircraftConfig } from '../config/aircraft'
 import { CAMERA_MODES, type CameraMode, type ChallengeProgress } from '../game/types'
@@ -88,7 +90,7 @@ export function Hud() {
   const strike = useStrikeStore((s) => s.range)
   const cameraMode = useGameStore((s) => s.cameraMode)
   const setCameraMode = useGameStore((s) => s.setCameraMode)
-  const showInstruments = useGameStore((s) => s.settings.showInstruments && s.cameraMode !== 'cockpit')
+  const showInstruments = useGameStore((s) => s.settings.showInstruments && (s.cameraMode !== 'cockpit' || hasHeavyCockpit(s.aircraftId)))
   // The dogfight radar sits at the bottom right (DogfightRadar.tsx): keep the right-hand column above it.
   const radarUp = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status === 'inSky')
   const assist = useAutopilotStore((s) => s.assist)
@@ -97,6 +99,7 @@ export function Hud() {
   const c = lesson ? null : t.challenge
   const nav = t.nav
   const lowAgl = t.heightAboveGround < 300 && !t.onGround
+  const heavy = hasHeavyCockpit(t.aircraftId)
   const isJet = getAircraft(t.aircraftId).engineKind !== 'piston'
   const gear = gearState(t.gearPosition, t.heightAboveGround < 300 && !t.onGround && t.verticalSpeed < 0)
   // Airliners have a spoiler lever with notches (V out, Shift+V in): a row of its own, with how far out they are.
@@ -104,7 +107,8 @@ export function Hud() {
   const flapsLabel = `${flapDetent(t.flaps)} (${Math.round(t.flapsDeg)}°)`
 
   return (
-    <div className={`hud${showInstruments ? ' with-instruments' : ''}${radarUp ? ' with-radar' : ''}`} data-testid="hud">
+    <div className={`hud${heavy ? ' with-cabin' : ''}${showInstruments ? ' with-instruments' : ''}${radarUp ? ' with-radar' : ''}`} data-testid="hud">
+      {heavy && <CabinSwitches corner />}
       <div className="hud-top">
         <div className="hud-camera" role="group" aria-label="Camera mode">
           {CAMERA_MODES.map((m) => (
