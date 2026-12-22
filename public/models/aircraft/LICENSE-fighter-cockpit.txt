@@ -1,0 +1,9 @@
+Flight deck of every fighter (cockpit-fighter.glb)
+
+Based on "SAAB Jas 39A Gripen (Detailed Cockpit)" by ngkoret (https://sketchfab.com/ngkoret)
+https://sketchfab.com/3d-models/saab-jas-39a-gripen-detailed-cockpit-f4646ccf489341c28c4118de38feface
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Changes: only the flight deck was kept (the rest of the airframe, the canopy glass and the mirrors were removed), the model was turned
+nose to -z, its materials were converted from specular/glossiness to metal/roughness, the blank screens were darkened and the textures
+were resized and re-encoded as WebP. See scripts/prepare-gripen-cockpit.mjs.

@@ -8,12 +8,14 @@
 import { CanvasTexture, CircleGeometry, Group, Matrix4, Mesh as ThreeMesh, MeshStandardMaterial as StdMat, PlaneGeometry, SRGBColorSpace, Vector3, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import type { AircraftId } from '../../config/aircraftCatalog'
+import { isFighter, type AircraftId } from '../../config/aircraftCatalog'
 import type { PanelState } from './canvasKit'
 import { drawHeavyPfd, drawHeavyStandby, HEAVY_PFD_SIZE, HEAVY_STANDBY_SIZE } from './heavyDraw'
 
 export const HEAVY_COCKPIT_IDS: readonly AircraftId[] = ['c17', 'c130', 'c5', 'il76']
 export const hasHeavyCockpit = (id: AircraftId): boolean => HEAVY_COCKPIT_IDS.includes(id)
+/** Aircraft whose flight deck is a modelled one (the heavy transports and every fighter): the eye is close to real geometry, so the view is kept steady. */
+export const hasModelledDeck = (id: AircraftId): boolean => hasHeavyCockpit(id) || isFighter(id)
 
 /** The pilot's (left seat) eye in the model's own frame (metres, +Y up, the nose towards -Z). */
 export const HEAVY_EYE = [-0.3, -1.88, -8.58] as const
