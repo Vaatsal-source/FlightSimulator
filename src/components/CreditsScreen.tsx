@@ -40,7 +40,6 @@ const SECTIONS: Section[] = [
       { what: 'MiG-29', by: 'Carlos.Maciel', licence: CC_BY, link: CC_BY_URL },
       { what: 'F-16', by: 'Pan_Ar4ik', licence: CC_BY, link: CC_BY_URL },
       { what: 'F-117 and Mirage 2000-5F', by: 'Jeyhun1985', licence: CC_BY, link: CC_BY_URL },
-      { what: 'Jet bridge (gate departure)', by: 'Bora.YLD', licence: CC_BY, link: CC_BY_URL, note: 'Thinned; textures resized.' },
       { what: 'Pushback tug (gate departure)', by: 'flightmaster177', licence: CC_BY, link: CC_BY_URL, note: 'Thinned; textures resized.' },
       { what: 'Catering truck (gate departure)', by: 'spot1studios', licence: CC_BY, link: CC_BY_URL, note: 'Textures resized.' },
       { what: 'Fuel truck (gate departure)', by: 'Belmihoub', licence: CC_BY, link: CC_BY_URL, note: 'Thinned; textures resized.' },

@@ -6,6 +6,8 @@
 
 import { create } from 'zustand'
 import { say } from '../audio/crewVoice'
+import { ArrivalProcedure } from '../game/arrivalProcedure'
+import type { Procedure } from '../game/procedureTypes'
 import { DepartureProcedure, HOTSPOT_LABEL, isEmergency, isExtra, type Effect, type HotspotId, type ProcedureInputs } from '../game/departureProcedure'
 import { useGroundStore } from './groundStore'
 import { getTelemetry } from './telemetry'
@@ -41,7 +43,7 @@ interface ProcedureStore {
   setLabelMode(m: LabelMode): void
   setEnabled(on: boolean): void
   /** The procedure of this flight, or null when there is none (not a gate departure in an airliner, or switched off). */
-  proc: DepartureProcedure | null
+  proc: Procedure | null
   /** Bumped on every change, so that the panel and the cockpit lights redraw. */
   version: number
   /** The control under the pointer, and where the pointer is (screen pixels). */
@@ -52,7 +54,7 @@ interface ProcedureStore {
   free: Partial<Record<HotspotId, boolean>>
   /** The last refusal or step notice, shown for a few seconds. */
   notice: { text: string; bad: boolean; until: number } | null
-  start(): void
+  start(kind: 'departure' | 'arrival'): void
   stop(): void
   press(id: HotspotId): void
   tick(i: ProcedureInputs): void
@@ -97,16 +99,16 @@ export const useProcedure = create<ProcedureStore>()((set, get) => {
       else if (hover) set({ hoverAt: { x, y } })
     },
     notice: null,
-    start: () => {
-      useGroundStore.getState().setGuided(true)
-      set({ proc: new DepartureProcedure(), version: get().version + 1, notice: null, hover: null })
+    start: (kind) => {
+      useGroundStore.getState().setGuided(kind === 'departure')
+      set({ proc: kind === 'departure' ? new DepartureProcedure() : new ArrivalProcedure(), version: get().version + 1, notice: null, hover: null })
     },
     stop: () => {
       useGroundStore.getState().setGuided(false)
       set({ proc: null, version: get().version + 1, hover: null })
     },
     press: (id) => {
-      const p = get().proc
+      const p = get().enabled ? get().proc : null
       // Every control of the flight deck works at any time; with the guided departure on, the ones it asks for work in its order.
       if (!p || isExtra(id) || isEmergency(id)) return pressFree(id)
       const r = p.press(id, lastInputs)
@@ -130,10 +132,13 @@ export const useProcedure = create<ProcedureStore>()((set, get) => {
 
 let lastInputs: ProcedureInputs | undefined
 
+/** The procedure the pilot is following now: the flight's, unless the guide is switched off (its progress is kept for when it is switched on again). */
+export const activeProc = (s: { enabled: boolean; proc: Procedure | null }): Procedure | null => (s.enabled ? s.proc : null)
+
 /** The lamp of a control: the procedure's own when it has one, else the aircraft's real state, else the free switch. */
 export function controlLit(id: HotspotId): boolean | null {
   const st = useProcedure.getState()
-  const fromProc = st.proc?.lit(id) ?? null
+  const fromProc = (st.enabled ? st.proc : null)?.lit(id) ?? null
   if (fromProc !== null) return fromProc
   const t = getTelemetry()
   switch (id) {

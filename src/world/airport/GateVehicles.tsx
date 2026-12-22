@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import type { DepartureProcedure } from '../../game/departureProcedure'
 import { useProcedure } from '../../state/procedureStore'
 import { getAircraft } from '../../config/aircraftCatalog'
 import { getAirport } from '../../config/airports'
@@ -129,7 +130,8 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     res.paint.color.set(Math.hypot(rs0.position.x - route.stand.x, rs0.position.z - route.stand.z) < PARK_RADIUS ? 0x35ff7a : 0xffd23f)
 
     // The servicing trucks: they drive in when the ground crew is called and out when they have done.
-    const proc = useProcedure.getState().proc
+    const p0 = useProcedure.getState().proc
+    const proc = p0 !== null && p0.kind === 'departure' ? (p0 as DepartureProcedure) : null
     const dt = Math.min(0.1, delta)
     const cateringWant = proc !== null && (proc.catering === 'arriving' || proc.catering === 'loading') ? 1 : 0
     const fuelWant = proc !== null && proc.servicesCalled && ground?.services != null && !ground.services.fuelled ? 1 : 0

@@ -7,6 +7,7 @@
 
 import type { GroundCommand } from '../state/groundStore'
 import type { ServicesView } from './gateServices'
+import type { Procedure } from './procedureTypes'
 
 /** The pressable controls of the flight deck. */
 export type HotspotId =
@@ -227,7 +228,8 @@ function wanted(step: StepDef, id: HotspotId): boolean {
   return !(step.n === 19 && id === 'extpwr')
 }
 
-export class DepartureProcedure {
+export class DepartureProcedure implements Procedure {
+  readonly kind = 'departure' as const
   private index = 0
   readonly sw: CockpitSwitches = {
     bat1: false,
@@ -263,6 +265,20 @@ export class DepartureProcedure {
   private time = 0
   /** Set by the session's own view: the doors have been opened once, so that closing them is a new job. */
   private doorsWereOpen = false
+
+  get total(): number {
+    return STEPS.length
+  }
+
+  phaseName(phase: number): string {
+    return PHASES[phase - 1] ?? ''
+  }
+
+  /** Progress of the wait that has one: the alignment (step 4), the APU start (step 18). */
+  get progress(): number | null {
+    const n = this.current?.n
+    return n === 4 ? this.alignProgress : n === 18 ? this.apuProgress : null
+  }
 
   /** The current step (0-based), or STEPS.length when finished. */
   get step(): number {

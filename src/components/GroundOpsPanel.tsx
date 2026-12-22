@@ -185,7 +185,7 @@ function Procedure({ sv, phase, tug }: { sv: ServicesView; phase: string; tug: s
 export function GroundOpsPanel() {
   const t = useTelemetry()
   // The guided departure has its own panel and the cockpit's controls.
-  const guided = useProcedure((s) => s.proc !== null)
+  const guided = useProcedure((s) => s.enabled && s.proc !== null)
   const units = useGameStore((s) => s.settings.units)
   const g = t.ground
   if (!g || g.phase === 'airborne' || guided) return null
@@ -263,7 +263,7 @@ export function GroundOpsPanel() {
 export function CabinSwitches({ corner = false }: { corner?: boolean }) {
   const t = useTelemetry()
   // In the guided departure the switches are pressed on the flight deck itself.
-  const guided = useProcedure((s) => s.proc !== null)
+  const guided = useProcedure((s) => s.enabled && s.proc !== null)
   const { battery, beacon, seatbelt } = t.cabin
   const lit = { battery, beacon, seatbelt }
   if (guided) return null

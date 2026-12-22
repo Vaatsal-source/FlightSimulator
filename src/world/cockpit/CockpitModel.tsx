@@ -112,7 +112,7 @@ export function CockpitModel({ renderState }: { renderState: AircraftRenderState
     }
     if (++labelFrame.current % 3 !== 0) return
     const rect = gl.domElement.getBoundingClientRect()
-    const glowing = st.proc?.glowing() ?? []
+    const glowing = (st.enabled ? st.proc : null)?.glowing() ?? []
     const items: LabelItem[] = []
     cockpit.anchors((id, world) => {
       const current = glowing.includes(id)

@@ -1,2 +1,2 @@
-ground-tug.glb: "Airport tug" by flightmaster177 (CC BY 4.0). ground-catering.glb: "Airport catering truck" by spot1studios (CC BY 4.0). ground-fuel.glb: "Naftal truck" by Belmihoub (CC BY 4.0). ground-jetway.glb: "Airport jetway" by Bora.YLD (CC BY 4.0).
+ground-tug.glb: "Airport tug" by flightmaster177 (CC BY 4.0). ground-catering.glb: "Airport catering truck" by spot1studios (CC BY 4.0). ground-fuel.glb: "Naftal truck" by Belmihoub (CC BY 4.0).
 All from Sketchfab, licensed under http://creativecommons.org/licenses/by/4.0/ . Changes: turned, thinned and textures resized (scripts/prepare-ground-vehicles.mjs).

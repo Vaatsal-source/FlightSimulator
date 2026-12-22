@@ -125,6 +125,10 @@ export const HOTSPOTS: Record<HotspotId, { p: Vec; r: number }> = {
   fire2: { p: [0.096, 1.182, 2.637], r: 0.03 },
 }
 
+/** The thrust levers' foot (y, z in the model's frame) and how far they swing from idle to full thrust (rad). */
+const LEVER_PIVOT = { y: -0.4, z: 2.3 }
+const LEVER_TRAVEL = 0.3
+
 /** A live picture sits this far in front of the painted one (m). */
 const LIFT = 0.002
 /** Redraw at most this often (ms): drawing and uploading six canvases is what costs frames, not the model. */
@@ -207,7 +211,7 @@ function glowTexture(): CanvasTexture {
 /** Each frame: pulse the glow of the controls to press now, light the lamp of a switch that is on, and brighten the one under the pointer. */
 function animateMarks(marks: Map<HotspotId, Marks>): void {
   const st = useProcedure.getState()
-  const proc = st.proc
+  const proc = st.enabled ? st.proc : null
   const t = performance.now() / 1000
   for (const [id, m] of marks) {
     // The advanced mode does not show what to press next: the pilot knows.
@@ -233,6 +237,8 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
   let last = -Infinity
   const hits: ThreeMesh[] = []
   const scratch = new Vector3()
+  const levers: Group[] = []
+  let leverAngle = 0
   const marks = new Map<HotspotId, Marks>()
   void load().then((template) => {
     if (!template || isDisposed()) return
@@ -257,6 +263,18 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
       mesh.material = Array.isArray(mesh.material) ? mats : mats[0]
     })
     g.add(body)
+    body.updateMatrixWorld(true)
+
+    // The thrust levers (split from the deck by the bake) swing about their foot with the throttle.
+    for (const name of ['thrust-left', 'thrust-right']) {
+      const lever = body.getObjectByName(name)
+      if (!lever) continue
+      const pivot = new Group()
+      pivot.position.set(name === 'thrust-left' ? -0.09 : 0.091, LEVER_PIVOT.y, LEVER_PIVOT.z)
+      body.add(pivot)
+      pivot.attach(lever)
+      levers.push(pivot)
+    }
 
     const makeScreen = (corners: Corners, size: { w: number; h: number }, draw: Draw): void => {
       const tl = new Vector3(...corners.tl)
@@ -341,6 +359,10 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
     },
     update(ps) {
       animateMarks(marks)
+      // From idle (aft) to take-off thrust (forward); eased, so the lever moves like a hand and not like a jump.
+      const want = -LEVER_TRAVEL * Math.min(1, Math.max(0, ps.t.throttle))
+      leverAngle += (want - leverAngle) * 0.25
+      for (const l of levers) l.rotation.x = leverAngle
       const now = performance.now()
       if (now - last < REDRAW_MS) return
       last = now

@@ -41,7 +41,36 @@ for (const n of doc.getRoot().listNodes()) {
   }
 }
 console.log('kept', kept, 'dropped', dropped)
-await doc.transform(prune(), dedup(), flatten(), join({ keepMeshes: false, keepNamed: false }), weld(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], quality: 88 }), quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 14 }))
+// The two thrust-lever handles are one part (Object_53) in the file. They are split in two and kept apart from the merging, so that the game can move them with the throttle.
+for (const n of scene.listChildren()) {
+  if (n.getName() !== 'Object_53' || !n.getMesh()) continue
+  const mesh = n.getMesh()
+  const buf = doc.getRoot().listBuffers()[0] ?? doc.createBuffer()
+  for (const [name, left] of [['thrust-left', true], ['thrust-right', false]]) {
+    const m = doc.createMesh(name)
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute('POSITION')
+      const src = prim.getIndices().getArray()
+      const v = [0, 0, 0]
+      const out = []
+      for (let t = 0; t < src.length; t += 3) {
+        let cx = 0
+        for (let k = 0; k < 3; k++) {
+          pos.getElement(src[t + k], v)
+          cx += v[0] / 3
+        }
+        if (cx < 0 === left) out.push(src[t], src[t + 1], src[t + 2])
+      }
+      const p = doc.createPrimitive().setMaterial(prim.getMaterial())
+      for (const sem of prim.listSemantics()) p.setAttribute(sem, prim.getAttribute(sem))
+      p.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(out)).setBuffer(buf))
+      m.addPrimitive(p)
+    }
+    scene.addChild(doc.createNode(name).setMesh(m))
+  }
+  n.dispose()
+}
+await doc.transform(prune(), dedup(), flatten(), join({ keepMeshes: false, keepNamed: false, filter: (n) => !/^thrust-/.test(n.getName()) }), weld(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], quality: 88 }), quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 14 }))
 await io.write(OUT, doc)
 let tris = 0
 for (const mm of doc.getRoot().listMeshes()) for (const p of mm.listPrimitives()) tris += (p.getIndices()?.getCount() ?? 0) / 3

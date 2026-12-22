@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ROLE_NAME, say, useCrewVoice } from '../audio/crewVoice'
 import { hasBoeingCockpit } from '../world/cockpit/heavyModel'
-import { HOTSPOT_LABEL, PHASES, STEPS, isEmergency } from '../game/departureProcedure'
+import { useGameStore } from '../state/gameStore'
+import { HOTSPOT_LABEL, isEmergency } from '../game/departureProcedure'
 import { registerLabelLayer } from './controlLabelLayer'
 import { ROLE_COLOUR, style } from './departureStyle'
 import { controlLit, useProcedure } from '../state/procedureStore'
@@ -9,28 +10,52 @@ import { getTelemetry, useTelemetry } from '../state/telemetry'
 import './DeparturePanel.css'
 
 const DEPARTURE_PHASES = ['coldDark', 'pushback', 'starting', 'taxi', 'holdShort']
+/** From the touchdown to the shut-down aircraft at the stand. */
+const ARRIVAL_PHASES_ON = ['rollout', 'vacating', 'taxiIn', 'parking', 'parked']
+/** The ground phases of the departure: the guide stays with the flight through all of them, to the line-up and the take-off roll. */
+const DEPARTURE_ALL = [...DEPARTURE_PHASES, 'lineUp', 'takeoff']
 
-/** Whether the guided departure applies to this flight now: a gate departure in an airliner whose flight deck can be operated. */
-function useApplies(): boolean {
-  const enabled = useProcedure((s) => s.enabled)
+/** Which guided procedure applies to this flight now: the departure (a gate departure in an airliner whose flight deck can be operated) or the arrival at the gate. */
+function useApplies(): 'departure' | 'arrival' | null {
   const t = useTelemetry()
   const aircraft = t.aircraftId
   const phase = t.ground?.phase ?? null
   const hasServices = t.ground?.services != null
-  return enabled && hasBoeingCockpit(aircraft) && hasServices && phase !== null && DEPARTURE_PHASES.includes(phase)
+  if (!hasBoeingCockpit(aircraft) || !hasServices || phase === null) return null
+  return DEPARTURE_ALL.includes(phase) ? 'departure' : ARRIVAL_PHASES_ON.includes(phase) ? 'arrival' : null
 }
 
 /** Runs the procedure from the flight (twice a second) and speaks the controller's calls. Renders nothing. */
 export function DepartureDriver() {
   const applies = useApplies()
   const has = useProcedure((s) => s.proc !== null)
+  const haveKind = useProcedure((s) => s.proc?.kind ?? null)
   const atc = useTelemetry().ground?.atc ?? ''
   const lastAtc = useRef('')
 
+  // One procedure per flight and kind, kept through everything on the ground (a taxi off the route, an engine shut down, the line-up): it starts once, and
+  // it is dropped only with the flight, or when the aircraft is in the air.
+  const flightId = useGameStore((s) => s.flightId)
+  const startedFor = useRef('')
   useEffect(() => {
-    if (applies && !has) useProcedure.getState().start()
-    else if (!applies && has) useProcedure.getState().stop()
-  }, [applies, has])
+    const st = useProcedure.getState()
+    if (has && getTelemetry().ground?.phase === 'airborne') return void st.stop()
+    if (applies && !has) {
+      const key = `${flightId}:${applies}`
+      if (startedFor.current === key) return
+      startedFor.current = key
+      st.start(applies)
+    } else if (has && applies && applies !== haveKind) {
+      startedFor.current = `${flightId}:${applies}`
+      st.stop()
+      st.start(applies)
+    }
+  }, [applies, has, haveKind, flightId])
+
+  useEffect(() => {
+    startedFor.current = ''
+    useProcedure.getState().stop()
+  }, [flightId])
 
   useEffect(() => () => useProcedure.getState().stop(), [])
 
@@ -66,7 +91,7 @@ export function DepartureDriver() {
 
 /** What to do now, as a dialogue box: the step, the control to press and why. (The whole procedure is the thirty steps of the departure; only the current one is shown.) */
 export function DeparturePanel() {
-  const proc = useProcedure((s) => s.proc)
+  const proc = useProcedure((s) => (s.enabled ? s.proc : null))
   useProcedure((s) => s.version)
   const notice = useProcedure((s) => s.notice)
   const mode = useProcedure((s) => s.labelMode)
@@ -76,7 +101,7 @@ export function DeparturePanel() {
   return (
     <aside className="departure" style={style.card} data-testid="departure" aria-label="Guided departure">
       <div style={style.top}>
-        <span style={style.step}>{cur ? `Step ${cur.n} of ${STEPS.length}` : 'Departure'}</span>
+        <span style={style.step}>{cur ? `Step ${cur.n} of ${proc.total}` : proc.kind === 'arrival' ? 'Arrival' : 'Departure'}</span>
         <span style={style.actions}>
           <button type="button" style={{ ...style.button, ...(muted ? style.buttonOn : null) }} aria-pressed={muted} title={muted ? 'Unmute the crew' : 'Mute the crew'} onClick={() => useCrewVoice.getState().setMuted(!muted)}>
             {muted ? 'Voices off' : 'Voices on'}
@@ -88,16 +113,15 @@ export function DeparturePanel() {
       </div>
       {cur ? (
         <>
-          <small style={{ ...style.step, color: 'rgba(255,255,255,0.55)' }}>{PHASES[cur.phase - 1]}</small>
+          <small style={{ ...style.step, color: 'rgba(255,255,255,0.55)' }}>{proc.phaseName(cur.phase)}</small>
           <h3 style={style.title}>{cur.title}</h3>
           {mode !== 'advanced' && <p style={style.text}>{cur.text}</p>}
-          {cur.n === 4 && <progress style={style.progress} value={proc.alignProgress} max={1} aria-label="Alignment" />}
-          {cur.n === 18 && <progress style={style.progress} value={proc.apuProgress} max={1} aria-label="APU start" />}
+          {proc.progress !== null && <progress style={style.progress} value={proc.progress} max={1} aria-label="Progress" />}
         </>
       ) : (
         <>
-          <h3 style={{ ...style.title, color: '#9be28f' }}>Departure procedure complete</h3>
-          <p style={style.text}>Taxi to the hold line, follow the green lights and stop short of the runway.</p>
+          <h3 style={{ ...style.title, color: '#9be28f' }}>{proc.kind === 'arrival' ? 'Arrival procedure complete' : 'Departure procedure complete'}</h3>
+          <p style={style.text}>{proc.kind === 'arrival' ? 'The aircraft is shut down at the gate.' : 'Taxi to the hold line, follow the green lights and stop short of the runway.'}</p>
         </>
       )}
       {notice && (
@@ -144,7 +168,7 @@ export function HotspotTip() {
   const hover = useProcedure((s) => s.hover)
   const at = useProcedure((s) => s.hoverAt)
   const notice = useProcedure((s) => s.notice)
-  const guided = useProcedure((s) => s.proc !== null)
+  const guided = useProcedure((s) => s.enabled && s.proc !== null)
   useProcedure((s) => s.version)
   const [, tick] = useState(0)
   useEffect(() => {
