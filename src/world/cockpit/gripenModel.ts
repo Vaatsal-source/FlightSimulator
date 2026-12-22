@@ -29,7 +29,7 @@ import type { PanelState } from './canvasKit'
 import { drawHud, drawMfd, drawMfdAttitude, drawMfdNav } from './fighterDraw'
 
 /** The pilot's eye in the model's own frame (metres, +Y up, the nose towards -Z). */
-export const GRIPEN_EYE = [0, 0.56, -5.35] as const
+export const GRIPEN_EYE = [0, 0.56, -5.2] as const
 
 type Vec = readonly [number, number, number]
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, ps: PanelState) => void
