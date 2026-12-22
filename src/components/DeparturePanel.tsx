@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react'
+import { ROLE_NAME, say, useCrewVoice } from '../audio/crewVoice'
+import { hasBoeingCockpit } from '../world/cockpit/heavyModel'
+import { HOTSPOT_LABEL, PHASES, STEPS, isEmergency } from '../game/departureProcedure'
+import { registerLabelLayer } from './controlLabelLayer'
+import { ROLE_COLOUR, style } from './departureStyle'
+import { controlLit, useProcedure } from '../state/procedureStore'
+import { getTelemetry, useTelemetry } from '../state/telemetry'
+import './DeparturePanel.css'
+
+const DEPARTURE_PHASES = ['coldDark', 'pushback', 'starting', 'taxi', 'holdShort']
+
+/** Whether the guided departure applies to this flight now: a gate departure in an airliner whose flight deck can be operated. */
+function useApplies(): boolean {
+  const enabled = useProcedure((s) => s.enabled)
+  const t = useTelemetry()
+  const aircraft = t.aircraftId
+  const phase = t.ground?.phase ?? null
+  const hasServices = t.ground?.services != null
+  return enabled && hasBoeingCockpit(aircraft) && hasServices && phase !== null && DEPARTURE_PHASES.includes(phase)
+}
+
+/** Runs the procedure from the flight (twice a second) and speaks the controller's calls. Renders nothing. */
+export function DepartureDriver() {
+  const applies = useApplies()
+  const has = useProcedure((s) => s.proc !== null)
+  const atc = useTelemetry().ground?.atc ?? ''
+  const lastAtc = useRef('')
+
+  useEffect(() => {
+    if (applies && !has) useProcedure.getState().start()
+    else if (!applies && has) useProcedure.getState().stop()
+  }, [applies, has])
+
+  useEffect(() => () => useProcedure.getState().stop(), [])
+
+  useEffect(() => {
+    if (!has) return
+    let lastSim = getTelemetry().simTime
+    const id = window.setInterval(() => {
+      const t = getTelemetry()
+      const dt = Math.max(0, Math.min(1, t.simTime - lastSim))
+      lastSim = t.simTime
+      const g = t.ground
+      useProcedure.getState().tick({
+        dt,
+        services: g?.services ?? null,
+        engineRunning: t.engineRunning,
+        engineStart: t.engineStart,
+        tug: g?.tug ?? null,
+        parkingBrake: t.parkingBrake,
+        phase: g?.phase ?? 'coldDark',
+      })
+    }, 500)
+    return () => window.clearInterval(id)
+  }, [has])
+
+  // The ground controller's calls, said aloud (the text is on the panel as well).
+  useEffect(() => {
+    if (!has || !atc || atc === lastAtc.current) return
+    if (lastAtc.current !== '') say('atc', atc.replace(/^[A-Z]{3,4}\s(Ground|Tower):\s*/, '$1, '))
+    lastAtc.current = atc
+  }, [atc, has])
+  return null
+}
+
+/** What to do now, as a dialogue box: the step, the control to press and why. (The whole procedure is the thirty steps of the departure; only the current one is shown.) */
+export function DeparturePanel() {
+  const proc = useProcedure((s) => s.proc)
+  useProcedure((s) => s.version)
+  const notice = useProcedure((s) => s.notice)
+  const mode = useProcedure((s) => s.labelMode)
+  const muted = useCrewVoice((s) => s.muted)
+  if (!proc) return null
+  const cur = proc.current
+  return (
+    <aside className="departure" style={style.card} data-testid="departure" aria-label="Guided departure">
+      <div style={style.top}>
+        <span style={style.step}>{cur ? `Step ${cur.n} of ${STEPS.length}` : 'Departure'}</span>
+        <span style={style.actions}>
+          <button type="button" style={{ ...style.button, ...(muted ? style.buttonOn : null) }} aria-pressed={muted} title={muted ? 'Unmute the crew' : 'Mute the crew'} onClick={() => useCrewVoice.getState().setMuted(!muted)}>
+            {muted ? 'Voices off' : 'Voices on'}
+          </button>
+          <button type="button" style={style.button} title="Back to the free ground panel" onClick={() => useProcedure.getState().setEnabled(false)}>
+            Guide <span style={style.keycap}>off</span>
+          </button>
+        </span>
+      </div>
+      {cur ? (
+        <>
+          <small style={{ ...style.step, color: 'rgba(255,255,255,0.55)' }}>{PHASES[cur.phase - 1]}</small>
+          <h3 style={style.title}>{cur.title}</h3>
+          {mode !== 'advanced' && <p style={style.text}>{cur.text}</p>}
+          {cur.n === 4 && <progress style={style.progress} value={proc.alignProgress} max={1} aria-label="Alignment" />}
+          {cur.n === 18 && <progress style={style.progress} value={proc.apuProgress} max={1} aria-label="APU start" />}
+        </>
+      ) : (
+        <>
+          <h3 style={{ ...style.title, color: '#9be28f' }}>Departure procedure complete</h3>
+          <p style={style.text}>Taxi to the hold line, follow the green lights and stop short of the runway.</p>
+        </>
+      )}
+      {notice && (
+        <p style={notice.bad ? style.noticeBad : style.notice} role="status">
+          {notice.text}
+        </p>
+      )}
+    </aside>
+  )
+}
+
+/** The crew's talk, as a caption over the bottom of the picture: who speaks, and what is said. It stays a few seconds after the voice. */
+export function CrewCaption() {
+  const log = useCrewVoice((s) => s.log)
+  const last = log[log.length - 1]
+  const [shown, setShown] = useState<{ id: number } | null>(null)
+  useEffect(() => {
+    if (!last) return
+    setShown({ id: last.id })
+    const id = window.setTimeout(() => setShown((s) => (s && s.id === last.id ? null : s)), 6500)
+    return () => window.clearTimeout(id)
+  }, [last])
+  if (!last || !shown || shown.id !== last.id) return null
+  return (
+    <div className="crew-caption" style={style.caption} role="status" aria-live="polite">
+      <small style={{ ...style.captionWho, color: ROLE_COLOUR[last.who] }}>{ROLE_NAME[last.who]}</small>
+      <span style={style.captionText}>{last.text}</span>
+    </div>
+  )
+}
+
+/** The layer the training labels are drawn on. */
+export function ControlLabelLayer() {
+  const ref = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    registerLabelLayer(ref.current)
+    return () => registerLabelLayer(null)
+  }, [])
+  return <div className="cl-layer" style={style.layer} ref={ref} aria-hidden="true" />
+}
+
+/** The name and state of the control under the pointer (and, outside the guided departure, what a press did). */
+export function HotspotTip() {
+  const hover = useProcedure((s) => s.hover)
+  const at = useProcedure((s) => s.hoverAt)
+  const notice = useProcedure((s) => s.notice)
+  const guided = useProcedure((s) => s.proc !== null)
+  useProcedure((s) => s.version)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!notice) return
+    const id = window.setTimeout(() => tick((n) => n + 1), Math.max(0, notice.until - performance.now()) + 50)
+    return () => window.clearTimeout(id)
+  }, [notice])
+  const lit = hover ? controlLit(hover) : null
+  const showNotice = !guided && notice && notice.until > performance.now()
+  return (
+    <>
+      {hover && (
+        <div className="dp-tip" style={{ ...style.tip, ...(isEmergency(hover) ? style.tipEmergency : null), left: at.x + 14, top: at.y + 16 }} aria-hidden="true">
+          <b>{HOTSPOT_LABEL[hover]}</b>
+          {lit !== null && <span style={{ color: lit ? '#9be28f' : '#ff8a65' }}>{lit ? ' ON' : ' OFF'}</span>}
+          {isEmergency(hover) && <span style={{ color: '#ff6a5e' }}> EMERGENCY</span>}
+        </div>
+      )}
+      {showNotice && (
+        <div className="dp-toast" style={style.toast} role="status">
+          {notice.text}
+        </div>
+      )}
+    </>
+  )
+}

@@ -50,7 +50,6 @@ export interface CareerStats {
   fighterLandings: number
   carrierLandings: number
   /** Landings on the runway air traffic control assigned. */
-  atcLandings: number
   maxAltitudeM: number
   maxSpeedMs: number
   maxMach: number
@@ -118,7 +117,6 @@ export function emptyStats(): CareerStats {
     gliderLandings: 0,
     fighterLandings: 0,
     carrierLandings: 0,
-    atcLandings: 0,
     maxAltitudeM: 0,
     maxSpeedMs: 0,
     maxMach: 0,

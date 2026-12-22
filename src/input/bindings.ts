@@ -47,7 +47,6 @@ export const BINDING_ACTIONS: readonly BindingAction[] = [
   A('toggleHud', 'Show / hide the HUD', 'Camera and views', 'KeyH'),
   A('toggleInstruments', 'Show / hide the instruments', 'Camera and views', 'KeyI'),
   A('map', 'World map', 'Camera and views', 'KeyM'),
-  A('atc', 'Air traffic control window', 'Camera and views', 'Backquote'),
   A('fireGuns', 'Guns (hold)', 'Dogfight', 'ShiftLeft'),
   A('missile', 'Missile / strike-run munition', 'Dogfight', 'KeyU'),
   A('flares', 'Flares', 'Dogfight', 'KeyO'),

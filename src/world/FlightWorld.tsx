@@ -33,6 +33,7 @@ import { SpeedStreaks } from './effects/SpeedStreaks'
 import { GroundTraffic } from './traffic/GroundTraffic'
 import { JetBridge } from './airport/JetBridge'
 import { GateVehicles } from './airport/GateVehicles'
+import { EngineHeat } from './effects/EngineHeat'
 import { TaxiRoute } from './airport/TaxiRoute'
 import { CameraRig } from './camera/CameraRig'
 import { CockpitModel } from './cockpit/CockpitModel'
@@ -114,6 +115,7 @@ function WorldContent({
       <TaxiRoute />
       <JetBridge />
       <GateVehicles renderState={renderState} />
+      <EngineHeat renderState={renderState} />
       <CloudLayers profile={profile} timeOfDay={timeOfDay} weather={weather} />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
       {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}

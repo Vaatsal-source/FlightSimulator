@@ -26,6 +26,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
+  type Raycaster,
   PlaneGeometry,
   Quaternion,
   SphereGeometry,
@@ -37,6 +38,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { getAircraft, type AircraftId } from '../../config/aircraftCatalog'
 import type { Ctx, PanelState } from './canvasKit'
+import type { HotspotId } from '../../game/departureProcedure'
 import { cockpitSpecFor, TEXTURE_SIZE } from './cockpitSpec'
 import { drawSixPack, drawStandbyLeft, drawStandbyRight } from './dialDraw'
 import { attachGripenModel, type GripenModelHandle } from './gripenModel'
@@ -64,6 +66,10 @@ export interface CockpitOptions {
 export interface Cockpit {
   /** Position at the eye point (body frame) and copy the aircraft's orientation onto it. */
   root: Group
+  /** The control of the guided departure a ray hits (airliner decks only). */
+  pick?(ray: Raycaster): HotspotId | null
+  /** The world position of every control of the guided departure (airliner decks only). */
+  anchors?(visit: (id: HotspotId, world: Vector3) => void): void
   update(ps: PanelState, controls: CockpitControls): void
   dispose(): void
 }
@@ -738,6 +744,8 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
 
   return {
     root,
+    pick: (ray) => boeingHandle?.pick(ray) ?? null,
+    anchors: (visit) => boeingHandle?.anchors(visit),
     update(ps, c) {
       // Screens are redrawn a couple per frame in turn, not all together: nine canvas draws and texture uploads in one frame was a visible hitch.
       const now = performance.now()

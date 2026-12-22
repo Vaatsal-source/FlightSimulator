@@ -38,7 +38,6 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'tenLandings', name: 'Ten Landings', description: 'Make 10 landings.', group: 'Landing', xp: 60, progress: stat((s) => s.landings, 10) },
   { id: 'hundredLandings', name: 'Century of Landings', description: 'Make 100 landings.', group: 'Landing', xp: 400, progress: stat((s) => s.landings, 100) },
   { id: 'gateToGate', name: 'Gate to Gate', description: 'Fly 3 gate-to-gate passenger flights: board, push back, fly, land, park and deplane.', group: 'Missions', xp: 180, progress: stat((s) => s.missionsDone.gatePassenger, 3) },
-  { id: 'byTheBook', name: 'By the Book', description: 'Land on the runway air traffic control gave you, 5 times.', group: 'Landing', xp: 120, progress: stat((s) => s.atcLandings, 5) },
   { id: 'butter', name: 'Butter', description: 'Touch down under 1 m/s.', group: 'Landing', xp: 40, progress: stat((s) => s.butterLandings, 1) },
   { id: 'tenButter', name: 'Smooth Operator', description: 'Make 10 butter landings.', group: 'Landing', xp: 200, progress: stat((s) => s.butterLandings, 10) },
   { id: 'night', name: 'Night Owl', description: 'Land at night.', group: 'Landing', xp: 50, progress: stat((s) => s.nightLandings, 1) },
@@ -94,7 +93,6 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'fighterTen', name: 'Fast Jet Driver', description: 'Make 10 landings in a fighter.', group: 'Landing', xp: 150, progress: stat((s) => s.fighterLandings, 10) },
   { id: 'carrierFive', name: 'Hook Master', description: 'Land on a carrier 5 times.', group: 'Landing', xp: 300, progress: stat((s) => s.carrierLandings, 5) },
   { id: 'carrierTwentyFive', name: "Admiral's Favourite", description: 'Land on a carrier 25 times.', group: 'Landing', xp: 800, progress: stat((s) => s.carrierLandings, 25) },
-  { id: 'atcTwentyFive', name: 'Tower Pet', description: 'Land on the runway air traffic control gave you, 25 times.', group: 'Landing', xp: 300, progress: stat((s) => s.atcLandings, 25) },
 
   { id: 'twentyFiveMissions', name: 'Reliable Hand', description: 'Complete 25 missions.', group: 'Missions', xp: 350, progress: stat(totalMissions, 25) },
   { id: 'hundredMissions', name: 'Legend of the Roster', description: 'Complete 100 missions.', group: 'Missions', xp: 1500, progress: stat(totalMissions, 100) },

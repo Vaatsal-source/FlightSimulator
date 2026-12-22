@@ -17,7 +17,6 @@ export const XP = {
   carrierLanding: 60,
   autoland: 15,
   /** Landing on the runway air traffic control assigned (on top of the landing's own XP). */
-  atcRunway: 30,
   job: 80,
   /** Races: finishing, and the bonus for the places. */
   raceFinish: 150,

@@ -8,13 +8,19 @@
  */
 
 import {
+  AdditiveBlending,
   CanvasTexture,
   Color,
   Group,
   Matrix4,
   Mesh as ThreeMesh,
+  MeshBasicMaterial,
   MeshStandardMaterial as StdMat,
   PlaneGeometry,
+  Raycaster,
+  SphereGeometry,
+  Sprite,
+  SpriteMaterial,
   SRGBColorSpace,
   Vector3,
   type Material,
@@ -28,6 +34,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { PanelState } from './canvasKit'
 import { heading } from './dialDraw'
 import { drawEicas, drawEngines, drawPfd } from './glassDraw'
+import type { HotspotId } from '../../game/departureProcedure'
+import { controlLit, useProcedure } from '../../state/procedureStore'
 
 /** The captain's (left seat) eye in the model's own frame (metres, +Y up, the nose towards -Z). */
 export const AIRLINER_EYE = [-0.45, 0.69, 2.6] as const
@@ -50,6 +58,73 @@ const EWD: Corners = { tl: [-0.079, 0.431, 1.747], tr: [0.109, 0.431, 1.747], bl
 const SD: Corners = { tl: [-0.082, 0.245, 1.801], tr: [0.112, 0.245, 1.801], bl: [-0.082, 0.133, 1.833] }
 const FO_ND: Corners = { tl: [0.258, 0.426, 1.748], tr: [0.437, 0.426, 1.748], bl: [0.258, 0.269, 1.794] }
 const FO_PFD: Corners = { tl: [0.452, 0.426, 1.748], tr: [0.634, 0.426, 1.748], bl: [0.452, 0.269, 1.794] }
+/**
+ * The controls of the guided departure, in the model's frame (read off the model by ray-casting each control): where each one is and how far from that point
+ * a click still counts. The glow and the lamps are drawn here too.
+ */
+export const HOTSPOTS: Record<HotspotId, { p: Vec; r: number }> = {
+  bat1: { p: [-0.031, 1.116, 2.44], r: 0.017 },
+  bat2: { p: [-0.002, 1.115, 2.44], r: 0.017 },
+  extpwr: { p: [0.041, 1.091, 2.38], r: 0.019 },
+  adirs1: { p: [-0.283, 1.151, 2.612], r: 0.024 },
+  adirs2: { p: [-0.231, 1.159, 2.61], r: 0.024 },
+  adirs3: { p: [-0.185, 1.17, 2.609], r: 0.024 },
+  gnd: { p: [-0.279, 1.018, 2.24], r: 0.021 },
+  beacon: { p: [-0.098, 1.009, 2.189], r: 0.019 },
+  apubleed: { p: [0, 1.05, 2.274], r: 0.021 },
+  apumaster: { p: [-0.002, 1.015, 2.186], r: 0.021 },
+  apustart: { p: [-0.001, 1.0, 2.147], r: 0.021 },
+  seatbelt: { p: [0.037, 0.996, 2.141], r: 0.019 },
+  taxilight: { p: [-0.043, 1.0, 2.145], r: 0.019 },
+  mcdu: { p: [-0.186, 0.058, 1.917], r: 0.06 },
+  rmp: { p: [-0.189, 0.03, 2.128], r: 0.05 },
+  eng1: { p: [-0.023, 0.045, 2.304], r: 0.021 },
+  eng2: { p: [0.026, 0.045, 2.304], r: 0.021 },
+  flaps: { p: [0.079, 0.035, 2.402], r: 0.032 },
+  parkbrk: { p: [0.021, 0.035, 2.549], r: 0.036 },
+  baro: { p: [-0.251, 0.596, 1.968], r: 0.03 },
+  fcu: { p: [-0.053, 0.605, 1.976], r: 0.05 },
+  ecam: { p: [0.015, 0.35, 1.77], r: 0.08 },
+  ecamsd: { p: [0.015, 0.19, 1.817], r: 0.07 },
+  commercial: { p: [-0.136, 1.117, 2.444], r: 0.016 },
+  galley: { p: [-0.129, 1.103, 2.411], r: 0.016 },
+  gen1: { p: [-0.103, 1.091, 2.38], r: 0.016 },
+  apugen: { p: [-0.043, 1.091, 2.38], r: 0.016 },
+  bustie: { p: [0, 1.097, 2.396], r: 0.016 },
+  acess: { p: [0.068, 1.11, 2.427], r: 0.016 },
+  gen2: { p: [0.102, 1.091, 2.38], r: 0.016 },
+  pack1: { p: [-0.135, 1.06, 2.3], r: 0.017 },
+  pack2: { p: [0.135, 1.06, 2.3], r: 0.017 },
+  bleed1: { p: [-0.098, 1.048, 2.271], r: 0.017 },
+  bleed2: { p: [0.099, 1.048, 2.271], r: 0.017 },
+  ramair: { p: [-0.051, 1.048, 2.271], r: 0.017 },
+  hotair: { p: [0.124, 1.074, 2.335], r: 0.016 },
+  aiwing: { p: [-0.129, 1.034, 2.234], r: 0.017 },
+  aieng1: { p: [-0.072, 1.033, 2.231], r: 0.017 },
+  aieng2: { p: [-0.045, 1.033, 2.231], r: 0.017 },
+  probe: { p: [-0.001, 1.033, 2.231], r: 0.017 },
+  fp1: { p: [-0.116, 1.13, 2.478], r: 0.016 },
+  fp2: { p: [-0.086, 1.13, 2.478], r: 0.016 },
+  fxl: { p: [-0.033, 1.13, 2.478], r: 0.016 },
+  fmode: { p: [-0.004, 1.13, 2.478], r: 0.016 },
+  fxr: { p: [0.023, 1.13, 2.478], r: 0.016 },
+  fp3: { p: [0.076, 1.139, 2.483], r: 0.016 },
+  fp4: { p: [0.103, 1.139, 2.483], r: 0.016 },
+  strobe: { p: [-0.13, 1.012, 2.187], r: 0.014 },
+  wing: { p: [-0.071, 1.012, 2.187], r: 0.014 },
+  navlogo: { p: [-0.042, 1.012, 2.187], r: 0.014 },
+  rwyoff: { p: [-0.128, 0.996, 2.141], r: 0.014 },
+  landl: { p: [-0.102, 0.996, 2.141], r: 0.014 },
+  landr: { p: [-0.07, 0.997, 2.142], r: 0.014 },
+  nosmoke: { p: [0.06, 0.998, 2.142], r: 0.014 },
+  emerexit: { p: [0.129, 0.994, 2.141], r: 0.016 },
+  engmode: { p: [0.018, 0.05, 2.463], r: 0.028 },
+  spdbrk: { p: [-0.082, 0.04, 2.38], r: 0.03 },
+  fire1: { p: [-0.08, 1.184, 2.643], r: 0.03 },
+  fireapu: { p: [0.001, 1.186, 2.648], r: 0.03 },
+  fire2: { p: [0.096, 1.182, 2.637], r: 0.03 },
+}
+
 /** A live picture sits this far in front of the painted one (m). */
 const LIFT = 0.002
 /** Redraw at most this often (ms): drawing and uploading six canvases is what costs frames, not the model. */
@@ -77,8 +152,12 @@ interface Screen {
 }
 
 export interface AirlinerModelHandle {
-  /** Redraw the live displays from the panel state (rate-limited). */
+  /** Redraw the live displays from the panel state (rate-limited) and animate the glow and the lamps of the controls. */
   update(ps: PanelState): void
+  /** The control a ray hits, or null. */
+  pick(ray: Raycaster): HotspotId | null
+  /** Calls back with the world position of every control (for the labels). */
+  anchors(visit: (id: HotspotId, world: Vector3) => void): void
   dispose(): void
 }
 
@@ -103,6 +182,48 @@ const rose = (ctx: CanvasRenderingContext2D, w: number, h: number, ps: PanelStat
   heading(ctx, w / 2, h / 2, ps)
 }
 
+interface Marks {
+  glow: Sprite
+  lamp: Sprite
+  r: number
+}
+
+/** A soft round dot, for the glow and the lamps. */
+function glowTexture(): CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const x = c.getContext('2d')
+  if (x) {
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,255,255,1)')
+    g.addColorStop(0.35, 'rgba(255,255,255,0.65)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    x.fillStyle = g
+    x.fillRect(0, 0, 64, 64)
+  }
+  return new CanvasTexture(c)
+}
+
+/** Each frame: pulse the glow of the controls to press now, light the lamp of a switch that is on, and brighten the one under the pointer. */
+function animateMarks(marks: Map<HotspotId, Marks>): void {
+  const st = useProcedure.getState()
+  const proc = st.proc
+  const t = performance.now() / 1000
+  for (const [id, m] of marks) {
+    // The advanced mode does not show what to press next: the pilot knows.
+    const glowing = st.labelMode !== 'advanced' && proc !== null && proc.glowing().includes(id)
+    const hovered = st.hover === id
+    m.glow.visible = glowing || hovered
+    if (m.glow.visible) {
+      const pulse = glowing ? 0.5 + 0.5 * Math.sin(t * 5) : 0.5
+      m.glow.scale.setScalar(m.r * (glowing ? 3.4 + 1.2 * pulse : 3))
+      m.glow.material.opacity = hovered && !glowing ? 0.5 : 0.55 + 0.45 * pulse
+    }
+    m.lamp.visible = controlLit(id) === true
+    if (m.lamp.visible) m.lamp.scale.setScalar(m.r * 1.5)
+  }
+}
+
 /** Add the model to `parent` (its origin at the captain's eye) as soon as it has loaded, then call `onReady`. */
 export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDisposed: () => boolean, onReady: () => void): AirlinerModelHandle {
   let group: Group | null = null
@@ -110,6 +231,9 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
   const own: Material[] = []
   const geos: { dispose(): void }[] = []
   let last = -Infinity
+  const hits: ThreeMesh[] = []
+  const scratch = new Vector3()
+  const marks = new Map<HotspotId, Marks>()
   void load().then((template) => {
     if (!template || isDisposed()) return
     const g = new Group()
@@ -127,7 +251,7 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
         s.envMap = envMap
         s.envMapIntensity = 0.35
         // Painted panels are seen at a slant: sharper texture filtering keeps their lettering readable.
-        for (const tex of [s.map, s.normalMap, s.roughnessMap, s.metalnessMap, s.aoMap, s.emissiveMap]) if (tex) tex.anisotropy = 8
+        for (const tex of [s.map, s.normalMap, s.roughnessMap, s.metalnessMap, s.aoMap, s.emissiveMap]) if (tex) tex.anisotropy = 16
         return s as Material
       })
       mesh.material = Array.isArray(mesh.material) ? mats : mats[0]
@@ -170,12 +294,53 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
     makeScreen(FO_ND, { w: 512, h: 454 }, rose)
     makeScreen(FO_PFD, { w: 512, h: 454 }, pfd)
 
+    // The controls: an invisible sphere to hit, a soft glow for the one to press now, and a small lamp for a switch that is on.
+    const dot = glowTexture()
+    own.push({ dispose: () => dot.dispose() } as Material)
+    const sphereGeo = new SphereGeometry(1, 8, 6)
+    geos.push(sphereGeo)
+    const hitMat = new MeshBasicMaterial({ visible: false })
+    own.push(hitMat)
+    for (const id of Object.keys(HOTSPOTS) as HotspotId[]) {
+      const h = HOTSPOTS[id]
+      const hit = new ThreeMesh(sphereGeo, hitMat)
+      hit.position.set(...h.p)
+      hit.scale.setScalar(h.r)
+      hit.userData.hotspot = id
+      hit.frustumCulled = false
+      g.add(hit)
+      hits.push(hit)
+      const mk = (color: number, opacity: number): Sprite => {
+        const m = new SpriteMaterial({ map: dot, color, transparent: true, opacity, depthTest: false, depthWrite: false, blending: AdditiveBlending })
+        own.push(m)
+        const sp = new Sprite(m)
+        sp.position.set(...h.p)
+        sp.renderOrder = 6
+        sp.visible = false
+        sp.frustumCulled = false
+        g.add(sp)
+        return sp
+      }
+      marks.set(id, { glow: mk(0xffb020, 1), lamp: mk(0x66ff99, 0.9), r: h.r })
+    }
+
     parent.add(g)
     group = g
     onReady()
   })
   return {
+    pick(ray) {
+      const hit = ray.intersectObjects(hits, false)[0]
+      return (hit?.object.userData.hotspot as HotspotId | undefined) ?? null
+    },
+    anchors(visit) {
+      for (const hit of hits) {
+        hit.getWorldPosition(scratch)
+        visit(hit.userData.hotspot as HotspotId, scratch)
+      }
+    },
     update(ps) {
+      animateMarks(marks)
       const now = performance.now()
       if (now - last < REDRAW_MS) return
       last = now

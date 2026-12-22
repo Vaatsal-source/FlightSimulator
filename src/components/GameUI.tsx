@@ -35,7 +35,8 @@ import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
 import { DogfightRadar } from './DogfightRadar'
 import { LockReticle, LockWarning } from './LockWarning'
-import { AtcController } from './AtcPanel'
+import { useProcedure, type LabelMode } from '../state/procedureStore'
+import { ControlLabelLayer, CrewCaption, DepartureDriver, DeparturePanel, HotspotTip } from './DeparturePanel'
 import { BattleVerdict } from './BattleVerdict'
 import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
@@ -373,6 +374,7 @@ const UNITS: readonly Units[] = ['imperial', 'metric']
 
 /** Every setting and the reset buttons, shared by the Settings page (main menu) and the pop-up in the pause menu. */
 function SettingsFields() {
+  const labelMode = useProcedure((s) => s.labelMode)
   const settings = useGameStore((s) => s.settings)
   const updateSettings = useGameStore((s) => s.updateSettings)
   const resetSettings = useGameStore((s) => s.resetSettings)
@@ -456,6 +458,14 @@ function SettingsFields() {
           />
         </Field>
         <label className="check">
+          Cockpit labels
+          <select value={labelMode} onChange={(e) => useProcedure.getState().setLabelMode(e.target.value as LabelMode)}>
+            <option value="normal">Normal: names on hover</option>
+            <option value="training">Training: labels on the controls in use</option>
+            <option value="advanced">Advanced: hover only, no hints</option>
+          </select>
+        </label>
+        <label className="check">
           <input
             type="checkbox"
             checked={settings.assists}
@@ -470,10 +480,6 @@ function SettingsFields() {
             onChange={(e) => updateSettings({ voiceCallouts: e.target.checked })}
           />
           Voice callouts
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.atc} onChange={(e) => updateSettings({ atc: e.target.checked })} />
-          Air traffic control (controller, panel and voice; XP bonus and penalty)
         </label>
         <label className="check">
           <input
@@ -698,7 +704,11 @@ export function GameUI() {
           <CatapultChoice />
           {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && !inOnlineRace && <FreeJobs />}
           {online && <MultiplayerHud />}
-          {!inOnlineRace && !inDominationSky && <AtcController />}
+          {!inOnlineRace && !inDominationSky && <DepartureDriver />}
+          {!inOnlineRace && !inDominationSky && <DeparturePanel />}
+          <HotspotTip />
+          <CrewCaption />
+          <ControlLabelLayer />
           {inDogfight && <DogfightRadar />}
           {inDogfight && <LockWarning />}
           {inDogfight && <BattleVerdict />}

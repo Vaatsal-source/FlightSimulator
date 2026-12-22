@@ -1,6 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion } from 'three'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { useProcedure } from '../../state/procedureStore'
 import { getAircraft } from '../../config/aircraftCatalog'
 import { getAirport } from '../../config/airports'
 import { useGroundStore } from '../../state/groundStore'
@@ -11,6 +13,27 @@ import { vehicleGeometry } from './vehicleGeometry'
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 const _q = new Quaternion()
+
+/** The gate vehicles' models (see scripts/prepare-ground-vehicles.mjs): each loaded once, its front towards -z. */
+const MODEL_URL = { tug: 'ground-tug', catering: 'ground-catering', fuel: 'ground-fuel' } as const
+const modelCache = new Map<string, Promise<Object3D | null>>()
+function loadModel(name: keyof typeof MODEL_URL): Promise<Object3D | null> {
+  let p = modelCache.get(name)
+  if (!p) {
+    p = new GLTFLoader()
+      .loadAsync(`${import.meta.env.BASE_URL}models/props/${MODEL_URL[name]}.glb`)
+      .then((g) => g.scene as Object3D)
+      .catch(() => null)
+    modelCache.set(name, p)
+  }
+  return p
+}
+
+/** Where the catering truck and the fuel truck wait, in the aircraft's frame at the stand (x right, z aft), and where they come from. */
+const CATERING = { park: { x: -6.9, z: 11.5 }, from: { x: -52, z: 11.5 }, turn: Math.PI / 2 }
+const FUEL = { park: { x: 8.5, z: 16 }, from: { x: 8.5, z: 90 }, turn: 0, scale: 0.55 }
+/** Seconds for a truck to drive in or out. */
+const DRIVE_S = 14
 
 /**
  * The two vehicles of a gate flight that are not always there: the tug, which drives up to the nose wheel, pushes the aircraft off the
@@ -45,10 +68,44 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
       m.rotation.y = turn
       box.add(m)
     }
+    // The trucks of the servicing live in the aircraft's frame at the stand.
+    const lot = new Group()
+    lot.position.set(route.stand.x, getAirport(route.airportId).elevation, route.stand.z)
+    lot.rotation.y = (-route.stand.headingDeg * Math.PI) / 180
+    const catering = new Group()
+    const fuel = new Group()
+    catering.visible = false
+    fuel.visible = false
+    lot.add(catering, fuel)
     box.position.set(route.stand.x, getAirport(route.airportId).elevation + 0.1, route.stand.z)
     box.rotation.y = (-route.stand.headingDeg * Math.PI) / 180
-    return { tug, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint }
+    return { tug, tugMesh, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint, lot, catering, fuel, k: { catering: 0, fuel: 0 } }
   }, [route])
+
+  // The models, once they have loaded: the tug's replaces the box-built one, and the two trucks are added.
+  useEffect(() => {
+    if (!res) return
+    let live = true
+    void loadModel('tug').then((m) => {
+      if (!live || !m) return
+      const tug = m.clone(true)
+      tug.rotation.y = Math.PI // its front towards the aircraft
+      res.tugMesh.visible = false
+      res.tug.add(tug)
+    })
+    void loadModel('catering').then((m) => {
+      if (live && m) res.catering.add(m.clone(true))
+    })
+    void loadModel('fuel').then((m) => {
+      if (!live || !m) return
+      const f = m.clone(true)
+      f.scale.setScalar(FUEL.scale)
+      res.fuel.add(f)
+    })
+    return () => {
+      live = false
+    }
+  }, [res])
 
   useEffect(
     () => () => {
@@ -62,7 +119,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     [res],
   )
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!res || !route) return
     const ground = getTelemetry().ground
     const ground0 = getAirport(route.airportId).elevation
@@ -70,6 +127,23 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     // The parking box turns green when the aircraft is in it.
     const rs0 = renderState
     res.paint.color.set(Math.hypot(rs0.position.x - route.stand.x, rs0.position.z - route.stand.z) < PARK_RADIUS ? 0x35ff7a : 0xffd23f)
+
+    // The servicing trucks: they drive in when the ground crew is called and out when they have done.
+    const proc = useProcedure.getState().proc
+    const dt = Math.min(0.1, delta)
+    const cateringWant = proc !== null && (proc.catering === 'arriving' || proc.catering === 'loading') ? 1 : 0
+    const fuelWant = proc !== null && proc.servicesCalled && ground?.services != null && !ground.services.fuelled ? 1 : 0
+    for (const [key, want, spec, group] of [
+      ['catering', cateringWant, CATERING, res.catering],
+      ['fuel', fuelWant, FUEL, res.fuel],
+    ] as const) {
+      const cur = res.k[key]
+      res.k[key] = cur < want ? Math.min(want, cur + dt / DRIVE_S) : Math.max(want, cur - dt / DRIVE_S)
+      const e = smooth(res.k[key])
+      group.visible = res.k[key] > 0.001 && group.children.length > 0
+      group.position.set(spec.from.x + (spec.park.x - spec.from.x) * e, 0, spec.from.z + (spec.park.z - spec.from.z) * e)
+      group.rotation.y = spec.turn
+    }
 
     // The stairs: backed up to the door as they come, straight back out as they go.
     const sv = ground?.services
@@ -121,6 +195,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     <>
       <primitive object={res.box} />
       <primitive object={res.tug} />
+      <primitive object={res.lot} />
       <primitive object={res.stairs} />
     </>
   )

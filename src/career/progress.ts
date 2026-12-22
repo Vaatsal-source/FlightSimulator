@@ -23,7 +23,6 @@ export interface LandingRecord {
   badWeather: boolean
   autoland: boolean
   /** The aircraft touched down on the runway air traffic control had assigned. */
-  atc?: boolean
 }
 
 /** Everything a flight adds to the stats; built by the FlightRecorder. */
@@ -136,11 +135,10 @@ export function recordFlight(prev: PlayerProgress, f: FlightSummary, now = Date.
     if (l.badWeather) s.badWeatherLandings += 1
     if (l.autoland) s.autolands += 1
     if (l.carrier) s.carrierLandings += 1
-    if (l.atc) s.atcLandings += 1
     if (FIGHTERS.includes(f.aircraft)) s.fighterLandings += 1
     if (GLIDERS.includes(f.aircraft)) s.gliderLandings += 1
     if (l.airportId && !s.airportsLanded.includes(l.airportId)) s.airportsLanded.push(l.airportId)
-    xp += landingXp(l.sink, l.water, l.carrier) + (l.autoland ? XP.autoland : 0) + (l.atc ? XP.atcRunway : 0)
+    xp += landingXp(l.sink, l.water, l.carrier) + (l.autoland ? XP.autoland : 0)
   }
   if (f.jobDone) {
     s.jobsDone += 1

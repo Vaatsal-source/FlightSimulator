@@ -7,7 +7,6 @@ import { useStrikeStore } from '../state/strikeStore'
 import { useDropStore } from '../state/dropStore'
 import { useEffect } from 'react'
 import { useAutopilotStore } from '../state/autopilotStore'
-import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { dropFlares, fireMissile, holdEject, inMultiplayer, setFiring, useMultiplayerStore } from '../state/multiplayerStore'
 import type { CameraMode } from '../game/types'
@@ -68,7 +67,6 @@ export function handleHotkey(code: string): boolean {
   else if (isBound('toggleHud', code)) s.toggleHud()
   else if (isBound('toggleInstruments', code)) s.toggleInstruments()
   else if (isBound('map', code)) s.openOverlay('map')
-  else if (isBound('atc', code)) useAtcStore.getState().toggleOpen()
   // The missile key: a missile in the dogfight, a practice munition on the strike run's range.
   else if (isBound('missile', code)) {
     if (useStrikeStore.getState().range) useStrikeStore.getState().requestRelease()

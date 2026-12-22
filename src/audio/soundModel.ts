@@ -34,6 +34,12 @@ export interface AudioFrame {
   lessonStep: number
   /** Autopilot disconnect counter; a change sounds the disconnect warning. */
   apDisconnects?: number
+  /** Landing gear 0 (up) .. 1 (down). */
+  gearPosition?: number
+  /** Engine start 0..1 while a start is under way. */
+  engineStart?: number
+  /** A fighter: its engine start has a sound of its own. */
+  fighter?: boolean
 }
 
 export interface SoundLevels {
@@ -114,6 +120,10 @@ export function spooldownSlice(from: number, to: number): { offset: number; dura
 export type SoundEvent =
   | { type: 'touchdown'; sink: number; groundSpeed: number }
   | { type: 'engineStop' }
+  /** The engine start begins (a fighter has its own sound). */
+  | { type: 'engineStart'; fighter: boolean }
+  /** The landing gear starts to move, up or down. */
+  | { type: 'gear' }
   /** The throttle was cut from one lever position to a lower one. */
   | { type: 'throttleCut'; from: number; to: number }
   | { type: 'crash' }
@@ -152,8 +162,19 @@ export function soundLevels(f: AudioFrame): SoundLevels {
 /** Airborne at least this long before a ground contact counts as a landing. */
 const MIN_AIRBORNE = 1
 
+/**
+ * The engine of an aircraft standing or taxiing: the recorded ground sound, heard from the first engine turn until the take-off roll is well under way, when
+ * the airborne engine takes over.
+ */
+export function groundGain(f: AudioFrame): number {
+  const on = !f.crashed && f.engineRunning && f.engineKind !== 'piston' && f.onGround
+  if (!on) return 0
+  return 0.8 * (1 - smooth(35, 85, Math.max(f.airspeed, f.groundSpeed)))
+}
+
 export class SoundEventDetector {
   private prev: AudioFrame | null = null
+  private gearMoving = false
   private airborneFor = 0
   private throttleStep = 0
   /** The highest throttle since the last cut: a cut is measured from here. */
@@ -172,6 +193,13 @@ export class SoundEventDetector {
     if (!f.frozen) {
       if (f.crashed && !prev.crashed) events.push({ type: 'crash' })
       if (!f.crashed && prev.engineRunning && !f.engineRunning) events.push({ type: 'engineStop' })
+      if (!f.crashed && f.engineKind !== 'piston' && (f.engineStart ?? 0) > 0 && (prev.engineStart ?? 0) === 0 && !f.engineRunning) events.push({ type: 'engineStart', fighter: f.fighter === true })
+      // The gear: one sound per movement, from the moment it starts to move.
+      const gearDelta = Math.abs((f.gearPosition ?? 0) - (prev.gearPosition ?? 0))
+      if (gearDelta > 1e-4 && !this.gearMoving) {
+        this.gearMoving = true
+        events.push({ type: 'gear' })
+      } else if (gearDelta <= 1e-4) this.gearMoving = false
       if (!f.crashed) {
         if (f.onGround && !prev.onGround && this.airborneFor >= MIN_AIRBORNE) {
           events.push({ type: 'touchdown', sink: Math.max(0, -prev.verticalSpeed), groundSpeed: f.groundSpeed })

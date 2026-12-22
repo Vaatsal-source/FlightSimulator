@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useState } from 'react'
 import { CalloutDetector, speak, stopSpeech } from '../audio/callouts'
 import type { FlightAudio } from '../audio/FlightAudio'
-import { getAircraft } from '../config/aircraftCatalog'
+import { getAircraft, isFighter } from '../config/aircraftCatalog'
 import { useGameStore } from '../state/gameStore'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { sendLocalPose, useMultiplayerStore } from '../state/multiplayerStore'
@@ -61,6 +61,9 @@ export function SimulationDriver({ session, audio }: { session: FlightSession; a
         frozen,
         lessonStep: session.lessonStep,
         apDisconnects: session.apDisconnects,
+        gearPosition: s.gearPosition,
+        engineStart: session.physics.engineStartProgress,
+        fighter: isFighter(session.aircraftId),
       },
       delta,
     )

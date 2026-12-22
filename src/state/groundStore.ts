@@ -8,10 +8,13 @@ import type { ServiceCommand } from '../game/gateServices'
 import type { TaxiRoute } from '../game/groundOps'
 
 /** What the turnaround panel and the cockpit switches ask for: a service, or the pushback and the engine start. */
-export type GroundCommand = ServiceCommand | { type: 'pushback' } | { type: 'engine' } | { type: 'forfeit' }
+export type GroundCommand = ServiceCommand | { type: 'pushback' } | { type: 'engine' } | { type: 'forfeit' } | { type: 'brake' }
 
 interface GroundState {
   route: TaxiRoute | null
+  /** The guided departure is on: the tug waits at the nose wheel until the pilot releases the parking brake. */
+  guided: boolean
+  setGuided(on: boolean): void
   setRoute(route: TaxiRoute | null): void
   /** Commands from the turnaround panel, waiting for the flight session to act on them. */
   queue: GroundCommand[]
@@ -22,6 +25,8 @@ interface GroundState {
 
 export const useGroundStore = create<GroundState>()((set, get) => ({
   route: null,
+  guided: false,
+  setGuided: (guided) => set({ guided }),
   setRoute: (route) => set({ route, queue: [] }),
   queue: [],
   send: (command) => set((s) => ({ queue: [...s.queue, command] })),

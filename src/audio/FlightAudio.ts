@@ -6,7 +6,7 @@
 
 import { fxBus } from '../state/fxBus'
 import { getAudioContext } from './context'
-import { SoundEventDetector, sampleLevels, soundLevels, spooldownSlice, type AudioFrame, type SoundEvent } from './soundModel'
+import { SoundEventDetector, groundGain, sampleLevels, soundLevels, spooldownSlice, type AudioFrame, type SoundEvent } from './soundModel'
 
 interface Loop {
   src: AudioBufferSourceNode
@@ -34,9 +34,16 @@ interface Graph {
   /** Recorded engine loops (public/audio): null until loaded, and they stay null if the files are absent (the synthesised sound is used). */
   power: Loop | null
   roar: Loop | null
+  /** The engine on the ground (standing and taxiing), a loop. */
+  ground: Loop | null
   /** Recorded one-shots. */
   spooldown: AudioBuffer | null
   touchdown: AudioBuffer | null
+  start: AudioBuffer | null
+  startFighter: AudioBuffer | null
+  gear: AudioBuffer | null
+  down: AudioBuffer | null
+  landing: AudioBuffer | null
   sources: AudioScheduledSourceNode[]
 }
 
@@ -169,8 +176,14 @@ function build(ctx: AudioContext): Graph {
     rainGain,
     power: null,
     roar: null,
+    ground: null,
     spooldown: null,
     touchdown: null,
+    start: null,
+    startFighter: null,
+    gear: null,
+    down: null,
+    landing: null,
   }
 }
 
@@ -191,10 +204,12 @@ async function loadBuffer(ctx: AudioContext, name: string): Promise<AudioBuffer 
   return null
 }
 
-function startLoop(g: Graph, buffer: AudioBuffer, filtered = false): Loop {
+function startLoop(g: Graph, buffer: AudioBuffer, filtered = false, from = 0, to = buffer.duration): Loop {
   const src = g.ctx.createBufferSource()
   src.buffer = buffer
   src.loop = true
+  src.loopStart = from
+  src.loopEnd = to
   const gain = g.ctx.createGain()
   gain.gain.value = 0
   let filter: BiquadFilterNode | null = null
@@ -204,21 +219,52 @@ function startLoop(g: Graph, buffer: AudioBuffer, filtered = false): Loop {
     filter.frequency.value = 600
     src.connect(filter).connect(gain).connect(g.master)
   } else src.connect(gain).connect(g.master)
-  src.start(0, Math.random() * buffer.duration)
+  src.start(0, from + Math.random() * (to - from))
   g.sources.push(src)
   return { src, gain, filter }
 }
 
 /** Start loading every recording; each one is used as soon as it arrives. */
+/**
+ * The recordings (public/audio) and the parts of them that are used. Each recording has a stretch that is cut away: the engine starts end in a long
+ * spin-down that sounds like a shutdown rather than an engine that stays on, and the taxi recording has a break at 1:29.
+ */
+const SAMPLE = {
+  /** The jet in the air: a steady loop of the engine, pitched and levelled by fan speed. */
+  air: 'freesound_community-jet-engine-6753',
+  /** On the ground, standing, taxiing and waiting to take off: the loop stops before the break at 1:29. */
+  ground: 'freesound_community-plane-taxing-59330',
+  groundLoop: [2, 88],
+  /** The airliner's engine start: its spin-down (the last 25 s of the file) is cut. */
+  start: 'derrickmckinnon-jet-engine-starting-303626',
+  startPlay: [0, 44],
+  /** The fighter's start has a sound of its own; its last seconds (the engine winding down) are cut. */
+  startFighter: 'freesound_community-f16-fighter-jet-start-upaif-14690',
+  startFighterPlay: [0, 40],
+  gear: 'arunangshubanerjee-cockpit-sound-of-landing-gear-deployment-aviation-audio-328162',
+  gearPlay: [1.5, 11.5],
+  down: 'freesound_community-jet-engine-powering-down-101014',
+  landing: 'freesound_community-plane-landing-23118',
+  landingPlay: [14, 24],
+} as const
+
 function loadSamples(g: Graph): void {
-  void loadBuffer(g.ctx, 'jet-power').then((b) => b && (g.power = startLoop(g, b, true)))
+  void loadBuffer(g.ctx, SAMPLE.air)
+    .then((b) => b ?? loadBuffer(g.ctx, 'jet-power'))
+    .then((b) => b && (g.power = startLoop(g, b, true, 0.3, b.duration - 0.3)))
+  void loadBuffer(g.ctx, SAMPLE.ground).then((b) => b && (g.ground = startLoop(g, b, false, SAMPLE.groundLoop[0], Math.min(b.duration, SAMPLE.groundLoop[1]))))
+  void loadBuffer(g.ctx, SAMPLE.start).then((b) => (g.start = b))
+  void loadBuffer(g.ctx, SAMPLE.startFighter).then((b) => (g.startFighter = b))
+  void loadBuffer(g.ctx, SAMPLE.gear).then((b) => (g.gear = b))
+  void loadBuffer(g.ctx, SAMPLE.down).then((b) => (g.down = b))
+  void loadBuffer(g.ctx, SAMPLE.landing).then((b) => (g.landing = b))
   void loadBuffer(g.ctx, 'jet-roar').then((b) => b && (g.roar = startLoop(g, b)))
   void loadBuffer(g.ctx, 'engine-spooldown').then((b) => (g.spooldown = b))
   void loadBuffer(g.ctx, 'touchdown-roar').then((b) => (g.touchdown = b))
 }
 
 /** Play part of a recorded one-shot once, from `offset` for `duration` seconds, with short fades so the cut is clean. */
-function playSlice(g: Graph, buffer: AudioBuffer, offset: number, duration: number, gain: number): void {
+function playSlice(g: Graph, buffer: AudioBuffer, offset: number, duration: number, gain: number, fadeOut = 0.5): void {
   const t = g.ctx.currentTime
   const len = Math.min(duration, buffer.duration - offset)
   if (len <= 0.05) return
@@ -227,7 +273,7 @@ function playSlice(g: Graph, buffer: AudioBuffer, offset: number, duration: numb
   const env = g.ctx.createGain()
   env.gain.setValueAtTime(0.0001, t)
   env.gain.linearRampToValueAtTime(gain, t + 0.12)
-  env.gain.setValueAtTime(gain, t + Math.max(0.12, len - 0.5))
+  env.gain.setValueAtTime(gain, t + Math.max(0.12, len - fadeOut))
   env.gain.linearRampToValueAtTime(0.0001, t + len)
   src.connect(env).connect(g.master)
   src.start(t, offset, len)
@@ -316,13 +362,25 @@ function play(g: Graph, e: SoundEvent): void {
       break
     }
     case 'engineStop':
-      // Shut down on the ground: the engine winds down (the recorded spool-down, when there is one).
-      if (g.spooldown) playBuffer(g, g.spooldown, 0.7)
+      // Shut down on the ground: the engine powers down (the recording of that, when there is one).
+      if (g.down) playBuffer(g, g.down, 0.8)
+      else if (g.spooldown) playBuffer(g, g.spooldown, 0.7)
+      break
+    case 'engineStart': {
+      const buf = e.fighter ? g.startFighter ?? g.start : g.start
+      const [from, to] = e.fighter && g.startFighter ? SAMPLE.startFighterPlay : SAMPLE.startPlay
+      if (buf) playSlice(g, buf, from, to - from, 0.85, 3)
+      break
+    }
+    case 'gear':
+      if (g.gear) playSlice(g, g.gear, SAMPLE.gearPlay[0], SAMPLE.gearPlay[1], 0.6, 1.2)
       break
     case 'touchdown': {
       const firm = Math.min(1, e.sink / 3)
       // The recorded touchdown: the thump and the roar of the roll-out, louder for a firmer landing at speed.
       if (g.touchdown && e.groundSpeed > 20) playBuffer(g, g.touchdown, Math.min(0.9, 0.3 + 0.3 * firm + e.groundSpeed / 250), 0.9 + Math.min(0.25, e.groundSpeed / 400))
+      // The landing recording: the roar of the roll-out after the thump.
+      if (g.landing && e.groundSpeed > 25) playSlice(g, g.landing, SAMPLE.landingPlay[0], SAMPLE.landingPlay[1], Math.min(0.8, 0.3 + e.groundSpeed / 220), 3)
       tone(g, 'sine', 90, 40, 0.25 + 0.5 * firm, 0.3)
       if (e.groundSpeed > 15) noiseBurst(g, 'bandpass', 1800, 0.12 + 0.2 * firm, 0.35)
       break
@@ -385,9 +443,12 @@ export class FlightAudio {
     const recorded = g.power !== null
     const sm = sampleLevels(frame)
     const live = frame.frozen ? 0 : 1
+    if (g.ground) g.ground.gain.gain.setTargetAtTime(groundGain(frame) * live, t, 0.5)
     if (g.power) {
+      // On the ground the ground recording carries the engine; the airborne loop joins as the aircraft speeds up and takes over in the air.
+      const airMix = frame.onGround && g.ground ? 0.2 + 0.8 * Math.min(1, Math.max(frame.airspeed, frame.groundSpeed) / 70) : 1
       g.power.src.playbackRate.setTargetAtTime(sm.powerRate, t, 0.2)
-      g.power.gain.gain.setTargetAtTime(sm.powerGain * live, t, 0.25)
+      g.power.gain.gain.setTargetAtTime(sm.powerGain * airMix * live, t, 0.25)
       g.power.filter?.frequency.setTargetAtTime(sm.powerCutoff, t, 0.25)
     }
     if (g.roar) {

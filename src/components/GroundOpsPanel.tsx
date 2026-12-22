@@ -4,6 +4,8 @@ import type { CockpitSwitch, ServicesView } from '../game/gateServices'
 import { useGameStore } from '../state/gameStore'
 import { useGroundStore } from '../state/groundStore'
 import { useTelemetry } from '../state/telemetry'
+import { useProcedure } from '../state/procedureStore'
+import { hasBoeingCockpit } from '../world/cockpit/heavyModel'
 import { formatDistance } from './format'
 import './GroundOps.css'
 
@@ -182,9 +184,11 @@ function Procedure({ sv, phase, tug }: { sv: ServicesView; phase: string; tug: s
 /** Gate departure: the tower's latest call, the turnaround, the checklist, and taxi guidance. Shown only in that mode. */
 export function GroundOpsPanel() {
   const t = useTelemetry()
+  // The guided departure has its own panel and the cockpit's controls.
+  const guided = useProcedure((s) => s.proc !== null)
   const units = useGameStore((s) => s.settings.units)
   const g = t.ground
-  if (!g || g.phase === 'airborne') return null
+  if (!g || g.phase === 'airborne' || guided) return null
   const arriving = ['final', 'rollout', 'vacating', 'taxiIn', 'parking', 'parked'].includes(g.phase)
   const done = g.checklist.filter((c) => c.done).length
   const atStand = (g.phase === 'coldDark' || g.phase === 'parked') && g.services !== null
@@ -197,6 +201,11 @@ export function GroundOpsPanel() {
         <span className="go-count">
           {done}/{g.checklist.length}
         </span>
+        {g.phase === 'coldDark' && g.services !== null && hasBoeingCockpit(t.aircraftId) && (
+          <button type="button" onClick={() => useProcedure.getState().setEnabled(true)} title="Do the departure on the flight deck, step by step, with the crew's voices">
+            Guided
+          </button>
+        )}
       </header>
 
       <p className="go-atc" role="status">
@@ -253,8 +262,11 @@ export function GroundOpsPanel() {
 /** The battery, beacon and seat-belt switches for the whole flight, for the chase and free views (the 3D cockpit has them on its glare-shield). */
 export function CabinSwitches({ corner = false }: { corner?: boolean }) {
   const t = useTelemetry()
+  // In the guided departure the switches are pressed on the flight deck itself.
+  const guided = useProcedure((s) => s.proc !== null)
   const { battery, beacon, seatbelt } = t.cabin
   const lit = { battery, beacon, seatbelt }
+  if (guided) return null
   return (
     <div className={`cabin-switches${corner ? " corner" : ""}`} role="group" aria-label="Cabin switches">
       {(['battery', 'beacon', 'seatbelt'] as const).map((n) => (

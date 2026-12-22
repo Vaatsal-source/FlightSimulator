@@ -11,7 +11,6 @@ import { BalloonField } from '../game/balloons'
 import { currentDominationMap, ZONE_WARNING_S } from '../game/domination'
 import { useBalloonStore } from '../state/balloonStore'
 import { FlightRecorder } from '../career/recorder'
-import { useAtcStore } from '../state/atcStore'
 import { useGameStore } from '../state/gameStore'
 import { LandingAssist } from '../autopilot/landingAssist'
 import { Navigator } from '../autopilot/navigator'
@@ -43,7 +42,7 @@ const TUG_LEAVE_S = 6
 import { windFor, type WindSetting, type WindState } from '../game/wind'
 import { GateServices as ServicesClass } from '../game/gateServices'
 import { gateStandSpawn, GroundOps, planTaxiRoute, type GroundInputs, type GroundView } from '../game/groundOps'
-import { runwayLandedOn } from '../game/atc'
+import { runwayLandedOn } from '../game/runwayLanding'
 import { computeLoadSheet, defaultLoading, fuelBurnKg, type Loading } from '../game/loading'
 import { atMultiplayerStart, HOME_PLACE, spawnFor, type FlightPlace } from '../game/spawns'
 import { safePitchAtHeight, techniqueFor, type Technique } from '../game/technique'
@@ -155,6 +154,8 @@ export class FlightSession {
   /** Gate departure: the ground-operations state machine, null in other modes. */
   private groundOps: { update(i: GroundInputs & { servicesDone?: boolean }): GroundView; readonly view: GroundView } | null = null
   private parkingBrake = false
+  /** The guided departure: the pilot has released the parking brake and the tug may push. */
+  private pushGo = false
   /** The carrier catapult: held at the start of the track, then firing until the aircraft has its launch speed or runs out of track. */
   private catapult: { phase: 'ready' | 'firing'; startX: number; startZ: number; speed: number; accel: number } | null = null
   private launchSeen = 0
@@ -503,7 +504,6 @@ export class FlightSession {
       night: () => useGameStore.getState().settings.timeOfDay === 'night',
       badWeather: () => ['overcast', 'rain', 'fog', 'thunderstorm'].includes(useGameStore.getState().settings.weather),
       onWater: (x, z) => this.terrain.surfaceAt(x, z) === 'water',
-      atcLanding: (x, z, headingDeg) => useAtcStore.getState().judgeLanding(x, z, headingDeg),
     })
   }
 
@@ -1551,6 +1551,7 @@ export class FlightSession {
     const need = this.groundOps instanceof GroundOps ? this.groundOps.requirements('pushback', this.services ? this.services.view : null) : []
     if (need.length > 0) return this.refuse(`Pushback: first ${need[0]}.`)
     if (this.services !== null && !this.services.view.ready) return this.refuse(`Pushback: first ${this.services.view.blocker ?? 'finish the turnaround'}.`)
+    this.pushGo = false
     this.tug = { stage: 'connecting', t: 0 }
   }
 
@@ -1559,7 +1560,9 @@ export class FlightSession {
     const tug = this.tug
     if (!tug) return
     tug.t += dt
-    if (tug.stage === 'connecting' && tug.t >= TUG_CONNECT_S) {
+    // The guided departure: the tug is connected and waits for the pilot to release the parking brake.
+    if (tug.stage === 'connecting' && tug.t >= TUG_CONNECT_S && useGroundStore.getState().guided && !this.pushGo) tug.t = TUG_CONNECT_S
+    else if (tug.stage === 'connecting' && tug.t >= TUG_CONNECT_S) {
       const s = this.physics.state
       const route = this.gateRoute
       if (!route) return void (this.tug = null)
@@ -1605,6 +1608,11 @@ export class FlightSession {
       } else if (cmd.type === 'pushback') this.togglePushback()
       else if (cmd.type === 'engine') this.toggleEngines()
       else if (cmd.type === 'forfeit') this.forfeit()
+      else if (cmd.type === 'brake') {
+        // With the tug waiting at the nose wheel, releasing the brake is the go for the push; otherwise it is the parking brake itself.
+        if (this.tug) this.pushGo = true
+        else if (!(this.parkingBrake && this.services !== null && !this.services.view.ready)) this.parkingBrake = !this.parkingBrake
+      }
       else if (this.services) this.services.command(cmd, ctx)
     }
     if (this.services) {

@@ -16,8 +16,6 @@ export interface RecorderContext {
   badWeather(): boolean
   /** Whether the surface under the aircraft is water. */
   onWater(x: number, z: number): boolean
-  /** Whether a touchdown here, on this heading, is on the runway air traffic control assigned (it is then used up). Absent: never. */
-  atcLanding?(x: number, z: number, headingDeg: number): 'bonus' | 'none'
 }
 
 const AIRBORNE_AGL = 3
@@ -81,7 +79,6 @@ export class FlightRecorder {
             night: this.ctx.night(),
             badWeather: this.ctx.badWeather(),
             autoland: this.autoland,
-            atc: this.ctx.atcLanding?.(s.position.x, s.position.z, s.headingDeg) === 'bonus',
           },
           timer: 0,
         }

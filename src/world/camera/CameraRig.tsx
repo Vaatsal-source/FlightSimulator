@@ -15,6 +15,8 @@ import { HeadMotion, LOOK_PITCH_MAX, LOOK_PITCH_MIN, LOOK_YAW_LIMIT } from '../c
 
 const FOV: Record<CameraMode, number> = { chase: 62, cockpit: 72, free: 60 }
 const MIN_ABOVE_GROUND = 2
+/** How much of the catalogue's chase distance and height is used. */
+const CHASE_CLOSER = 0.68
 const CHASE_OFFSET_K = 3.5 // 1/s, damping of the camera swing
 const CHASE_LOOK_K = 6
 /** Look-ahead point distance, as a multiple of the chase distance. */
@@ -152,6 +154,8 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       const r = rig.current
       r.dist = Math.max(limits.current.min, Math.min(limits.current.max, r.dist * Math.exp(e.deltaY * 0.001)))
     }
+    // For the dev harness: point the head from a script.
+    if (import.meta.env.DEV) (window as unknown as { __flysimLook?: (yaw: number, pitch: number) => void }).__flysimLook = (yaw, pitch) => void Object.assign(rig.current, { lookYaw: yaw, lookPitch: pitch })
     const recentre = () => {
       if (mode !== 'cockpit') return
       rig.current.lookYaw = 0
@@ -184,8 +188,9 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
 
     const info = getAircraft(rs.aircraftId)
     const length = info.geometry.length
-    const chaseDistance = info.camera.chaseDistance
-    const chaseHeight = info.camera.chaseHeight
+    // The chase camera sits closer to the aircraft than the catalogue's distance (which was set for a wide view).
+    const chaseDistance = info.camera.chaseDistance * CHASE_CLOSER
+    const chaseHeight = info.camera.chaseHeight * CHASE_CLOSER
     // A glider's wings are much longer than its body: size the orbit by whichever is bigger.
     const size = Math.max(length, info.geometry.wingspan * 0.8)
     limits.current.min = ORBIT_MIN_K * size
