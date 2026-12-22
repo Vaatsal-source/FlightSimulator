@@ -41,11 +41,12 @@ type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, ps: PanelState
 const MFD_LEFT = { tl: [-0.331, 0.301, -6.058], tr: [-0.14, 0.304, -6.058], bl: [-0.343, 0.163, -6.031] } as const
 const MFD_CENTRE = { tl: [-0.064, 0.242, -6.054], tr: [0.073, 0.242, -6.054], bl: [-0.068, 0.061, -6.019] } as const
 const MFD_RIGHT = { tl: [0.153, 0.301, -6.058], tr: [0.338, 0.302, -6.059], bl: [0.167, 0.161, -6.038] } as const
-const HUD = { centre: [0, 0.65, -5.94], size: 0.2 } as const
+const HUD = { centre: [0, 0.65, -5.94], size: 0.27 } as const
+/** The centre stick: a box round it, in the model's frame, and its base to tilt about. */
 /** A live picture sits this far in front of the painted one (m). */
 const LIFT = 0.0012
 /** Redraw at most this often (ms). */
-const REDRAW_MS = 60
+const REDRAW_MS = 100
 
 let cache: Promise<Object3D | null> | null = null
 

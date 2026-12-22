@@ -61,6 +61,8 @@ console.log('kept', kept, 'dropped', dropped)
 // The windscreen bow is a few decimetres ahead of the eye, and in the file it is a broad band: from the pilot's seat it fills the edges of the view.
 // It is slimmed in place: the part of the frame round the opening is drawn in towards its outer edge (and flattened a little in depth), fading out
 // where it joins the sill and the sides, so the opening is larger and the frame keeps its shape.
+// The remaining arch is moved back towards the pilot and up, so that it passes high over his head instead of framing the view ahead.
+const BOW_SHIFT = { dy: 0.07, dz: 0.3 }
 const BOW = { names: ['Object_65', 'Object_66', 'Object_72'], cy: 0.28, z0: -5.95, z1: -5.5, zc: -5.7, keepR: 0.2, keepZ: 0.35, y0: 0.3, y1: 0.45 }
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -88,6 +90,8 @@ for (const n of doc.getRoot().listNodes()) {
       v[0] += (v[0] / r) * out
       v[1] += (dy / r) * out
       v[2] = BOW.zc + (v[2] - BOW.zc) * (1 - (1 - BOW.keepZ) * w)
+      v[1] += BOW_SHIFT.dy * w
+      v[2] += BOW_SHIFT.dz * w
       pos.setElement(i, v)
     }
   }

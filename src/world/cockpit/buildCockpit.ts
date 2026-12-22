@@ -40,7 +40,8 @@ import type { Ctx, PanelState } from './canvasKit'
 import { cockpitSpecFor, TEXTURE_SIZE } from './cockpitSpec'
 import { drawSixPack, drawStandbyLeft, drawStandbyRight } from './dialDraw'
 import { attachGripenModel, type GripenModelHandle } from './gripenModel'
-import { attachHeavyModel, hasHeavyCockpit, type HeavyModelHandle } from './heavyModel'
+import { attachBoeingModel, type BoeingModelHandle } from './boeingModel'
+import { attachHeavyModel, hasBoeingCockpit, hasHeavyCockpit, type HeavyModelHandle } from './heavyModel'
 import { drawDed, drawHud, drawMfd, drawMfdAttitude, drawMfdNav } from './fighterDraw'
 import { drawEicas, drawEngines, drawMcp, drawPfd } from './glassDraw'
 
@@ -116,6 +117,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
   let disposed = false
   let fighterHandle: GripenModelHandle | null = null
   let heavyHandle: HeavyModelHandle | null = null
+  let boeingHandle: BoeingModelHandle | null = null
   const mergedMeshes: Mesh[] = []
 
   const std = (color: number, roughness = 0.8, metalness = 0.05): MeshStandardMaterial =>
@@ -718,6 +720,15 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
     })
   }
 
+  // The airliners: the 737-800 cockpit model replaces the whole box-built deck, with the primary flight display drawn live over its black screen.
+  if (hasBoeingCockpit(id)) {
+    boeingHandle = attachBoeingModel(root, options.envMap ?? null, () => disposed, () => {
+      for (const m of mergedMeshes) m.visible = false
+      for (const c of root.children) if (c.name !== 'boeing-cockpit-model') c.visible = false
+      screens.length = 0
+    })
+  }
+
   const level = (v: number): number => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
   let lastT: PanelState['t'] | null = null
   let lastDraw = -Infinity
@@ -744,6 +755,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
       }
       heavyHandle?.update(ps)
       fighterHandle?.update(ps)
+      boeingHandle?.update(ps)
       const pitch = clamp1(c.pitch)
       const roll = clamp1(c.roll)
       if (yoke) {
@@ -762,6 +774,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
       disposed = true
       fighterHandle?.dispose()
       heavyHandle?.dispose()
+      boeingHandle?.dispose()
       for (const d of disposables) d.dispose()
       disposables.length = 0
       screens.length = 0

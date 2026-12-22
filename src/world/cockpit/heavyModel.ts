@@ -14,11 +14,17 @@ import { drawHeavyPfd, drawHeavyStandby, HEAVY_PFD_SIZE, HEAVY_STANDBY_SIZE } fr
 
 export const HEAVY_COCKPIT_IDS: readonly AircraftId[] = ['c17', 'c130', 'c5', 'il76']
 export const hasHeavyCockpit = (id: AircraftId): boolean => HEAVY_COCKPIT_IDS.includes(id)
-/** Aircraft whose flight deck is a modelled one (the heavy transports and every fighter): the eye is close to real geometry, so the view is kept steady. */
-export const hasModelledDeck = (id: AircraftId): boolean => hasHeavyCockpit(id) || isFighter(id)
+/** Every airliner and jet (Boeing, Airbus, the regional types and the business jet) flies with the 737-800 cockpit model (see boeingModel.ts). */
+export const BOEING_COCKPIT_IDS: readonly AircraftId[] = ['b737', 'b747', 'a220', 'a320', 'a321', 'a321neo', 'a330', 'a350', 'a380', 'crj900', 'atr72', 'global8000']
+export const hasBoeingCockpit = (id: AircraftId): boolean => BOEING_COCKPIT_IDS.includes(id)
+/** Decks with a modelled panel and no clickable switches of their own: the cabin switches sit at the top right and the live instrument row can be shown. */
+export const hasPanelDeck = (id: AircraftId): boolean => hasHeavyCockpit(id) || hasBoeingCockpit(id)
+/** Aircraft whose flight deck is a modelled one (the heavy transports, the Boeings and every fighter): the eye is close to real geometry, so the view is kept steady. */
+export const hasModelledDeck = (id: AircraftId): boolean => hasPanelDeck(id) || isFighter(id)
 
 /** The pilot's (left seat) eye in the model's own frame (metres, +Y up, the nose towards -Z). */
 export const HEAVY_EYE = [-0.3, -1.88, -8.58] as const
+
 
 let cache: Promise<Object3D | null> | null = null
 
@@ -42,7 +48,7 @@ const STANDBY = { centre: [-0.202, -2.092, -8.967], radius: 0.0162 } as const
 /** The live picture sits this far in front of the painted one (m). */
 const LIFT = 0.0012
 /** Redraw at most this often (ms). */
-const REDRAW_MS = 60
+const REDRAW_MS = 100
 
 interface Screen {
   canvas: HTMLCanvasElement

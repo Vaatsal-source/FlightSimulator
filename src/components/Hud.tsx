@@ -1,4 +1,4 @@
-import { hasHeavyCockpit } from '../world/cockpit/heavyModel'
+import { hasPanelDeck } from '../world/cockpit/heavyModel'
 import { CabinSwitches } from './GroundOpsPanel'
 import { getAircraft } from '../config/aircraftCatalog'
 import { getAircraftConfig } from '../config/aircraft'
@@ -90,7 +90,7 @@ export function Hud() {
   const strike = useStrikeStore((s) => s.range)
   const cameraMode = useGameStore((s) => s.cameraMode)
   const setCameraMode = useGameStore((s) => s.setCameraMode)
-  const showInstruments = useGameStore((s) => s.settings.showInstruments && (s.cameraMode !== 'cockpit' || hasHeavyCockpit(s.aircraftId)))
+  const showInstruments = useGameStore((s) => s.settings.showInstruments && (s.cameraMode !== 'cockpit' || hasPanelDeck(s.aircraftId)))
   // The dogfight radar sits at the bottom right (DogfightRadar.tsx): keep the right-hand column above it.
   const radarUp = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status === 'inSky')
   const assist = useAutopilotStore((s) => s.assist)
@@ -99,7 +99,7 @@ export function Hud() {
   const c = lesson ? null : t.challenge
   const nav = t.nav
   const lowAgl = t.heightAboveGround < 300 && !t.onGround
-  const heavy = hasHeavyCockpit(t.aircraftId)
+  const heavy = hasPanelDeck(t.aircraftId)
   const isJet = getAircraft(t.aircraftId).engineKind !== 'piston'
   const gear = gearState(t.gearPosition, t.heightAboveGround < 300 && !t.onGround && t.verticalSpeed < 0)
   // Airliners have a spoiler lever with notches (V out, Shift+V in): a row of its own, with how far out they are.

@@ -1,0 +1,8 @@
+Flight deck of the Boeing airliners (cockpit-boeing.glb)
+
+Based on "Boeing 737-800 Cockpit" by hakai315 (https://sketchfab.com/hakai315)
+https://sketchfab.com/3d-models/boeing-737-800-cockpit-d463256f98654b36af019d2d88bd5bbe
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Changes: the model was turned nose to -z, a stray 32 m line was removed, panel outlines were added, the over-dense knobs, dials and lettering were thinned, the parts were
+merged by material and the vertices quantised. See scripts/prepare-boeing-cockpit.mjs.
