@@ -1,0 +1,4 @@
+cockpit-airliner.glb is derived from "A320 Cockpit 2" by davidmarton1987
+https://sketchfab.com/3d-models/a320-cockpit-2-5fb0c671a91042c1a9d8f2cf3e2df021
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Changes: only the flight deck was kept and scaled to real size, the window glass was removed, textures were resized (scripts/prepare-a320-cockpit.mjs).

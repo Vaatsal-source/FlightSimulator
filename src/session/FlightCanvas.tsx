@@ -13,13 +13,15 @@ import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multip
 import { FlightWorld } from '../world/FlightWorld'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { FlightSession } from './FlightSession'
-import { AdaptiveResolution } from './AdaptiveResolution'
+import { AdaptiveResolution, FixedResolution } from './AdaptiveResolution'
 import { isSoftwareRenderer } from './gpuInfo'
 import { setPerfScale } from './perfStats'
 import { PerfOverlay, PerfProbe } from './PerfOverlay'
 import { SimulationDriver } from './SimulationDriver'
 
 /** How much finer than the display the picture may be drawn (the governor steps it down when the frame rate suffers). */
+/** The cockpit view's fixed render scale (pixels per CSS pixel) on any quality above low. */
+const COCKPIT_SUPERSAMPLE = 1.5
 const SUPERSAMPLE: Record<'low' | 'medium' | 'high', number> = { low: 1, medium: 1.5, high: 2 }
 
 function flightKeysActive(): boolean {
@@ -42,7 +44,10 @@ export function FlightCanvas() {
   // blocky (not in the "native" resolution mode, which never renders more than the display's own pixels).
   const device = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
   const maxDpr = Math.max(1, Math.min(device, QUALITY_PROFILES[quality].maxDpr), resolution === 'native' ? 0 : SUPERSAMPLE[quality])
+  // The cockpit view is never thinned by the governor: it is drawn at one fixed, fine resolution (at least 2x the display's pixels, unless the quality is
+  // low or there is no GPU) so that the panel and its screens stay sharp and the frame time does not wander with the resolution.
   const [software, setSoftware] = useState(false)
+  const cockpitDpr = software || quality === 'low' || resolution === 'native' ? maxDpr : Math.max(maxDpr, COCKPIT_SUPERSAMPLE)
   // Still slow at the lowest resolution: step the quality tier down (high, medium, low), at most once in 20 s.
   const lastLowered = useRef(0)
   const lowerQuality = useCallback(() => {
@@ -204,7 +209,11 @@ export function FlightCanvas() {
       >
         <SimulationDriver session={session} audio={audio} />
         <PerfProbe />
-        <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
+        {cameraMode === 'cockpit' ? (
+          <FixedResolution dpr={cockpitDpr} />
+        ) : (
+          <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
+        )}
         <MissionBeacon />
         <FlightWorld
           air={session.air}

@@ -139,10 +139,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     }
     const up = (e: PointerEvent) => {
       dragging = false
-      if (mode === 'cockpit') {
-        rig.current.lookYaw = 0
-        rig.current.lookPitch = 0
-      }
+      // The head stays where it was turned; a double-click brings it back to centre.
       try {
         el.releasePointerCapture(e.pointerId)
       } catch {
@@ -155,8 +152,14 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       const r = rig.current
       r.dist = Math.max(limits.current.min, Math.min(limits.current.max, r.dist * Math.exp(e.deltaY * 0.001)))
     }
+    const recentre = () => {
+      if (mode !== 'cockpit') return
+      rig.current.lookYaw = 0
+      rig.current.lookPitch = 0
+    }
     const ctx = (e: Event) => e.preventDefault()
     el.addEventListener('pointerdown', down)
+    el.addEventListener('dblclick', recentre)
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', up)
@@ -164,6 +167,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     el.addEventListener('contextmenu', ctx)
     return () => {
       el.removeEventListener('pointerdown', down)
+      el.removeEventListener('dblclick', recentre)
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', up)
       el.removeEventListener('pointercancel', up)

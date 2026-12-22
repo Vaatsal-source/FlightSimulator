@@ -88,7 +88,7 @@ export function KeyBindingsPage() {
         ))}
         <section className="panel keys-group" aria-label="Other controls">
           <h3>Mouse and other controls</h3>
-          <p className="note">Hold the mouse button and drag to look around in the cockpit and the free camera. Click the cockpit and panel buttons (battery, beacon, seat belts, pushback, engine start) to use them. Escape or P pauses, Tab (held) shows the multiplayer scoreboard. These cannot be changed.</p>
+          <p className="note">Hold the mouse button and drag to look around in the cockpit and the free camera. In the cockpit the view stays where you turn it; double-click to look straight ahead again. Click the cockpit and panel buttons (battery, beacon, seat belts, pushback, engine start) to use them. Escape or P pauses, Tab (held) shows the multiplayer scoreboard. These cannot be changed.</p>
           <p className="note">{AFTERBURNER_NOTE}</p>
         </section>
       </div>

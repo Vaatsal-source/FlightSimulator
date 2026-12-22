@@ -40,7 +40,7 @@ import type { Ctx, PanelState } from './canvasKit'
 import { cockpitSpecFor, TEXTURE_SIZE } from './cockpitSpec'
 import { drawSixPack, drawStandbyLeft, drawStandbyRight } from './dialDraw'
 import { attachGripenModel, type GripenModelHandle } from './gripenModel'
-import { attachBoeingModel, type BoeingModelHandle } from './boeingModel'
+import { attachAirlinerModel, type AirlinerModelHandle } from './airlinerModel'
 import { attachHeavyModel, hasBoeingCockpit, hasHeavyCockpit, type HeavyModelHandle } from './heavyModel'
 import { drawDed, drawHud, drawMfd, drawMfdAttitude, drawMfdNav } from './fighterDraw'
 import { drawEicas, drawEngines, drawMcp, drawPfd } from './glassDraw'
@@ -117,7 +117,7 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
   let disposed = false
   let fighterHandle: GripenModelHandle | null = null
   let heavyHandle: HeavyModelHandle | null = null
-  let boeingHandle: BoeingModelHandle | null = null
+  let boeingHandle: AirlinerModelHandle | null = null
   const mergedMeshes: Mesh[] = []
 
   const std = (color: number, roughness = 0.8, metalness = 0.05): MeshStandardMaterial =>
@@ -720,11 +720,11 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
     })
   }
 
-  // The airliners: the 737-800 cockpit model replaces the whole box-built deck, with the primary flight display drawn live over its black screen.
+  // The airliners: the A320 cockpit model replaces the whole box-built deck, with its six main screens drawn live.
   if (hasBoeingCockpit(id)) {
-    boeingHandle = attachBoeingModel(root, options.envMap ?? null, () => disposed, () => {
+    boeingHandle = attachAirlinerModel(root, options.envMap ?? null, () => disposed, () => {
       for (const m of mergedMeshes) m.visible = false
-      for (const c of root.children) if (c.name !== 'boeing-cockpit-model') c.visible = false
+      for (const c of root.children) if (c.name !== 'airliner-cockpit-model') c.visible = false
       screens.length = 0
     })
   }

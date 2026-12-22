@@ -61,3 +61,13 @@ export function AdaptiveResolution({
   })
   return null
 }
+
+/** Holds the canvas at one resolution (no governor): used by the cockpit view, which should be as sharp and as even as it can be. */
+export function FixedResolution({ dpr }: { dpr: number }) {
+  const setDpr = useThree((s) => s.setDpr)
+  useEffect(() => {
+    setDpr(dpr)
+    setPerfScale(dpr)
+  }, [dpr, setDpr])
+  return null
+}
