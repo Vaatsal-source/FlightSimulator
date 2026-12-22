@@ -29,7 +29,7 @@ import type { PanelState } from './canvasKit'
 import { drawPfd } from './glassDraw'
 
 /** The captain's (left seat) eye in the model's own frame (metres, +Y up, the nose towards -Z). */
-export const BOEING_EYE = [-0.3, 2.08, -0.97] as const
+export const BOEING_EYE = [-0.3, 2.15, -0.92] as const
 
 type Vec = readonly [number, number, number]
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, ps: PanelState) => void
@@ -51,7 +51,7 @@ let cache: Promise<Object3D | null> | null = null
 
 function load(): Promise<Object3D | null> {
   cache ??= new GLTFLoader()
-    .loadAsync(`${import.meta.env.BASE_URL}models/aircraft/cockpit-boeing.glb`)
+    .loadAsync(`${import.meta.env.BASE_URL}models/aircraft/cockpit-boeing.glb?v=7`)
     .then((gltf) => gltf.scene as Object3D)
     .catch((err) => {
       console.warn('Boeing cockpit model failed to load; the box-built deck stays', err)

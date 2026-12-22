@@ -11,7 +11,7 @@ import { dedup, flatten, getBounds, join, prune, quantize, transformMesh, weld }
 import { MeshoptSimplifier } from 'meshoptimizer'
 
 const SRC = 'assets-src/boeing-cockpit/scene.gltf'
-const OUT = 'public/models/aircraft/cockpit-boeing.glb'
+const OUT = process.env.OUT ?? 'public/models/aircraft/cockpit-boeing.glb'
 /** What is part of the deck: the box round the pilots (m, in the file's frame: nose at +z). */
 const BOX = { x: [-1.2, 1.2], y: [0.7, 3.05], z: [-1.3, 2.45] }
 const KEEP_TRIS_ABOVE = Number(process.env.THIN_ABOVE ?? 150)
@@ -111,6 +111,37 @@ console.log('kept', kept, 'dropped', dropped)
     }
   }
   console.log('glare-shield sliver triangles removed', wings)
+}
+
+// A few plates of the shell jut in from the left side-window frame just ahead of the captain's eye: from the seat the sloping face reads as a pale plate floating
+// over the roof at the top left of the view. Their inward-facing triangles are taken out; the frame behind them is left as it is.
+{
+  const SHELF = { x: [-0.7, -0.3], y: [2.1, 2.35], z: [-1.4, -0.9] }
+  let shelf = 0
+  for (const n of scene.listChildren()) {
+    if (!n.getMesh()) continue
+    for (const prim of n.getMesh().listPrimitives()) {
+      const pos = prim.getAttribute('POSITION')
+      const idx = prim.getIndices()
+      if (!idx) continue
+      const src = idx.getArray()
+      const out = []
+      const q = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+      for (let t = 0; t < src.length; t += 3) {
+        for (let k = 0; k < 3; k++) pos.getElement(src[t + k], q[k])
+        const c = [0, 1, 2].map((k) => (q[0][k] + q[1][k] + q[2][k]) / 3)
+        const u = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]]
+        const w = [q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]]
+        const nn = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+        const nl = Math.hypot(...nn) || 1
+        const inBox = c[0] >= SHELF.x[0] && c[0] <= SHELF.x[1] && c[1] >= SHELF.y[0] && c[1] <= SHELF.y[1] && c[2] >= SHELF.z[0] && c[2] <= SHELF.z[1] && Math.abs(nn[0] / nl) > 0.6 && Math.abs(nn[1] / nl) < 0.45
+        if (inBox) shelf++
+        else out.push(src[t], src[t + 1], src[t + 2])
+      }
+      idx.setArray(src instanceof Uint16Array ? new Uint16Array(out) : new Uint32Array(out))
+    }
+  }
+  console.log('shelf triangles removed', shelf)
 }
 
 // The side-window trim (Body.020, part of the glare-shield) is triangulated across the window with a gap left beside it: from the seat a thin sliver of
@@ -245,6 +276,9 @@ for (const m of doc.getRoot().listMaterials()) {
     const [metal, rough] = lum > 0.45 ? [0.3, 0.5] : lum > 0.14 ? [0.7, 0.32] : lum > 0.06 ? [0.5, 0.4] : [0.1, 0.42]
     m.setMetallicFactor(metal).setRoughnessFactor(rough)
   } else m.setMetallicFactor(0.35).setRoughnessFactor(0.5)
+  // The window and glare-shield trim (Material.008) is polished metal in the file: at the left front window it mirrors the bright sky off a broad sloping face, so
+  // from the seat it reads as a pale plate with a glaring edge floating over the roof. It is made a matte dark like the roof lining it sits against.
+  if (m.getName() === 'Material.008') m.setBaseColorFactor([0.07, 0.07, 0.075, c[3]]).setMetallicFactor(0.2).setRoughnessFactor(0.6)
 }
 await doc.transform(prune(), dedup(), flatten(), join({ keepMeshes: false, keepNamed: false, filter: (n) => n.getName() !== 'outlines' }), weld(), prune(), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeColor: 8 }))
 await io.write(OUT, doc)
