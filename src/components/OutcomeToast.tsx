@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { useCareerStore } from '../career/careerStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { useGameStore } from '../state/gameStore'
@@ -9,14 +8,10 @@ export function OutcomeToast() {
   const dismiss = useCareerStore((s) => s.dismissOutcome)
   // Plain XP fades by itself (it arrives every minute or so while flying); a promotion, licence or achievement waits for OK.
   const plain = outcome !== null && !outcome.rankUp && outcome.certifications.length === 0 && outcome.achievements.length === 0 && !outcome.afRankUp
-  useEffect(() => {
-    if (!outcome || !plain) return
-    const t = setTimeout(dismiss, 6000)
-    return () => clearTimeout(t)
-  }, [outcome, plain, dismiss])
+  // Plain XP ("+1 XP") is not announced at all (it still counts); only a promotion, licence or achievement is.
   const inFlight = useGameStore((s) => s.screen === 'flight')
   const radar = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status === 'inSky')
-  if (!outcome || (inFlight && radar)) return null
+  if (!outcome || plain || (inFlight && radar)) return null
   return (
     <div className="outcome-toast" role="status">
       <strong>+{outcome.xpGained} XP</strong> · {outcome.title}

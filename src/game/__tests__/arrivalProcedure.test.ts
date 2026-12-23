@@ -92,3 +92,43 @@ describe('the guided arrival', () => {
     expect(p.glowing()).toEqual(['spdbrk'])
   })
 })
+
+describe('a whole gate arrival, from the services', () => {
+  it('goes from the landing roll to the batteries off without getting stuck on the deplaning', async () => {
+    const { ArrivalProcedure: Arrival } = await import('../arrivalProcedure')
+    const { GateServices } = await import('../gateServices')
+    const { defaultLoading } = await import('../loading')
+    const full = defaultLoading('a320')!
+    const sv = new GateServices('a320', full, 'retracted', { target: { pax: 0 }, switchesOn: true })
+    const proc = new Arrival()
+    let engine = true
+    let brake = false
+    let phase = 'taxiIn'
+    const ctx = () => ({ parkingBrake: brake, engineRunning: engine, groundSpeed: 0 })
+    for (let t = 0; t < 1200 && !proc.done; t += 0.5) {
+      if (t > 40) phase = 'parking'
+      if (t > 60) phase = 'parked'
+      const view = sv.view
+      const inputs = { dt: 0.5, services: view, engineRunning: engine, engineStart: 0, tug: null, parkingBrake: brake, phase }
+      const effects = [] as { kind: string; cmd?: never }[]
+      const apply = (es: ReturnType<typeof proc.update>): void => {
+        for (const e of es) {
+          if (e.kind !== 'cmd') continue
+          if (e.cmd.type === 'engine') engine = false
+          else if (e.cmd.type === 'brake') brake = !brake
+          else if (e.cmd.type !== 'pushback' && e.cmd.type !== 'forfeit') sv.command(e.cmd, ctx())
+        }
+      }
+      void effects
+      apply(proc.update(inputs))
+      // The pilot presses whatever glows.
+      for (const id of proc.glowing()) {
+        if (id === 'eng1' || id === 'eng2') engine = false
+        apply(proc.press(id, inputs).effects)
+      }
+      sv.update(0.5, ctx())
+    }
+    expect(proc.done).toBe(true)
+    expect(sv.view.loading.pax).toBe(0)
+  })
+})

@@ -141,7 +141,7 @@ export const STEPS: readonly StepDef[] = [
   { n: 6, phase: 1, title: 'Flight plan', text: 'Press the MCDU and confirm the flight plan: origin, destination and route.', targets: ['mcdu'], done: { who: 'fo', text: 'Flight plan loaded and checked.' } },
   { n: 7, phase: 1, title: 'Set the altimeter', text: 'Press the baro knob of the EFIS to set the altimeter to the airport pressure.', targets: ['baro'], done: { who: 'fo', text: 'Q N H set and cross-checked.' } },
   { n: 8, phase: 1, title: 'Check the systems', text: 'Press the ECAM control panel to review the aircraft status and the warnings.', targets: ['ecam'], done: { who: 'fo', text: 'Aircraft status reviewed. No outstanding defects.' } },
-  { n: 9, phase: 2, title: 'Call for the services', text: 'Press the ground call. The jet bridge, the fuel truck, the catering truck and the passengers will come.', targets: ['gnd'], done: { who: 'so', text: 'Ground crew acknowledges. Bridge, fuel and catering are on their way.' } },
+  { n: 9, phase: 2, title: 'Call for the services', text: 'The jet bridge is at the door and the trucks are in place. Press the ground call: the doors are already open, so the fuelling, the catering and the boarding begin.', targets: ['gnd'], done: { who: 'so', text: 'Ground crew acknowledges. Bridge, fuel and catering are on their way.' } },
   { n: 10, phase: 2, title: 'Wait for the servicing', text: 'Refuelling, catering and boarding are under way. Watch them from outside if you like.', targets: [], done: { who: 'so', text: 'Fuel, catering and boarding are complete.' } },
   { n: 11, phase: 2, title: 'Check the fuel', text: 'Press the lower ECAM to check the fuel quantity against the plan.', targets: ['ecamsd'], done: { who: 'fo', text: 'Fuel on board matches the plan.' } },
   { n: 12, phase: 2, title: 'Load sheet and take-off data', text: 'Press the MCDU to check the load sheet and enter the take-off data.', targets: ['mcdu'], done: { who: 'fo', text: 'Load sheet checked. Speeds computed, flaps one, trim set.' } },
@@ -227,6 +227,9 @@ export interface PressResult {
 function wanted(step: StepDef, id: HotspotId): boolean {
   return !(step.n === 19 && id === 'extpwr')
 }
+
+/** The plain switches that may be thrown ahead of their step. */
+const AHEAD_OK = new Set<HotspotId>(['bat1', 'bat2', 'beacon', 'seatbelt', 'adirs1', 'adirs2', 'adirs3', 'taxilight'])
 
 export class DepartureProcedure implements Procedure {
   readonly kind = 'departure' as const
@@ -347,6 +350,15 @@ export class DepartureProcedure implements Procedure {
   press(id: HotspotId, inputs?: ProcedureInputs): PressResult {
     const s = this.current
     if (!s) return { ok: false, reason: 'The departure procedure is complete.', effects: [] }
+    if (!s.targets.includes(id) && AHEAD_OK.has(id) && id in this.sw && STEPS.slice(this.index + 1).some((x) => x.targets.includes(id))) {
+      // The pilot is ahead of the guide: a plain switch of a later step works now, and that step is done when it comes.
+      const key = id as keyof CockpitSwitches
+      this.sw[key] = !this.sw[key]
+      const effects: Effect[] = []
+      this.afterToggle(key, effects)
+      this.advance(effects)
+      return { ok: true, effects }
+    }
     if (!s.targets.includes(id)) {
       const waiting = s.targets.length === 0
       return { ok: false, reason: waiting ? `Not yet: ${s.title.toLowerCase()}. ${s.text}` : `Not now. Step ${s.n}: ${s.title}.`, effects: [] }

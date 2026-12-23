@@ -145,3 +145,18 @@ describe('the guided departure', () => {
     expect(p.done).toBe(true)
   })
 })
+
+describe('a pilot ahead of the guide', () => {
+  it('can throw a plain switch of a later step, which is then done when its step comes', () => {
+    const p = new DepartureProcedure()
+    const first = p.current!.n
+    const r = p.press('beacon', inputs())
+    expect(r.ok).toBe(true)
+    expect(cmds(r.effects)).toContain('switch')
+    expect(p.current!.n).toBe(first)
+    expect(p.lit('beacon')).toBe(true)
+  })
+  it('still refuses the controls that are not safe to throw early', () => {
+    expect(new DepartureProcedure().press('eng2', inputs()).ok).toBe(false)
+  })
+})

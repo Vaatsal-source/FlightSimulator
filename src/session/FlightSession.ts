@@ -408,7 +408,8 @@ export class FlightSession {
       const route = planTaxiRoute(place, this.aircraftId)
       this.gateRoute = route
       this.traffic = new GroundTraffic(route)
-      this.services = newTurnaround(this.aircraftId)
+      // The gate departure starts with the ground crew at work: the jet bridge is at the door and the doors are open.
+      this.services = newTurnaround(this.aircraftId, 'docked')
       this.groundOps = new GroundOps(route, getAircraft(this.aircraftId).takeoffFlaps, this.services !== null)
       this.cabin = { battery: false, beacon: false, seatbelt: false }
       this.parkingBrake = true
@@ -521,7 +522,7 @@ export class FlightSession {
     this.gatePositioning = false
     this.gateRoute = route
     this.traffic = new GroundTraffic(route)
-    this.services = newTurnaround(this.aircraftId)
+    this.services = newTurnaround(this.aircraftId, 'docked')
     this.loading = null
     this.loadDirty = true
     this.groundOps = new GroundOps(route, getAircraft(this.aircraftId).takeoffFlaps, this.services !== null)
@@ -544,7 +545,8 @@ export class FlightSession {
     if (!end || end.airport.id !== this.job.toId) return
     const route = planArrivalRoute({ airportId: end.airport.id, runwayEnd: end.designator }, this.aircraftId)
     const full = defaultLoading(this.aircraftId)
-    this.services = full ? new ServicesClass(this.aircraftId, full) : null
+    // Arrives loaded; the passengers come off at the gate (the target is an empty cabin, or the deplaning would find nothing to do).
+    this.services = full ? new ServicesClass(this.aircraftId, full, 'retracted', { target: { pax: 0 }, switchesOn: true }) : null
     this.loading = this.services ? null : this.loading
     this.groundOps = new ArrivalOps(route, this.services !== null)
     this.gateRoute = null

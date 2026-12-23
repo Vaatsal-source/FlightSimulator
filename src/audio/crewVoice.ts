@@ -17,6 +17,18 @@ function loadMuted(): boolean {
   }
 }
 
+/** How the browser's voice should say the abbreviations (it would read APU as a word, "a-pu"). The caption keeps the abbreviation. */
+const SAY: [RegExp, string][] = [
+  [/\bAPU\b/g, 'auxiliary power unit'],
+  [/\bADIRS\b/g, 'A D I R S'],
+  [/\bMCDU\b/g, 'M C D U'],
+  [/\bECAM\b/g, 'E cam'],
+  [/\bATIS\b/g, 'A T I S'],
+]
+export function spoken(text: string): string {
+  return SAY.reduce((t, [re, to]) => t.replace(re, to), text)
+}
+
 export const ROLE_NAME: Record<Role, string> = { atc: 'Ground control', fo: 'First officer', so: 'Second officer', me: 'You (captain)', cab: 'Cabin crew' }
 
 /** Pitch and pace of each role, so that three voices can be told apart even when the browser has only one. */
@@ -117,7 +129,7 @@ function pump(): void {
     return
   }
   try {
-    const u = new SpeechSynthesisUtterance(item.text)
+    const u = new SpeechSynthesisUtterance(spoken(item.text))
     const style = STYLE[item.who]
     const v = voiceFor(item.who)
     if (v) u.voice = v

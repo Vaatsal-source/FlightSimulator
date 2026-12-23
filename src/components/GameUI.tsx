@@ -35,7 +35,7 @@ import { DogfightRadar } from './DogfightRadar'
 import { LockReticle, LockWarning } from './LockWarning'
 import { useCrewVoice } from '../audio/crewVoice'
 import { useProcedure, type LabelMode } from '../state/procedureStore'
-import { ControlLabelLayer, CrewCaption, DepartureDriver, FlightCrewDriver, DeparturePanel, HotspotTip } from './DeparturePanel'
+import { ControlLabelLayer, CrewCaption, GateIntro, DepartureDriver, FlightCrewDriver, DeparturePanel, HotspotTip } from './DeparturePanel'
 import { BattleVerdict } from './BattleVerdict'
 import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
@@ -710,6 +710,7 @@ export function GameUI() {
           {!inOnlineRace && !inDominationSky && <FlightCrewDriver />}
           {!inOnlineRace && !inDominationSky && <DeparturePanel />}
           <HotspotTip />
+          {!inOnlineRace && !inDominationSky && <GateIntro />}
           <CrewCaption />
           <ControlLabelLayer />
           {inDogfight && <DogfightRadar />}

@@ -160,7 +160,7 @@ export class ArrivalOps {
       const toStand = Math.hypot(route.stand.x - i.x, route.stand.z - i.z)
       if (this._phase === 'taxiIn' && toStand < PARKING_RADIUS) {
         this._phase = 'parking'
-        this.atc = `${this.code()} Ground: stop on the line. Set the parking brake (K) and shut the engines down (N).`
+        this.atc = `${this.code()} Ground: stop on the line. Set the parking brake and shut the engines down.`
       }
       const headingOff = Math.abs((((i.headingDeg - route.stand.headingDeg) % 360) + 540) % 360 - 180)
       if (this._phase === 'parking') {

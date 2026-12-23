@@ -45,6 +45,8 @@ export const style = {
   pillIcon: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.12)', fontSize: '0.8rem' } as CSSProperties,
   pillAccent: { borderColor: 'rgba(242, 166, 90, 0.7)', background: 'rgba(60, 38, 14, 0.88)' } as CSSProperties,
   pillOff: { color: 'rgba(255,255,255,0.6)' } as CSSProperties,
+  intro: { ...BOX, position: 'fixed', top: 56, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', gap: 2, padding: '9px 22px 10px', textAlign: 'center', fontSize: '0.95rem', color: 'rgba(255,255,255,0.8)', zIndex: 6, pointerEvents: 'none', maxWidth: 'min(620px, calc(100vw - 60px))' } as CSSProperties,
+  introTitle: { fontSize: '1.05rem', color: '#fff' } as CSSProperties,
   layer: { position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 20, overflow: 'hidden' } as CSSProperties,
 } as const
 

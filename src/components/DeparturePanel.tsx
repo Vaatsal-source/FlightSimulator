@@ -6,6 +6,9 @@ import { runwayLandedOn } from '../game/runwayLanding'
 import { nearestAirport } from '../game/airportGeometry'
 import { useApproach } from '../state/approachStore'
 import { useGameStore } from '../state/gameStore'
+import { keyName, keysFor } from '../input/bindings'
+import { getAirport } from '../config/airports'
+import { useGroundStore } from '../state/groundStore'
 import { HOTSPOT_LABEL, isEmergency } from '../game/departureProcedure'
 import { registerLabelLayer } from './controlLabelLayer'
 import { ROLE_COLOUR, style } from './departureStyle'
@@ -54,6 +57,15 @@ export function DepartureDriver() {
   useEffect(() => {
     useProcedure.getState().stop()
   }, [flightId])
+
+  // A gate departure begins outside, at the gate, with the ground crew at work: the view walks round the aircraft until the pilot sits in the cockpit.
+  const introFor = useRef(-1)
+  useEffect(() => {
+    if (applies !== 'departure' || introFor.current === flightId) return
+    if (getTelemetry().ground?.phase !== 'coldDark') return
+    introFor.current = flightId
+    useGameStore.getState().setCameraMode('free')
+  }, [applies, flightId])
 
   useEffect(() => () => useProcedure.getState().stop(), [])
 
@@ -127,6 +139,24 @@ export function FlightCrewDriver() {
   return null
 }
 
+/** The line at the top of the screen while the gate departure is seen from outside: where this is, how to sit in the cockpit and how to look round. */
+export function GateIntro() {
+  const proc = useProcedure((s) => (s.proc?.kind === 'departure' ? s.proc : null))
+  const camera = useGameStore((s) => s.cameraMode)
+  const flightId = useGameStore((s) => s.flightId)
+  const seated = useRef(-1)
+  const route = useGroundStore((s) => s.route)
+  const airport = route ? getAirport(route.airportId).name : ''
+  if (camera === 'cockpit') seated.current = flightId
+  if (!proc || proc.step > 0 || seated.current === flightId) return null
+  return (
+    <div style={style.intro} role="status">
+      <strong style={style.introTitle}>{airport ? `${airport}, cold and dark.` : 'Cold and dark at the gate.'} Press {keyName(keysFor('cameraCockpit')[0] ?? 'Digit2')} to sit in the cockpit.</strong>
+      <span>Drag to walk around the aircraft. The ground crew is at work.</span>
+    </div>
+  )
+}
+
 /** What to do now, as a dialogue box: the step, the control to press and why. (The whole procedure is the thirty steps of the departure; only the current one is shown.) */
 export function DeparturePanel() {
   const proc = useProcedure((s) => (s.enabled ? s.proc : null))
@@ -143,9 +173,6 @@ export function DeparturePanel() {
         <span style={style.actions}>
           <button type="button" style={{ ...style.button, ...(muted ? style.buttonOn : null) }} aria-pressed={muted} title={muted ? 'Unmute the crew' : 'Mute the crew'} onClick={() => useCrewVoice.getState().setMuted(!muted)}>
             {muted ? 'Voices off' : 'Voices on'}
-          </button>
-          <button type="button" style={style.button} title="Back to the free ground panel" onClick={() => useProcedure.getState().setEnabled(false)}>
-            Guide <span style={style.keycap}>off</span>
           </button>
         </span>
       </div>

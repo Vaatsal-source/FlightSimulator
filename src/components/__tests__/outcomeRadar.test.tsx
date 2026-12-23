@@ -7,11 +7,16 @@ import { useGameStore } from '../../state/gameStore'
 import { useMultiplayerStore } from '../../state/multiplayerStore'
 import { OutcomeToast } from '../OutcomeToast'
 
-it('hides the XP toast during radar flight without discarding the reward', () => {
-  const outcome = {
+it('says nothing of plain XP, and hides a promotion during radar flight without discarding it', () => {
+  const plain = {
     title: 'Flight', xpGained: 25, progress: emptyProgress(), rankUp: null,
     achievements: [], certifications: [], afGained: 0, afRankUp: null,
   }
+  useCareerStore.setState({ lastOutcome: plain })
+  const none = render(<OutcomeToast />)
+  expect(none.container.textContent).toBe('')
+  none.unmount()
+  const outcome = { ...plain, rankUp: { name: 'Captain' } as never }
   useCareerStore.setState({ lastOutcome: outcome })
   useGameStore.setState({ screen: 'flight' })
   useMultiplayerStore.setState({ mode: 'dogfight', status: 'inSky' })

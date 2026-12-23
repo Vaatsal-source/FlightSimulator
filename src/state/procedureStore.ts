@@ -110,7 +110,8 @@ export const useProcedure = create<ProcedureStore>()((set, get) => {
     press: (id) => {
       const p = get().enabled ? get().proc : null
       // Every control of the flight deck works at any time; with the guided departure on, the ones it asks for work in its order.
-      if (!p || isExtra(id) || isEmergency(id)) return pressFree(id)
+      // A finished procedure (the departure ends at the hold line) leaves every control free: the parking brake, the engines, the lights.
+      if (!p || !p.current || isExtra(id) || isEmergency(id)) return pressFree(id)
       const r = p.press(id, lastInputs)
       if (!r.ok) notify(r.reason ?? `${HOTSPOT_LABEL[id]}: not now.`, true)
       apply(r.effects, notify)

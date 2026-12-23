@@ -350,8 +350,8 @@ export class GroundOps {
     this.atc = this.say(
       'Tower',
       hasServices
-        ? 'cold and dark at the gate. Bring the jet bridge (or the stairs), open the doors, board the passengers and refuel, then close up. Switch on the battery, the beacon and the seat-belt sign, ask for the pushback (T), and only then start the engines (N).'
-        : 'cold and dark. Press N to start the engines, K releases the parking brake.',
+        ? 'cold and dark at the gate. Bring the jet bridge (or the stairs), open the doors, board the passengers and refuel, then close up. Switch on the battery, the beacon and the seat-belt sign, ask for the pushback (T), and only then start the engines.'
+        : 'cold and dark. Start the engines and release the parking brake.',
     )
     this.view_ = this.build(null)
   }
@@ -387,7 +387,7 @@ export class GroundOps {
       this.atc = this.say('Ground', 'pushback approved. The tug has the brakes: hands off the controls.')
     } else if (!i.pushing && this._phase === 'pushback') {
       this._phase = 'coldDark'
-      this.atc = this.say('Ground', 'pushback complete. Set the parking brake and start engines (N).')
+      this.atc = this.say('Ground', 'pushback complete. Set the parking brake and start the engines.')
     }
 
     // Engines: cold and dark until the start begins, then the taxi once they run.

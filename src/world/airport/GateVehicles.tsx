@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
+import { BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { DepartureProcedure } from '../../game/departureProcedure'
 import { useProcedure } from '../../state/procedureStore'
@@ -80,7 +80,17 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     lot.add(catering, fuel)
     box.position.set(route.stand.x, getAirport(route.airportId).elevation + 0.1, route.stand.z)
     box.rotation.y = (-route.stand.headingDeg * Math.PI) / 180
-    return { tug, tugMesh, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint, lot, catering, fuel, k: { catering: 0, fuel: 0 } }
+    // Traffic cones round the aircraft at the stand, in its frame: at the wing tips and ahead of the nose.
+    const coneGeo = new ConeGeometry(0.22, 0.6, 10)
+    const coneMat = new MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.6 })
+    const cones = new Group()
+    cones.visible = false
+    for (let n = 0; n < 6; n++) {
+      const c = new Mesh(coneGeo, coneMat)
+      c.position.y = 0.3
+      cones.add(c)
+    }
+    return { cones, coneGeo, coneMat, tug, tugMesh, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint, lot, catering, fuel, k: { catering: 0, fuel: 0 } }
   }, [route])
 
   // The models, once they have loaded: the tug's replaces the box-built one, and the two trucks are added.
@@ -112,6 +122,8 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     () => () => {
       if (!res) return
       res.material.dispose()
+      res.coneGeo.dispose()
+      res.coneMat.dispose()
       res.tugGeo.dispose()
       res.stairsGeo.dispose()
       res.edge.dispose()
@@ -133,8 +145,9 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     const p0 = useProcedure.getState().proc
     const proc = p0 !== null && p0.kind === 'departure' ? (p0 as DepartureProcedure) : null
     const dt = Math.min(0.1, delta)
-    const cateringWant = proc !== null && (proc.catering === 'arriving' || proc.catering === 'loading') ? 1 : 0
-    const fuelWant = proc !== null && proc.servicesCalled && ground?.services != null && !ground.services.fuelled ? 1 : 0
+    // They are at work from the start (the gate departure begins with the ground crew about the aircraft) and leave when their job is done.
+    const cateringWant = proc !== null && proc.catering !== 'leaving' && proc.catering !== 'done' ? 1 : 0
+    const fuelWant = proc !== null && proc.step < 13 && ground?.services != null && !ground.services.fuelled ? 1 : 0
     for (const [key, want, spec, group] of [
       ['catering', cateringWant, CATERING, res.catering],
       ['fuel', fuelWant, FUEL, res.fuel],
@@ -161,8 +174,25 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     }
 
     // The tug: at the nose wheel, ahead of it, facing the aircraft.
-    const tug = ground?.tug
+    // Before the pushback it waits where it will drive in from, ahead of the nose, with the cones round the aircraft.
+    const waiting = proc !== null && proc.step < 23 && !ground?.tug && ground?.phase === 'coldDark'
+    const tug = ground?.tug ?? (waiting ? { stage: 'connecting' as const, progress: 0 } : null)
     res.tug.visible = !!tug
+    res.cones.visible = proc !== null && proc.step < 23 && ground?.phase === 'coldDark'
+    if (res.cones.visible) {
+      const rs = renderState
+      const g = getAircraft(rs.aircraftId).geometry
+      _q.set(rs.orientation.x, rs.orientation.y, rs.orientation.z, rs.orientation.w)
+      const yaw = Math.atan2(2 * (_q.w * _q.y + _q.x * _q.z), 1 - 2 * (_q.y * _q.y + _q.x * _q.x))
+      const c = Math.cos(yaw)
+      const s = Math.sin(yaw)
+      const half = g.wingspan / 2 + 3
+      const spots: [number, number][] = [[-half, g.gear.mainLeft.z - 2], [half, g.gear.mainRight.z - 2], [-half, g.gear.mainLeft.z + 8], [half, g.gear.mainRight.z + 8], [-3, g.gear.nose.z - 7], [3, g.gear.nose.z - 7]]
+      res.cones.children.forEach((cone, n) => {
+        const [x, z] = spots[n]
+        cone.position.set(rs.position.x + x * c + z * s, getAirport(route.airportId).elevation + 0.3, rs.position.z - x * s + z * c)
+      })
+    }
     if (tug) {
       const rs = renderState
       const gear = getAircraft(rs.aircraftId).geometry.gear
@@ -197,6 +227,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     <>
       <primitive object={res.box} />
       <primitive object={res.tug} />
+      <primitive object={res.cones} />
       <primitive object={res.lot} />
       <primitive object={res.stairs} />
     </>

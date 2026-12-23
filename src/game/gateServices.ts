@@ -32,7 +32,7 @@ export const BRIDGE_SECONDS = 14
 /** Seconds for the boarding stairs to be driven up to the door or away. */
 export const STAIRS_SECONDS = 9
 /** Seconds to load a full tank or a full cabin. */
-export const SERVICE_SECONDS = 90
+export const SERVICE_SECONDS = 30
 
 export interface ServicesView {
   bridge: BridgeState
@@ -286,10 +286,10 @@ export class GateServices {
 }
 
 /** Services for an aircraft that has a loadsheet, parked with the bridge away, doors shut and a light load. */
-export function newTurnaround(aircraftId: AircraftId): GateServices | null {
+export function newTurnaround(aircraftId: AircraftId, bridge: BridgeState = 'retracted'): GateServices | null {
   const full = defaultLoading(aircraftId)
   if (!full) return null
   // Arrives nearly empty: the player refuels and boards it.
   // The tanks are a third full and the cabin empty: the targets are the design load, so there is fuel to take and passengers to board.
-  return new GateServices(aircraftId, { fuelKg: Math.round(full.fuelKg * 0.35), pax: 0, aftShare: 0.5 }, 'retracted', { target: { fuelKg: full.fuelKg, pax: full.pax } })
+  return new GateServices(aircraftId, { fuelKg: Math.round(full.fuelKg * 0.35), pax: 0, aftShare: 0.5 }, bridge, { target: { fuelKg: full.fuelKg, pax: full.pax } })
 }

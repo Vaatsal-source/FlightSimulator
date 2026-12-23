@@ -101,7 +101,7 @@ describe('GroundOps phases', () => {
     const { ops, tick } = pilot(route)
     const v = tick()
     expect(ops.phase).toBe('coldDark')
-    expect(v.atc).toContain('Press N')
+    expect(v.atc).toContain('Start the engines')
     expect(v.taxi).toBeNull()
     expect(v.checklist.every((c) => !c.done || c.id === 'flaps')).toBe(true)
   })

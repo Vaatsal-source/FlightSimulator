@@ -253,7 +253,7 @@ export function GroundOpsPanel() {
         ))}
       </ul>
       <footer className="go-keys">
-        <kbd>T</kbd> pushback <kbd>N</kbd> engines <kbd>K</kbd> parking brake <kbd>X</kbd> flaps {t.parkingBrake ? <em>PARKING BRAKE SET</em> : null}
+        <kbd>T</kbd> pushback <kbd>K</kbd> parking brake <kbd>X</kbd> flaps {t.parkingBrake ? <em>PARKING BRAKE SET</em> : null}
       </footer>
     </aside>
   )
