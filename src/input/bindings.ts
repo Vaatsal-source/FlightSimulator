@@ -44,6 +44,8 @@ export const BINDING_ACTIONS: readonly BindingAction[] = [
   A('cameraChase', 'Camera: chase', 'Camera and views', 'Digit1'),
   A('cameraCockpit', 'Camera: cockpit', 'Camera and views', 'Digit2'),
   A('cameraFree', 'Camera: free', 'Camera and views', 'Digit3'),
+  A('cameraEngine', 'Camera: engine', 'Camera and views', 'Digit4'),
+  A('cameraWing', 'Camera: wing', 'Camera and views', 'Digit5'),
   A('toggleHud', 'Show / hide the HUD', 'Camera and views', 'KeyH'),
   A('toggleInstruments', 'Show / hide the instruments', 'Camera and views', 'KeyI'),
   A('map', 'World map', 'Camera and views', 'KeyM'),

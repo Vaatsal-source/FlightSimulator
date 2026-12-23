@@ -6,7 +6,7 @@
 
 import { fxBus } from '../state/fxBus'
 import { getAudioContext } from './context'
-import { SoundEventDetector, groundGain, sampleLevels, soundLevels, spooldownSlice, type AudioFrame, type SoundEvent } from './soundModel'
+import { SoundEventDetector, groundGain, sampleLevels, soundLevels, type AudioFrame, type SoundEvent } from './soundModel'
 
 interface Loop {
   src: AudioBufferSourceNode
@@ -33,12 +33,9 @@ interface Graph {
   rainGain: GainNode
   /** Recorded engine loops (public/audio): null until loaded, and they stay null if the files are absent (the synthesised sound is used). */
   power: Loop | null
-  roar: Loop | null
   /** The engine on the ground (standing and taxiing), a loop. */
   ground: Loop | null
   /** Recorded one-shots. */
-  spooldown: AudioBuffer | null
-  touchdown: AudioBuffer | null
   start: AudioBuffer | null
   startFighter: AudioBuffer | null
   gear: AudioBuffer | null
@@ -175,10 +172,7 @@ function build(ctx: AudioContext): Graph {
     afterburnerGain,
     rainGain,
     power: null,
-    roar: null,
     ground: null,
-    spooldown: null,
-    touchdown: null,
     start: null,
     startFighter: null,
     gear: null,
@@ -258,9 +252,6 @@ function loadSamples(g: Graph): void {
   void loadBuffer(g.ctx, SAMPLE.gear).then((b) => (g.gear = b))
   void loadBuffer(g.ctx, SAMPLE.down).then((b) => (g.down = b))
   void loadBuffer(g.ctx, SAMPLE.landing).then((b) => (g.landing = b))
-  void loadBuffer(g.ctx, 'jet-roar').then((b) => b && (g.roar = startLoop(g, b)))
-  void loadBuffer(g.ctx, 'engine-spooldown').then((b) => (g.spooldown = b))
-  void loadBuffer(g.ctx, 'touchdown-roar').then((b) => (g.touchdown = b))
 }
 
 /** Play part of a recorded one-shot once, from `offset` for `duration` seconds, with short fades so the cut is clean. */
@@ -346,25 +337,20 @@ function tone(g: Graph, type: OscillatorType, from: number, to: number, gain: nu
   osc.stop(t + duration + 0.05)
 }
 
-function play(g: Graph, e: SoundEvent): void {
+function play(g: Graph, e: SoundEvent, jet: boolean): void {
   switch (e.type) {
     case 'throttle':
-      noiseBurst(g, 'bandpass', 2600, 0.15, 0.04)
+      // The click of the throttle detents and the flap motor are synthesised: only the piston aircraft (which have no recordings) have them.
+      if (!jet) noiseBurst(g, 'bandpass', 2600, 0.15, 0.04)
       break
     case 'flaps':
-      // Electric flap motor whine.
-      tone(g, 'sawtooth', 160, 210, 0.06, 1.2)
+      if (!jet) tone(g, 'sawtooth', 160, 210, 0.06, 1.2)
       break
-    case 'throttleCut': {
-      // The recorded wind-down, once, the part of it that matches how far the throttle came back.
-      const slice = g.spooldown ? spooldownSlice(e.from, e.to) : null
-      if (g.spooldown && slice) playSlice(g, g.spooldown, slice.offset, slice.duration, slice.gain)
+    case 'throttleCut':
       break
-    }
     case 'engineStop':
       // Shut down on the ground: the engine powers down (the recording of that, when there is one).
       if (g.down) playBuffer(g, g.down, 0.8)
-      else if (g.spooldown) playBuffer(g, g.spooldown, 0.7)
       break
     case 'engineStart': {
       const buf = e.fighter ? g.startFighter ?? g.start : g.start
@@ -377,12 +363,13 @@ function play(g: Graph, e: SoundEvent): void {
       break
     case 'touchdown': {
       const firm = Math.min(1, e.sink / 3)
-      // The recorded touchdown: the thump and the roar of the roll-out, louder for a firmer landing at speed.
-      if (g.touchdown && e.groundSpeed > 20) playBuffer(g, g.touchdown, Math.min(0.9, 0.3 + 0.3 * firm + e.groundSpeed / 250), 0.9 + Math.min(0.25, e.groundSpeed / 400))
       // The landing recording: the roar of the roll-out after the thump.
       if (g.landing && e.groundSpeed > 25) playSlice(g, g.landing, SAMPLE.landingPlay[0], SAMPLE.landingPlay[1], Math.min(0.8, 0.3 + e.groundSpeed / 220), 3)
-      tone(g, 'sine', 90, 40, 0.25 + 0.5 * firm, 0.3)
-      if (e.groundSpeed > 15) noiseBurst(g, 'bandpass', 1800, 0.12 + 0.2 * firm, 0.35)
+      // The synthesised thump is for the piston aircraft; a jet has the landing recording.
+      if (!jet) {
+        tone(g, 'sine', 90, 40, 0.25 + 0.5 * firm, 0.3)
+        if (e.groundSpeed > 15) noiseBurst(g, 'bandpass', 1800, 0.12 + 0.2 * firm, 0.35)
+      }
       break
     }
     case 'step':
@@ -427,6 +414,9 @@ export class FlightAudio {
     const g = this.graph
     const t = ctx.currentTime
     const lv = soundLevels(frame)
+    // A jet is heard only from the recordings (the engine in the air, on the ground, the start, the shutdown, the gear, the landing). The synthesised engine, whine,
+    // roar, afterburner and tyre rumble are for the piston aircraft, which have no recordings.
+    const jet = frame.engineKind !== 'piston'
 
     g.master.gain.setTargetAtTime(frame.frozen ? 0 : this.volume, t, 0.08)
     g.engineOscs[0].frequency.setTargetAtTime(lv.engineFreq, t, SMOOTH)
@@ -435,8 +425,9 @@ export class FlightAudio {
     g.engineFilter.frequency.setTargetAtTime(lv.engineCutoff, t, SMOOTH)
     g.engineGain.gain.setTargetAtTime(lv.engineGain, t, SMOOTH)
     g.windFilter.frequency.setTargetAtTime(lv.windFreq, t, SMOOTH)
-    g.windGain.gain.setTargetAtTime(lv.windGain, t, 0.15)
-    g.rollGain.gain.setTargetAtTime(lv.rollGain, t, SMOOTH)
+    // The wind noise is synthesised too: a jet has none of it, only its recordings.
+    g.windGain.gain.setTargetAtTime(jet ? 0 : lv.windGain, t, 0.15)
+    g.rollGain.gain.setTargetAtTime(jet ? 0 : lv.rollGain, t, SMOOTH)
     g.hornGain.gain.setTargetAtTime(lv.hornOn ? 0.06 : 0, t, 0.02)
     g.whineOsc.frequency.setTargetAtTime(lv.whineFreq, t, 0.15)
     // With the recorded engine loaded, the synthesised jet steps back (a trace of the whine stays); the piston trainer keeps its own.
@@ -451,14 +442,9 @@ export class FlightAudio {
       g.power.gain.gain.setTargetAtTime(sm.powerGain * airMix * live, t, 0.25)
       g.power.filter?.frequency.setTargetAtTime(sm.powerCutoff, t, 0.25)
     }
-    if (g.roar) {
-      g.roar.src.playbackRate.setTargetAtTime(sm.roarRate, t, 0.3)
-      g.roar.gain.gain.setTargetAtTime(sm.roarGain * live, t, sm.roarGain > 0 ? 0.12 : 0.5)
-    }
-    g.whineGain.gain.setTargetAtTime(lv.whineGain * (recorded ? 0.3 : 1), t, 0.15)
-    g.roarGain.gain.setTargetAtTime(lv.roarGain * (recorded ? 0.15 : 1), t, 0.2)
-    // The afterburner lights with a thump and fades out slowly.
-    g.afterburnerGain.gain.setTargetAtTime(lv.afterburnerGain * (g.roar ? 0.25 : 1), t, lv.afterburnerGain > 0 ? 0.08 : 0.4)
+    g.whineGain.gain.setTargetAtTime(jet ? 0 : lv.whineGain * (recorded ? 0.3 : 1), t, 0.15)
+    g.roarGain.gain.setTargetAtTime(jet ? 0 : lv.roarGain * (recorded ? 0.15 : 1), t, 0.2)
+    g.afterburnerGain.gain.setTargetAtTime(jet ? 0 : lv.afterburnerGain, t, lv.afterburnerGain > 0 ? 0.08 : 0.4)
 
     // Rain, and the thunder that is due (the strike was seen a few seconds ago; sound takes its time).
     g.rainGain.gain.setTargetAtTime(frame.frozen ? 0 : fxBus.rain * (0.06 + 0.1 * Math.min(1, frame.airspeed / 120)), t, 0.4)
@@ -472,7 +458,7 @@ export class FlightAudio {
       }
     }
 
-    if (!frame.frozen) for (const e of events) play(g, e)
+    if (!frame.frozen) for (const e of events) play(g, e, jet)
   }
 
   dispose(): void {

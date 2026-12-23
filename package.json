@@ -1,5 +1,5 @@
 {
-  "name": "flysim",
+  "name": "skybound",
   "private": true,
   "version": "0.1.0",
   "description": "Flight simulator that runs in the browser",

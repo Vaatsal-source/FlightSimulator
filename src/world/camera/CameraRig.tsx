@@ -8,12 +8,14 @@ import type { AircraftRenderState, TerrainSampler } from '../../simulation/types
 import { fxBus } from '../../state/fxBus'
 import { playFlyby } from '../../audio/combatSounds'
 import { useGameStore } from '../../state/gameStore'
+import { useMultiplayerStore } from '../../state/multiplayerStore'
 import type { Flyby } from '../remote/Flyby'
 import { getTelemetry } from '../../state/telemetry'
 import { hasModelledDeck } from '../cockpit/heavyModel'
+import { bodyView, type BodyView } from './bodyViews'
 import { HeadMotion, LOOK_PITCH_MAX, LOOK_PITCH_MIN, LOOK_YAW_LIMIT } from '../cockpit/headMotion'
 
-const FOV: Record<CameraMode, number> = { chase: 62, cockpit: 72, free: 60 }
+const FOV: Record<CameraMode, number> = { chase: 62, cockpit: 72, free: 60, engine: 52, wing: 68 }
 const MIN_ABOVE_GROUND = 2
 /** How much of the catalogue's chase distance and height is used. */
 const CHASE_CLOSER = 0.68
@@ -27,7 +29,7 @@ const ORBIT_MAX_K = 6
 const ORBIT_START_K = 3
 const FAR_PLANE = 60000
 /** The view widens with speed (degrees at full speed), which is most of what makes a fast aircraft feel fast. */
-const SPEED_FOV: Record<CameraMode, number> = { chase: 6, cockpit: 9, free: 0 }
+const SPEED_FOV: Record<CameraMode, number> = { chase: 6, cockpit: 9, free: 0, engine: 0, wing: 0 }
 const SPEED_FOV_FROM = 70
 const SPEED_FOV_TO = 330
 
@@ -40,12 +42,18 @@ const _look = new Vector3()
 const _eye = new Vector3()
 const _headEuler = new Euler(0, 0, 0, 'YXZ')
 const _headQ = new Quaternion()
+const _eyeW = new Vector3()
+/** The body-fixed views of the aircraft and mode last asked for. */
+const bodyViewCache: { key: string; view: BodyView | null } = { key: '', view: null }
 
 interface RigState {
   /** Cockpit: the pilot's head (sag, bumps, look) and where a drag asks it to look. */
   head: HeadMotion
   lookYaw: number
   lookPitch: number
+  /** The look of the engine and wing views, eased towards the drag. */
+  viewYaw: number
+  viewPitch: number
   teleportId: number
   aircraftId: AircraftId | null
   mode: CameraMode | null
@@ -89,6 +97,8 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     head: new HeadMotion(),
     lookYaw: 0,
     lookPitch: 0,
+    viewYaw: 0,
+    viewPitch: 0,
     teleportId: Number.NaN,
     aircraftId: null,
     mode: null,
@@ -110,6 +120,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
   // Free-look pointer controls.
   useEffect(() => {
     if (mode === 'chase') return
+    const looksFromBody = mode === 'cockpit' || mode === 'engine' || mode === 'wing'
     const el = gl.domElement
     let dragging = false
     let lastX = 0
@@ -128,7 +139,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       if (!dragging) return
       const r = rig.current
       const k = 0.005 * sens.current
-      if (mode === 'cockpit') {
+      if (looksFromBody) {
         // Look where you drag; the head returns to centre on release.
         r.lookYaw = Math.max(-LOOK_YAW_LIMIT, Math.min(LOOK_YAW_LIMIT, r.lookYaw + (e.clientX - lastX) * k))
         r.lookPitch = Math.max(LOOK_PITCH_MIN, Math.min(LOOK_PITCH_MAX, r.lookPitch - (e.clientY - lastY) * k))
@@ -149,7 +160,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       }
     }
     const wheel = (e: WheelEvent) => {
-      if (mode === 'cockpit') return
+      if (looksFromBody) return
       e.preventDefault()
       const r = rig.current
       r.dist = Math.max(limits.current.min, Math.min(limits.current.max, r.dist * Math.exp(e.deltaY * 0.001)))
@@ -157,7 +168,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     // For the dev harness: point the head from a script.
     if (import.meta.env.DEV) (window as unknown as { __flysimLook?: (yaw: number, pitch: number) => void }).__flysimLook = (yaw, pitch) => void Object.assign(rig.current, { lookYaw: yaw, lookPitch: pitch })
     const recentre = () => {
-      if (mode !== 'cockpit') return
+      if (!looksFromBody) return
       rig.current.lookYaw = 0
       rig.current.lookPitch = 0
     }
@@ -189,8 +200,10 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     const info = getAircraft(rs.aircraftId)
     const length = info.geometry.length
     // The chase camera sits closer to the aircraft than the catalogue's distance (which was set for a wide view).
-    const chaseDistance = info.camera.chaseDistance * CHASE_CLOSER
-    const chaseHeight = info.camera.chaseHeight * CHASE_CLOSER
+    // A dogfight keeps the original, farther chase view (to see the enemy), everything else the closer one.
+    const closer = (useMultiplayerStore.getState().mode === 'dogfight' && useMultiplayerStore.getState().status !== 'idle') ? 1 : CHASE_CLOSER
+    const chaseDistance = info.camera.chaseDistance * closer
+    const chaseHeight = info.camera.chaseHeight * closer
     // A glider's wings are much longer than its body: size the orbit by whichever is bigger.
     const size = Math.max(length, info.geometry.wingspan * 0.8)
     limits.current.min = ORBIT_MIN_K * size
@@ -272,6 +285,33 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       // Looking right is a turn about -Y in the body frame.
       _headEuler.set(r.head.pitch, -r.head.yaw, 0)
       camera.quaternion.copy(_q).multiply(_headQ.setFromEuler(_headEuler))
+    } else if (mode === 'engine' || mode === 'wing') {
+      // Riding on the body: fixed to the aircraft, with the mouse to look round from there.
+      if (snap) {
+        r.lookYaw = 0
+        r.lookPitch = 0
+        r.viewYaw = 0
+        r.viewPitch = 0
+      }
+      const key = `${rs.aircraftId}:${mode}`
+      if (bodyViewCache.key !== key) {
+        bodyViewCache.key = key
+        bodyViewCache.view = bodyView(mode, info)
+      }
+      const view = bodyViewCache.view as BodyView
+      const k = 1 - Math.exp(-8 * dt)
+      r.viewYaw += (r.lookYaw - r.viewYaw) * k
+      r.viewPitch += (r.lookPitch - r.viewPitch) * k
+      _q.set(rs.orientation.x, rs.orientation.y, rs.orientation.z, rs.orientation.w)
+      _eye.copy(view.position).applyQuaternion(_q)
+      camera.position.set(p.x + _eye.x, p.y + _eye.y, p.z + _eye.z)
+      // Look at the target with the aircraft's own up (so the view banks with it), then turn the head by the mouse.
+      _look.copy(view.target).applyQuaternion(_q).add(_eyeW.set(p.x, p.y, p.z))
+      camera.up.set(0, 1, 0).applyQuaternion(_q)
+      camera.lookAt(_look)
+      camera.up.set(0, 1, 0)
+      _headEuler.set(r.viewPitch, -r.viewYaw, 0)
+      camera.quaternion.multiply(_headQ.setFromEuler(_headEuler))
     } else if (mode === 'chase') {
       // Desired swing offset: behind (mostly along the heading, a little along the
       // actual nose direction) and above.

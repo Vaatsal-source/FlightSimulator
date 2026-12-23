@@ -141,7 +141,8 @@
   border-radius: var(--radius);
   font-size: 0.8rem;
 }
-.hud-left { left: 12px; }
+.hud-leftcol { position: absolute; top: 140px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+.hud-leftcol .hud-box { position: static; }
 .hud-label { font-size: 0.65rem; letter-spacing: 0.12em; opacity: 0.7; }
 .hud-big { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
 .hud-row { display: flex; justify-content: space-between; gap: 12px; }
@@ -206,6 +207,9 @@
 .with-instruments .hud-rightcol { bottom: 190px; }
 .with-radar .hud-rightcol { bottom: 206px; }
 .hud-rightcol .hud-box { position: static; }
+/* The airspeed box with the crew's buttons right under it, so they can never overlap. */
+.hud-leftcol { position: absolute; top: 140px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hud-leftcol .hud-box { position: static; }
 .hud-navgroup { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .hud-minimap {
   width: 140px;
@@ -359,7 +363,7 @@
 .landing-coach {
   position: absolute;
   left: 12px;
-  top: max(250px, 40%);
+  top: max(372px, 40%);
   width: min(300px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;
@@ -459,5 +463,3 @@
 .drop-button { pointer-events: auto; margin-top: 6px; padding: 7px 12px; width: 100%; border-radius: var(--radius); border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(40, 50, 66, 0.8); color: var(--text-dim); font-weight: 700; cursor: pointer; }
 .drop-button.ready { background: #2f9e5a; color: #fff; border-color: #7dffb0; animation: drop-pulse 0.9s ease-in-out infinite alternate; }
 @keyframes drop-pulse { from { box-shadow: 0 0 0 rgba(125, 255, 176, 0); } to { box-shadow: 0 0 14px rgba(125, 255, 176, 0.8); } }
-.with-cabin .hud-rightcol { top: 48px; }
-.with-cabin.with-instruments .hud-rightcol { bottom: 152px; }

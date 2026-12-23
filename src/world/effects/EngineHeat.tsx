@@ -4,6 +4,7 @@ import { CylinderGeometry, FramebufferTexture, Group, Mesh, Quaternion, ShaderMa
 import { getAircraft } from '../../config/aircraftCatalog'
 import type { AircraftRenderState } from '../../simulation/types'
 import { getTelemetry } from '../../state/telemetry'
+import { useGameStore } from '../../state/gameStore'
 
 /**
  * The hot air behind a running engine, as a real distortion: the plume is a cone that, as it is drawn, takes a copy of the picture drawn so far and
@@ -43,20 +44,20 @@ const FRAG = /* glsl */ `
   }
   void main() {
     #include <logdepthbuf_fragment>
-    float along = vUv.y; // 0 at the nozzle, 1 at the far end
+    float along = 1.0 - vUv.y; // 0 at the nozzle, 1 at the far end
     // The middle of the cone, seen from the camera, is denser than its edge.
     float core = pow(clamp(abs(dot(normalize(vNormalV), normalize(vViewDir))), 0.0, 1.0), 0.8);
-    float fade = pow(1.0 - along, 1.2) * smoothstep(0.0, 0.05, along);
+    float fade = pow(1.0 - along, 1.6) * smoothstep(0.0, 0.08, along);
     float mask = clamp(core * fade * uPower, 0.0, 1.0);
     vec2 q = gl_FragCoord.xy / uRes;
     vec2 flow = vec2(uTime * 0.6, -uTime * 3.2);
-    float n1 = noise(vec2(vUv.x * 11.0, along * 8.0) + flow);
-    float n2 = noise(vec2(vUv.x * 27.0, along * 19.0) + flow * 1.7);
-    vec2 off = (vec2(n1, n2) - 0.5) * 0.075 * mask * (0.6 + along);
+    float n1 = noise(vec2(vUv.x * 6.0, along * 7.0) + flow);
+    float n2 = noise(vec2(vUv.x * 12.0, along * 13.0) + flow * 1.7);
+    vec2 off = (vec2(n1, n2) - 0.5) * 0.03 * mask * (0.5 + along * 0.5);
     vec3 col = texture2D(uScene, clamp(q + off, vec2(0.001), vec2(0.999))).rgb;
-    float glow = pow(1.0 - along, 3.0) * core * uPower * 0.18;
+    float glow = pow(1.0 - along, 3.0) * core * uPower * 0.3;
     col += vec3(1.0, 0.72, 0.45) * glow * (0.6 + 0.4 * n1);
-    gl_FragColor = vec4(col, clamp(mask * 1.4, 0.0, 1.0));
+    gl_FragColor = vec4(col, clamp(mask * 1.2, 0.0, 1.0));
   }
 `
 
@@ -78,12 +79,12 @@ export function EngineHeat({ renderState }: { renderState: AircraftRenderState }
     const points = exhausts(id)
     if (points.length === 0 || getAircraft(id).engineKind === 'piston') return null
     const group = new Group()
-    // A cone along +z (aft): narrow at the nozzle, wide at the far end.
-    const length = 12
-    const geo = new CylinderGeometry(2.1, 0.45, length, 24, 1, true)
+    // A cone along +z (aft): narrow at the nozzle (the top of the cylinder, which has v = 1), wide at the far end.
+    const length = 8
+    const geo = new CylinderGeometry(0.55, 1.5, length, 24, 1, true)
     geo.rotateX(-Math.PI / 2)
     geo.translate(0, 0, length / 2)
-    const state: { tex: FramebufferTexture | null } = { tex: null }
+    const state: { tex: FramebufferTexture | null; frame: number } = { tex: null, frame: -1 }
     const mats: ShaderMaterial[] = []
     const meshes = points.map((p, i) => {
       const mat = new ShaderMaterial({
@@ -112,6 +113,9 @@ export function EngineHeat({ renderState }: { renderState: AircraftRenderState }
             mm.uniforms.uRes.value.set(w, h)
           }
         }
+        // One copy a frame is enough for both plumes.
+        if (state.frame === renderer.info.render.frame) return
+        state.frame = renderer.info.render.frame
         renderer.copyFramebufferToTexture(state.tex)
       }
       void i
@@ -134,9 +138,13 @@ export function EngineHeat({ renderState }: { renderState: AircraftRenderState }
   useFrame(({ clock }) => {
     if (!res) return
     const t = getTelemetry()
-    // Visible with the engines running at the gate and on the ground at low speed; it thins out in the air (the wind carries it away).
-    const power = t.engineRunning ? (0.35 + 0.65 * Math.max(0, Math.min(1, t.n1))) * (t.onGround ? 1 - Math.min(1, t.airspeed / 70) : 0) : 0
-    res.group.visible = power > 0.03
+    // Always there while the engines run: strongest at the gate, thinning a little as the aircraft speeds up, and in the air a longer, steadier streak.
+    const spool = 0.35 + 0.65 * Math.max(0, Math.min(1, t.n1))
+    const power = t.engineRunning ? spool * (t.onGround ? 1 - 0.35 * Math.min(1, t.airspeed / 70) : 0.7) : 0
+    const stretch = 1 + Math.min(1.2, t.airspeed / 120)
+    for (const m of res.meshes) m.scale.z = stretch
+    // Not from the cockpit: the own aircraft's plume is behind the eye, and drawing it costs a copy of the whole picture every frame.
+    res.group.visible = power > 0.03 && useGameStore.getState().cameraMode !== 'cockpit'
     if (!res.group.visible) return
     _q.set(renderState.orientation.x, renderState.orientation.y, renderState.orientation.z, renderState.orientation.w)
     res.group.quaternion.copy(_q)

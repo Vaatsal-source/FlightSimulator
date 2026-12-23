@@ -258,22 +258,3 @@ export function GroundOpsPanel() {
     </aside>
   )
 }
-
-/** The battery, beacon and seat-belt switches for the whole flight, for the chase and free views (the 3D cockpit has them on its glare-shield). */
-export function CabinSwitches({ corner = false }: { corner?: boolean }) {
-  const t = useTelemetry()
-  // In the guided departure the switches are pressed on the flight deck itself.
-  const guided = useProcedure((s) => s.enabled && s.proc !== null)
-  const { battery, beacon, seatbelt } = t.cabin
-  const lit = { battery, beacon, seatbelt }
-  if (guided) return null
-  return (
-    <div className={`cabin-switches${corner ? " corner" : ""}`} role="group" aria-label="Cabin switches">
-      {(['battery', 'beacon', 'seatbelt'] as const).map((n) => (
-        <button key={n} type="button" className={lit[n] ? 'on' : ''} aria-pressed={lit[n]} onClick={(e) => send({ type: 'switch', name: n }, e)}>
-          {SWITCH_LABEL[n]}
-        </button>
-      ))}
-    </div>
-  )
-}

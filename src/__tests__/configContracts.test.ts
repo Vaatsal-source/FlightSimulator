@@ -158,7 +158,7 @@ describe('game modes', () => {
   })
 
   it('camera mode order matches the 1/2/3 key bindings', () => {
-    expect([...CAMERA_MODES]).toEqual(['chase', 'cockpit', 'free'])
+    expect([...CAMERA_MODES]).toEqual(['chase', 'cockpit', 'free', 'engine', 'wing'])
   })
 })
 

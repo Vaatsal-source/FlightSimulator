@@ -95,6 +95,8 @@ export function attachGripenModel(parent: Group, envMap: Texture | null, isDispo
   const own: Material[] = []
   const geos: { dispose(): void }[] = []
   let last = -Infinity
+  let pending = 0
+  let cursor = 0
   void load().then((template) => {
     if (!template || isDisposed()) return
     const g = new Group()
@@ -172,11 +174,16 @@ export function attachGripenModel(parent: Group, envMap: Texture | null, isDispo
   })
   return {
     update(ps) {
+      // The screens (and the HUD) are redrawn two a frame in turn, ten times a second at most, so their canvas draws and texture uploads never land in one frame.
       const now = performance.now()
-      if (now - last < REDRAW_MS) return
-      last = now
-      for (const sc of live) {
-        if (!sc.ctx) continue
+      if (pending === 0 && now - last >= REDRAW_MS) {
+        last = now
+        pending = live.length
+        cursor = 0
+      }
+      for (let n = 0; n < 2 && pending > 0; n++, pending--) {
+        const sc = live[cursor++]
+        if (!sc?.ctx) continue
         sc.ctx.save()
         sc.draw(sc.ctx, sc.w, sc.h, ps)
         sc.ctx.restore()

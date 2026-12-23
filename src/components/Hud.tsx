@@ -1,5 +1,4 @@
 import { hasPanelDeck } from '../world/cockpit/heavyModel'
-import { CabinSwitches } from './GroundOpsPanel'
 import { getAircraft } from '../config/aircraftCatalog'
 import { getAircraftConfig } from '../config/aircraft'
 import { CAMERA_MODES, type CameraMode, type ChallengeProgress } from '../game/types'
@@ -16,9 +15,10 @@ import { formatAltitude, formatDistance, formatSpeed, formatTime, formatVertical
 import { Minimap } from './Minimap'
 import { ScoreChip } from './MultiplayerHud'
 import { LandingCoach } from './LandingCoach'
+import { CrewControls } from './DeparturePanel'
 import './Hud.css'
 
-const CAMERA_LABEL: Record<CameraMode, string> = { chase: 'Chase', cockpit: 'Cockpit', free: 'Free' }
+const CAMERA_LABEL: Record<CameraMode, string> = { chase: 'Chase', cockpit: 'Cockpit', free: 'Free', engine: 'Engine', wing: 'Wing' }
 
 const norm360 = (d: number): number => (((Number.isFinite(d) ? d : 0) % 360) + 360) % 360
 const FLAP_DETENTS = ['UP', '1', '2', 'FULL']
@@ -98,7 +98,6 @@ export function Hud() {
   const c = lesson ? null : t.challenge
   const nav = t.nav
   const lowAgl = t.heightAboveGround < 300 && !t.onGround
-  const heavy = hasPanelDeck(t.aircraftId)
   const isJet = getAircraft(t.aircraftId).engineKind !== 'piston'
   const gear = gearState(t.gearPosition, t.heightAboveGround < 300 && !t.onGround && t.verticalSpeed < 0)
   // Airliners have a spoiler lever with notches (V out, Shift+V in): a row of its own, with how far out they are.
@@ -106,8 +105,7 @@ export function Hud() {
   const flapsLabel = `${flapDetent(t.flaps)} (${Math.round(t.flapsDeg)}°)`
 
   return (
-    <div className={`hud${heavy ? ' with-cabin' : ''}${showInstruments ? ' with-instruments' : ''}${radarUp ? ' with-radar' : ''}`} data-testid="hud">
-      {heavy && <CabinSwitches corner />}
+    <div className={`hud${showInstruments ? ' with-instruments' : ''}${radarUp ? ' with-radar' : ''}`} data-testid="hud">
       <div className="hud-top">
         <div className="hud-camera" role="group" aria-label="Camera mode">
           {CAMERA_MODES.map((m) => (
@@ -302,6 +300,7 @@ export function Hud() {
 
       {nav.approach && <ApproachIndicator approach={nav.approach} units={units} assisting={assist !== null} goingAround={assist?.goingAround ?? false} assistAvailable={autopilotAllowed} />}
 
+      <div className="hud-leftcol">
       <div className="hud-box hud-left">
         <div className="hud-label">AIRSPEED</div>
         <div className="hud-big" data-testid="hud-airspeed">
@@ -319,6 +318,8 @@ export function Hud() {
           <span>G</span>
           <span>{t.gForce.toFixed(1)}</span>
         </div>
+      </div>
+      <CrewControls approach />
       </div>
 
       {/* Multiplayer only (renders nothing offline): your score, below the airspeed box. */}

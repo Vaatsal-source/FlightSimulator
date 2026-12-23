@@ -44,9 +44,9 @@
 .mp-panel {
   position: absolute;
   left: 12px;
-  top: 259px;
+  top: 372px;
   width: 220px;
-  max-height: calc(100% - 259px - 188px);
+  max-height: calc(100% - 372px - 188px);
   overflow-y: auto;
   box-sizing: border-box;
   padding: 10px 12px;

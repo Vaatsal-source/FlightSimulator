@@ -5,9 +5,6 @@ Built by `scripts/prepare-audio.mjs` from three Freesound recordings (kept in `a
 | File | Used for | Source | Licence |
 | --- | --- | --- | --- |
 | `jet-power.wav` | the engine running (loop), pitched and levelled from idle to full power | same | CC0 |
-| `engine-spooldown.wav` | engine winding down: once per throttle cut (the slice that matches the cut), and on shutdown | same | CC0 |
-| `jet-roar.wav` | cabin roar at take-off power and in afterburner (loop) | "plane-takeoff.wav" by xserra, https://freesound.org/people/xserra/sounds/54955/ | CC BY 4.0 (credit required) |
-| `touchdown-roar.wav` | touchdown thump and roll-out roar | "Landing_ATR_72_1.WAV" by pmedig, https://freesound.org/people/pmedig/sounds/166417/ | CC BY 4.0 (credit required) |
 
 All are shortened, mixed to mono and resampled to 32 kHz. If a file is missing the game falls back to its synthesised sound.
 
@@ -24,3 +21,6 @@ Supplied with the project (their sources and licences were not recorded with the
 | `freesound_community-jet-engine-powering-down-101014.mp3` | the engine shutting down |
 | `arunangshubanerjee-cockpit-sound-of-landing-gear-deployment-aviation-audio-328162.mp3` | the landing gear moving, up or down |
 | `freesound_community-plane-landing-23118.mp3` | the roll-out after touchdown |
+
+
+The older recordings (cabin roar, touchdown roar and the throttle wind-down) are no longer used: a jet is heard only from the recordings above. `jet-power.wav` stays as the fallback of the in-air loop. The piston aircraft have no recordings and keep their synthesised engine.

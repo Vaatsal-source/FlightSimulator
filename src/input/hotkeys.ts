@@ -12,7 +12,7 @@ import { dropFlares, fireMissile, holdEject, inMultiplayer, setFiring, useMultip
 import type { CameraMode } from '../game/types'
 import { isBound } from './bindings'
 
-const CAMERA_ACTIONS: readonly (readonly [string, CameraMode])[] = [['cameraChase', 'chase'], ['cameraCockpit', 'cockpit'], ['cameraFree', 'free']]
+const CAMERA_ACTIONS: readonly (readonly [string, CameraMode])[] = [['cameraChase', 'chase'], ['cameraCockpit', 'cockpit'], ['cameraFree', 'free'], ['cameraEngine', 'engine'], ['cameraWing', 'wing']]
 const AUTOPILOT_ACTIONS = ['autoTakeoff', 'autoNav', 'autoland', 'landingAssist'] as const
 
 function isTextInput(target: EventTarget | null): boolean {

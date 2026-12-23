@@ -13,14 +13,12 @@ import { ZoneWarning } from './ZoneWarning'
 import { ForfeitTask, FreeJobs } from './FreeJobs'
 import { AutopilotPanel } from './AutopilotPanel'
 import { SocialToast } from './Social'
-import { CabinSwitches } from './GroundOpsPanel'
-import { cockpitSpecFor } from '../world/cockpit/cockpitSpec'
 import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
 import { switchWorld } from '../state/worldSwitch'
 import { watchArenaExit } from '../state/arenaExit'
-import { isFighter, isMilitary } from '../config/aircraftCatalog'
+import { isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
 import { FlightSchool } from './FlightSchool'
@@ -35,8 +33,9 @@ import { SpeedVignette } from './SpeedVignette'
 import { MultiplayerHud } from './MultiplayerHud'
 import { DogfightRadar } from './DogfightRadar'
 import { LockReticle, LockWarning } from './LockWarning'
+import { useCrewVoice } from '../audio/crewVoice'
 import { useProcedure, type LabelMode } from '../state/procedureStore'
-import { ControlLabelLayer, CrewCaption, DepartureDriver, DeparturePanel, HotspotTip } from './DeparturePanel'
+import { ControlLabelLayer, CrewCaption, DepartureDriver, FlightCrewDriver, DeparturePanel, HotspotTip } from './DeparturePanel'
 import { BattleVerdict } from './BattleVerdict'
 import { CombatFeedback } from './CombatFeedback'
 import { MultiplayerLobby } from './MultiplayerLobby'
@@ -375,6 +374,7 @@ const UNITS: readonly Units[] = ['imperial', 'metric']
 /** Every setting and the reset buttons, shared by the Settings page (main menu) and the pop-up in the pause menu. */
 function SettingsFields() {
   const labelMode = useProcedure((s) => s.labelMode)
+  const crewMuted = useCrewVoice((s) => s.muted)
   const settings = useGameStore((s) => s.settings)
   const updateSettings = useGameStore((s) => s.updateSettings)
   const resetSettings = useGameStore((s) => s.resetSettings)
@@ -457,6 +457,10 @@ function SettingsFields() {
             onChange={(defaultCamera) => updateSettings({ defaultCamera })}
           />
         </Field>
+        <label className="check">
+          <input type="checkbox" checked={!crewMuted} onChange={(e) => useCrewVoice.getState().setMuted(!e.target.checked)} />
+          Crew voices (first officer, second officer, ground control, cabin crew)
+        </label>
         <label className="check">
           Cockpit labels
           <select value={labelMode} onChange={(e) => useProcedure.getState().setLabelMode(e.target.value as LabelMode)}>
@@ -658,7 +662,6 @@ export function GameUI() {
   // The dogfight (online or against the AI) is about the fight: no airport tasks.
   const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && (s.status === 'inSky' || s.status === 'reconnecting'))
   // Career missions are flown by hand: no autopilot panel.
-  const aircraftId = useGameStore((s) => s.aircraftId)
   // Career missions and races, and every online mode (free flight, races, dogfights): flown by hand.
   const inMission = useGameStore((s) => s.mode === 'job' && (!!s.job?.mission || !!s.job?.race))
   // The online race is about the pylons: no airport tasks (ground operations, ATC, jobs).
@@ -688,7 +691,6 @@ export function GameUI() {
           <SpeedVignette />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
-          {showHud && cockpitSpecFor(aircraftId).style === 'airliner' && !isFighter(aircraftId) && !hasPanelDeck(aircraftId) && <CabinSwitches />}
           {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotUnlessAtStand />}
           {showInstruments && <InstrumentPanel />}
           {!inOnlineRace && !inDominationSky && <GroundOpsPanel />}
@@ -705,6 +707,7 @@ export function GameUI() {
           {mode === 'freeFlight' && !IS_WAR_WORLD && !inDogfight && !inOnlineRace && <FreeJobs />}
           {online && <MultiplayerHud />}
           {!inOnlineRace && !inDominationSky && <DepartureDriver />}
+          {!inOnlineRace && !inDominationSky && <FlightCrewDriver />}
           {!inOnlineRace && !inDominationSky && <DeparturePanel />}
           <HotspotTip />
           <CrewCaption />

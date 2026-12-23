@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ROLE_NAME, say, useCrewVoice } from '../audio/crewVoice'
-import { hasBoeingCockpit } from '../world/cockpit/heavyModel'
+import { hasBoeingCockpit, hasHeavyCockpit } from '../world/cockpit/heavyModel'
+import { FlightCrew } from '../game/flightCrew'
+import { runwayLandedOn } from '../game/runwayLanding'
+import { nearestAirport } from '../game/airportGeometry'
+import { useApproach } from '../state/approachStore'
 import { useGameStore } from '../state/gameStore'
 import { HOTSPOT_LABEL, isEmergency } from '../game/departureProcedure'
 import { registerLabelLayer } from './controlLabelLayer'
@@ -33,27 +37,21 @@ export function DepartureDriver() {
   const atc = useTelemetry().ground?.atc ?? ''
   const lastAtc = useRef('')
 
-  // One procedure per flight and kind, kept through everything on the ground (a taxi off the route, an engine shut down, the line-up): it starts once, and
-  // it is dropped only with the flight, or when the aircraft is in the air.
+  // The procedure of a flight is kept through everything on the ground (a taxi off the route, an engine shut down, the line-up, the bridge going back): it is dropped
+  // only with the flight, or when the aircraft is in the air, and it is started again whenever there is none while one applies (so that a procedure lost
+  // by a reload of the game's code is picked up again rather than the old panel taking over for the rest of the flight).
   const flightId = useGameStore((s) => s.flightId)
-  const startedFor = useRef('')
   useEffect(() => {
     const st = useProcedure.getState()
     if (has && getTelemetry().ground?.phase === 'airborne') return void st.stop()
-    if (applies && !has) {
-      const key = `${flightId}:${applies}`
-      if (startedFor.current === key) return
-      startedFor.current = key
-      st.start(applies)
-    } else if (has && applies && applies !== haveKind) {
-      startedFor.current = `${flightId}:${applies}`
+    if (applies && !has) st.start(applies)
+    else if (has && applies && applies !== haveKind) {
       st.stop()
       st.start(applies)
     }
   }, [applies, has, haveKind, flightId])
 
   useEffect(() => {
-    startedFor.current = ''
     useProcedure.getState().stop()
   }, [flightId])
 
@@ -86,6 +84,46 @@ export function DepartureDriver() {
     if (lastAtc.current !== '') say('atc', atc.replace(/^[A-Z]{3,4}\s(Ground|Tower):\s*/, '$1, '))
     lastAtc.current = atc
   }, [atc, has])
+  return null
+}
+
+/**
+ * The talk of the whole flight on every airliner and heavy transport (the first officer, the second officer, the ground controller, and the cabin crew where
+ * passengers are carried): said once a flight, from the line-up to the roll-out. The gate procedure talks the gate part of its own flights. Renders nothing.
+ */
+export function FlightCrewDriver() {
+  const flightId = useGameStore((s) => s.flightId)
+  const aircraft = useTelemetry().aircraftId
+  const crewed = hasBoeingCockpit(aircraft) || hasHeavyCockpit(aircraft)
+  const civil = hasBoeingCockpit(aircraft)
+  useEffect(() => {
+    useApproach.getState().reset()
+    if (!crewed) return
+    const crew = new FlightCrew()
+    let lastSim = -1
+    const id = window.setInterval(() => {
+      const g = useGameStore.getState()
+      const t = getTelemetry()
+      // Not while paused or on the results screen (the clock does not run), and not in a crash.
+      if (g.screen !== 'flight' || t.crashed || t.simTime === lastSim) return
+      lastSim = t.simTime
+      for (const line of crew.update({
+        simTime: t.simTime,
+        onGround: t.onGround,
+        agl: t.heightAboveGround,
+        altitude: t.altitude,
+        verticalSpeed: t.verticalSpeed,
+        groundSpeed: t.groundSpeed,
+        throttle: t.throttle,
+        engineRunning: t.engineRunning,
+        passengers: civil && (t.loading?.pax ?? 0) > 0,
+        gateFlight: t.ground !== null,
+        onRunway: runwayLandedOn(t.position.x, t.position.z, t.headingDeg) !== null,
+        approachRequested: useApproach.getState().requested,
+      })) say(line.who, line.text)
+    }, 500)
+    return () => window.clearInterval(id)
+  }, [crewed, civil, flightId])
   return null
 }
 
@@ -133,22 +171,75 @@ export function DeparturePanel() {
   )
 }
 
-/** The crew's talk, as a caption over the bottom of the picture: who speaks, and what is said. It stays a few seconds after the voice. */
+/** The crew's talk, as a caption over the bottom of the picture: who speaks, and what is said, exactly while it is said. */
 export function CrewCaption() {
-  const log = useCrewVoice((s) => s.log)
-  const last = log[log.length - 1]
-  const [shown, setShown] = useState<{ id: number } | null>(null)
-  useEffect(() => {
-    if (!last) return
-    setShown({ id: last.id })
-    const id = window.setTimeout(() => setShown((s) => (s && s.id === last.id ? null : s)), 6500)
-    return () => window.clearTimeout(id)
-  }, [last])
-  if (!last || !shown || shown.id !== last.id) return null
+  const now = useCrewVoice((s) => s.now)
+  if (!now) return null
   return (
-    <div className="crew-caption" style={style.caption} role="status" aria-live="polite">
-      <small style={{ ...style.captionWho, color: ROLE_COLOUR[last.who] }}>{ROLE_NAME[last.who]}</small>
-      <span style={style.captionText}>{last.text}</span>
+    <div className="crew-caption" key={now.id} style={style.caption} role="status" aria-live="polite">
+      <small style={{ ...style.captionWho, color: ROLE_COLOUR[now.who] }}>{ROLE_NAME[now.who]}</small>
+      <span style={style.captionText}>{now.text}</span>
+    </div>
+  )
+}
+
+/** A small button that mutes the crew's voices (and unmutes them). The captions stay. */
+export function CrewMuteButton() {
+  const muted = useCrewVoice((s) => s.muted)
+  return (
+    <button
+      type="button"
+      style={{ ...style.pill, ...(muted ? style.pillOff : null) }}
+      aria-pressed={muted}
+      title={muted ? 'Unmute the crew voices' : 'Mute the crew voices'}
+      onClick={(e) => {
+        useCrewVoice.getState().setMuted(!muted)
+        e.currentTarget.blur()
+      }}
+    >
+      <span style={style.pillIcon} aria-hidden="true">
+        {muted ? '🔇' : '🔊'}
+      </span>
+      Crew voices {muted ? 'off' : 'on'}
+    </button>
+  )
+}
+
+/** Asks the tower for the approach: airborne near an airport, in an aircraft with a crew. The landing clearance and the landing calls are only made once it has been asked for. */
+export function ApproachButton() {
+  const t = useTelemetry()
+  const requested = useApproach((s) => s.requested)
+  const crewed = hasBoeingCockpit(t.aircraftId) || hasHeavyCockpit(t.aircraftId)
+  if (!crewed || requested || t.onGround || t.crashed) return null
+  const near = nearestAirport(t.position.x, t.position.z)
+  if (near.distance > 25000) return null
+  const name = near.airport.name
+  return (
+    <button
+      type="button"
+      style={{ ...style.pill, ...style.pillAccent }}
+      title={`Ask ${name} for the approach`}
+      onClick={(e) => {
+        useApproach.getState().request()
+        say('me', `${name} Tower, requesting the approach.`)
+        say('atc', `${name} Tower, cleared for the approach. Report established on final.`)
+        e.currentTarget.blur()
+      }}
+    >
+      <span style={{ ...style.pillIcon, background: 'rgba(242,166,90,0.3)' }} aria-hidden="true">
+        🛬
+      </span>
+      Request approach
+    </button>
+  )
+}
+
+/** The crew's buttons, together. */
+export function CrewControls({ approach }: { approach: boolean }) {
+  return (
+    <div style={style.controls}>
+      {approach && <ApproachButton />}
+      <CrewMuteButton />
     </div>
   )
 }

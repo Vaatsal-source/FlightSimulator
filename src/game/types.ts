@@ -51,9 +51,10 @@ export interface LessonView {
   stepCounter: number
 }
 
-export type CameraMode = 'chase' | 'cockpit' | 'free'
+/** Chase, cockpit and free; and the two that ride on the aircraft's body: the engine view (beside an engine) and the wing view (out of the cabin windows along the wing). */
+export type CameraMode = 'chase' | 'cockpit' | 'free' | 'engine' | 'wing'
 
-export const CAMERA_MODES: readonly CameraMode[] = ['chase', 'cockpit', 'free']
+export const CAMERA_MODES: readonly CameraMode[] = ['chase', 'cockpit', 'free', 'engine', 'wing']
 
 /** One ring of the ring course. The aircraft must fly through it along headingDeg. */
 export interface RingDef {

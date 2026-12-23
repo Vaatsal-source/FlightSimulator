@@ -35,7 +35,8 @@ import type { PanelState } from './canvasKit'
 import { heading } from './dialDraw'
 import { drawEicas, drawEngines, drawPfd } from './glassDraw'
 import type { HotspotId } from '../../game/departureProcedure'
-import { controlLit, useProcedure } from '../../state/procedureStore'
+import { controlLitWith, useProcedure } from '../../state/procedureStore'
+import { getTelemetry } from '../../state/telemetry'
 
 /** The captain's (left seat) eye in the model's own frame (metres, +Y up, the nose towards -Z). */
 export const AIRLINER_EYE = [-0.45, 0.69, 2.6] as const
@@ -128,6 +129,8 @@ export const HOTSPOTS: Record<HotspotId, { p: Vec; r: number }> = {
 /** The thrust levers' foot (y, z in the model's frame) and how far they swing from idle to full thrust (rad). */
 const LEVER_PIVOT = { y: -0.4, z: 2.3 }
 const LEVER_TRAVEL = 0.3
+/** The levers are held still for now (they do not follow the throttle); set to true to let them swing again. */
+const LEVERS_MOVE = false
 
 /** A live picture sits this far in front of the painted one (m). */
 const LIFT = 0.002
@@ -209,22 +212,35 @@ function glowTexture(): CanvasTexture {
 }
 
 /** Each frame: pulse the glow of the controls to press now, light the lamp of a switch that is on, and brighten the one under the pointer. */
+const NO_ID = new Set<HotspotId>()
 function animateMarks(marks: Map<HotspotId, Marks>): void {
   const st = useProcedure.getState()
   const proc = st.enabled ? st.proc : null
   const t = performance.now() / 1000
+  const telemetry = getTelemetry()
+  // The advanced mode does not show what to press next: the pilot knows. (The set is made once a frame, not once a control.)
+  const glow = st.labelMode !== 'advanced' && proc !== null ? new Set(proc.glowing()) : NO_ID
   for (const [id, m] of marks) {
-    // The advanced mode does not show what to press next: the pilot knows.
-    const glowing = st.labelMode !== 'advanced' && proc !== null && proc.glowing().includes(id)
+    const glowing = glow.has(id)
     const hovered = st.hover === id
-    m.glow.visible = glowing || hovered
-    if (m.glow.visible) {
+    const show = glowing || hovered
+    if (show !== m.glow.visible) m.glow.visible = show
+    if (show) {
       const pulse = glowing ? 0.5 + 0.5 * Math.sin(t * 5) : 0.5
-      m.glow.scale.setScalar(m.r * (glowing ? 3.4 + 1.2 * pulse : 3))
-      m.glow.material.opacity = hovered && !glowing ? 0.5 : 0.55 + 0.45 * pulse
+      // The big controls (a screen, the radio panel, the MCDU) glow no wider than a switch does: a glow three times their own size is a haze over the neighbours.
+      const base = Math.min(m.r, 0.034)
+      m.glow.scale.setScalar(base * (glowing ? 3.4 + 1.2 * pulse : 2.4))
+      m.glow.material.opacity = hovered && !glowing ? 0.4 : 0.55 + 0.45 * pulse
+      m.glow.updateMatrix()
     }
-    m.lamp.visible = controlLit(id) === true
-    if (m.lamp.visible) m.lamp.scale.setScalar(m.r * 1.5)
+    const lit = controlLitWith(id, st, telemetry) === true
+    if (lit !== m.lamp.visible) {
+      m.lamp.visible = lit
+      if (lit) {
+        m.lamp.scale.setScalar(Math.min(m.r, 0.034) * 1.5)
+        m.lamp.updateMatrix()
+      }
+    }
   }
 }
 
@@ -239,6 +255,8 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
   const scratch = new Vector3()
   const levers: Group[] = []
   let leverAngle = 0
+  let pending = 0
+  let cursor = 0
   const marks = new Map<HotspotId, Marks>()
   void load().then((template) => {
     if (!template || isDisposed()) return
@@ -326,6 +344,9 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
       hit.scale.setScalar(h.r)
       hit.userData.hotspot = id
       hit.frustumCulled = false
+      // They never move: their matrices are made once.
+      hit.updateMatrix()
+      hit.matrixAutoUpdate = false
       g.add(hit)
       hits.push(hit)
       const mk = (color: number, opacity: number): Sprite => {
@@ -336,6 +357,8 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
         sp.renderOrder = 6
         sp.visible = false
         sp.frustumCulled = false
+        sp.updateMatrix()
+        sp.matrixAutoUpdate = false
         g.add(sp)
         return sp
       }
@@ -360,14 +383,18 @@ export function attachAirlinerModel(parent: Group, envMap: Texture | null, isDis
     update(ps) {
       animateMarks(marks)
       // From idle (aft) to take-off thrust (forward); eased, so the lever moves like a hand and not like a jump.
-      const want = -LEVER_TRAVEL * Math.min(1, Math.max(0, ps.t.throttle))
+      const want = LEVERS_MOVE ? -LEVER_TRAVEL * Math.min(1, Math.max(0, ps.t.throttle)) : 0
       leverAngle += (want - leverAngle) * 0.25
       for (const l of levers) l.rotation.x = leverAngle
+      // The screens are redrawn two to a frame in turn, not all six together: six canvas draws and six texture uploads in one frame were a visible hitch.
       const now = performance.now()
-      if (now - last < REDRAW_MS) return
-      last = now
-      for (const sc of live) {
-        if (!sc.ctx) continue
+      if (pending === 0 && now - last >= REDRAW_MS) {
+        last = now
+        pending = live.length
+      }
+      for (let k = 0; k < 2 && pending > 0; k++, pending--) {
+        const sc = live[cursor++ % live.length]
+        if (!sc?.ctx) continue
         sc.ctx.save()
         sc.draw(sc.ctx, sc.w, sc.h, ps)
         sc.ctx.restore()

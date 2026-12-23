@@ -19,7 +19,7 @@ const BOX: CSSProperties = {
 export const ROLE_COLOUR = { atc: '#f2a65a', fo: '#9be28f', so: '#f2a65a', me: '#ffd36e', cab: '#e9a8ff' } as const
 
 export const style = {
-  card: { ...BOX, position: 'absolute', left: 12, top: 268, width: 'min(380px, calc(100vw - 24px))', padding: '12px 16px 13px', zIndex: 6, pointerEvents: 'auto' } as CSSProperties,
+  card: { ...BOX, position: 'absolute', left: 12, top: 372, width: 'min(380px, calc(100vw - 24px))', padding: '12px 16px 13px', zIndex: 6, pointerEvents: 'auto' } as CSSProperties,
   top: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 2 } as CSSProperties,
   step: { fontSize: '0.8rem', color: '#f2a65a', letterSpacing: '0.02em', whiteSpace: 'nowrap' } as CSSProperties,
   title: { margin: '2px 0 3px', fontSize: '1.25rem', fontWeight: 700, color: '#fff' } as CSSProperties,
@@ -38,6 +38,13 @@ export const style = {
   tip: { ...BOX, position: 'fixed', padding: '6px 12px', fontSize: '0.85rem', fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', pointerEvents: 'none', zIndex: 30, borderColor: 'rgba(242, 166, 90, 0.55)' } as CSSProperties,
   tipEmergency: { borderColor: 'rgba(255, 90, 80, 0.85)' } as CSSProperties,
   toast: { ...BOX, position: 'fixed', left: '50%', bottom: 150, transform: 'translateX(-50%)', padding: '7px 16px', fontSize: '0.92rem', pointerEvents: 'none', zIndex: 30 } as CSSProperties,
+  muteButton: { ...BOX, position: 'fixed', right: 14, bottom: 232, padding: '5px 12px', fontSize: '0.8rem', cursor: 'pointer', zIndex: 24, pointerEvents: 'auto', opacity: 0.85 } as CSSProperties,
+  /** The crew's buttons (voices, approach): a row of small pills in the column under the airspeed box. */
+  controls: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', width: 'max-content', gap: 6, pointerEvents: 'none' } as CSSProperties,
+  pill: { ...BOX, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 14px 5px 6px', borderRadius: 999, fontSize: '0.82rem', fontWeight: 600, letterSpacing: '0.02em', cursor: 'pointer', pointerEvents: 'auto', whiteSpace: 'nowrap' } as CSSProperties,
+  pillIcon: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: '50%', background: 'rgba(255,255,255,0.12)', fontSize: '0.8rem' } as CSSProperties,
+  pillAccent: { borderColor: 'rgba(242, 166, 90, 0.7)', background: 'rgba(60, 38, 14, 0.88)' } as CSSProperties,
+  pillOff: { color: 'rgba(255,255,255,0.6)' } as CSSProperties,
   layer: { position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 20, overflow: 'hidden' } as CSSProperties,
 } as const
 

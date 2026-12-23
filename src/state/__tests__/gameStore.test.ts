@@ -196,12 +196,16 @@ describe('finishFlight and best scores', () => {
 })
 
 describe('camera', () => {
-  it('cycleCamera goes chase -> cockpit -> free -> chase', () => {
+  it('cycleCamera goes chase -> cockpit -> free -> engine -> wing -> chase', () => {
     s().setCameraMode('chase')
     s().cycleCamera()
     expect(s().cameraMode).toBe('cockpit')
     s().cycleCamera()
     expect(s().cameraMode).toBe('free')
+    s().cycleCamera()
+    expect(s().cameraMode).toBe('engine')
+    s().cycleCamera()
+    expect(s().cameraMode).toBe('wing')
     s().cycleCamera()
     expect(s().cameraMode).toBe('chase')
   })

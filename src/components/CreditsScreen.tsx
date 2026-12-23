@@ -88,8 +88,6 @@ const SECTIONS: Section[] = [
     title: 'Sound',
     credits: [
       { what: '"two_jet_engines.wav"', by: 'minian89', licence: 'CC0', link: 'https://freesound.org/people/minian89/sounds/152540/' },
-      { what: '"plane-takeoff.wav"', by: 'xserra', licence: CC_BY, link: 'https://freesound.org/people/xserra/sounds/54955/' },
-      { what: '"Landing_ATR_72_1.WAV"', by: 'pmedig', licence: CC_BY, link: 'https://freesound.org/people/pmedig/sounds/166417/' },
     ],
   },
   {

@@ -137,10 +137,13 @@ export const activeProc = (s: { enabled: boolean; proc: Procedure | null }): Pro
 
 /** The lamp of a control: the procedure's own when it has one, else the aircraft's real state, else the free switch. */
 export function controlLit(id: HotspotId): boolean | null {
-  const st = useProcedure.getState()
+  return controlLitWith(id, useProcedure.getState(), getTelemetry())
+}
+
+/** The same, for a caller that has the store's state and the telemetry already (the cockpit asks for every control each frame). */
+export function controlLitWith(id: HotspotId, st: Pick<ProcedureStore, 'enabled' | 'proc' | 'free'>, t: ReturnType<typeof getTelemetry>): boolean | null {
   const fromProc = (st.enabled ? st.proc : null)?.lit(id) ?? null
   if (fromProc !== null) return fromProc
-  const t = getTelemetry()
   switch (id) {
     case 'bat1':
     case 'bat2':
