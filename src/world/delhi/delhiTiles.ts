@@ -33,6 +33,8 @@ export interface TileGeometry {
   pad: UvMesh
   /** In a far tile: the main terminals, built in full (the rest of the tile is plain boxes). */
   extra?: TileGeometry
+  /** The same buildings that the city models stand on, extruded from their outline: shown beyond the models' distance. */
+  alt?: TileGeometry
 }
 
 /** One copy of the kit's terminal piece: where its middle stands (x, z), its height above the ground, its yaw and its stretch along the wall. */
@@ -178,6 +180,7 @@ export class TileBuilder {
   private readonly pad = new Acc(false)
   /** In a far tile the main terminals are still built in full, by a builder of their own. */
   private big: TileBuilder | null = null
+  private alt: TileBuilder | null = null
 
   /** `ground` is the height of the ground the buildings stand on (m); the geometry is local to the tile's corner. `mark` is told each footprint's box. */
   constructor(
@@ -205,7 +208,7 @@ export class TileBuilder {
   }
 
   get geometry(): TileGeometry {
-    if (!this.out) this.out = { models: this.models, facade: this.facade.mesh(), glass: this.glass.mesh(), brick: this.brick.mesh(), tiles: this.tiles.mesh(), flat: this.flat.mesh(), buildings: this.count, city: new Float32Array(this.city), pad: this.pad.mesh(), extra: this.big?.geometry }
+    if (!this.out) this.out = { models: this.models, facade: this.facade.mesh(), glass: this.glass.mesh(), brick: this.brick.mesh(), tiles: this.tiles.mesh(), flat: this.flat.mesh(), buildings: this.count, city: new Float32Array(this.city), pad: this.pad.mesh(), extra: this.big?.geometry, alt: this.alt?.geometry }
     return this.out
   }
 
@@ -288,8 +291,11 @@ export class TileBuilder {
       this.pad.idx.push(q[0], q[2], q[1], q[0], q[3], q[2])
     }
     // The bigger buildings of the map are the author's city models (stood on the mapped footprint, at the mapped height); the rest are built from their outline.
-    if (this.useModels && !this.low && kind !== 4 && area > 260 && area < 2800 && nv <= 12 && boxArea > 0 && area / boxArea > 0.62 && top - base >= 7 && Math.min(L, W) >= 7) {
+    if (this.useModels && !this.low && kind !== 4 && area > 420 && area < 2800 && nv <= 12 && boxArea > 0 && area / boxArea > 0.62 && top - base >= 7 && Math.min(L, W) >= 7) {
       this.city.push(cx, cz, Math.atan2(-axz, axx), L, W, top - base, ((seed * 37 + Math.floor(cx * 3 + cz * 7)) % 100) / 100, (seed % 16) / 16)
+      // The extruded building too, for the far view (the models are drawn only near the camera: a thousand of them were most of the frame's triangles).
+      this.alt ??= new TileBuilder(new ArrayBuffer(4), this.ground, undefined, false)
+      this.alt.building(pts, nv, top, base, kind, seed)
       return
     }
     const pitched = (kind === 0 || kind === 1) && top - base <= 15 && area <= 700 && nv <= 12 && boxArea > 0 && area / boxArea > 0.55 && Math.min(L, W) >= 3.5

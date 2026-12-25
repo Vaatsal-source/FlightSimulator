@@ -41,4 +41,20 @@ function inHull(x: number, z: number): boolean {
   }
   return c
 }
-export const runwayZone = (x: number, z: number): boolean => inHull(x, z) || inAirport(x, z) || nearAirside(x, z, 150) || airportRunways(getAirport('vidp')).some((r) => inRect(r.rect, x, z, 140))
+let RUNWAYS: ReturnType<typeof airportRunways> | null = null
+const compute = (x: number, z: number): boolean => {
+  if (inHull(x, z) || inAirport(x, z) || nearAirside(x, z, 150)) return true
+  RUNWAYS ??= airportRunways(getAirport('vidp'))
+  return RUNWAYS.some((r) => inRect(r.rect, x, z, 140))
+}
+/** The answers are kept per 10 m cell of the map (asked for every tree, lamp and house of every tile built: it was a good part of the time to build a tile). */
+const CELL = 10, X0 = -14000, Z0 = -13000, NX = 2800, NZ = 2600
+const cache = new Uint8Array(NX * NZ)
+export const runwayZone = (x: number, z: number): boolean => {
+  const ix = Math.floor((x - X0) / CELL), iz = Math.floor((z - Z0) / CELL)
+  if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ) return compute(x, z)
+  const k = iz * NX + ix
+  let v = cache[k]
+  if (v === 0) { v = compute(X0 + (ix + 0.5) * CELL, Z0 + (iz + 0.5) * CELL) ? 2 : 1; cache[k] = v }
+  return v === 2
+}

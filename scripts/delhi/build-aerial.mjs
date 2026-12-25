@@ -16,6 +16,9 @@ const index = JSON.parse(readFileSync(join(DIR, 'index.json'), 'utf8'))
 const X0 = -11000, Z0 = -10000, W_M = 22000, H_M = 20000, PX = 4
 const W = W_M / PX, H = H_M / PX
 const img = new Uint8Array(W * H * 3)
+/** The city's lights at night (windows and streets), painted beside the picture and saved as its own, half-size, image. */
+const lightsImg = new Uint8Array(W * H * 3)
+let tgt = img
 const ab = (p) => { const b = readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }
 const hash = (n) => { let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296 }
 // The airport's boundary: inside it there is only lawn (and the terminals), whatever the map has there.
@@ -54,7 +57,7 @@ function fill(pts, ox, oz, rgb, alpha = 1) {
     for (let i = 0, j = n - 1; i < n; j = i++) if ((pz[i] > yc) !== (pz[j] > yc)) xs.push(px[i] + ((yc - pz[i]) * (px[j] - px[i])) / (pz[j] - pz[i]))
     xs.sort((a, b) => a - b)
     for (let k = 0; k + 1 < xs.length; k += 2) {
-      for (let x = Math.max(0, Math.ceil(xs[k] - 0.5)); x < Math.min(W, Math.ceil(xs[k + 1] - 0.5)); x++) { const o = (y * W + x) * 3; const c = typeof rgb === 'function' ? rgb(x, y) : rgb; if (alpha >= 1) { img[o] = c[0]; img[o + 1] = c[1]; img[o + 2] = c[2] } else { img[o] = img[o] * (1 - alpha) + c[0] * alpha; img[o + 1] = img[o + 1] * (1 - alpha) + c[1] * alpha; img[o + 2] = img[o + 2] * (1 - alpha) + c[2] * alpha } }
+      for (let x = Math.max(0, Math.ceil(xs[k] - 0.5)); x < Math.min(W, Math.ceil(xs[k + 1] - 0.5)); x++) { const o = (y * W + x) * 3; const c = typeof rgb === 'function' ? rgb(x, y) : rgb; if (alpha >= 1) { tgt[o] = c[0]; tgt[o + 1] = c[1]; tgt[o + 2] = c[2] } else { tgt[o] = tgt[o] * (1 - alpha) + c[0] * alpha; tgt[o + 1] = tgt[o + 1] * (1 - alpha) + c[1] * alpha; tgt[o + 2] = tgt[o + 2] * (1 - alpha) + c[2] * alpha } }
     }
   }
 }
@@ -68,7 +71,7 @@ function line(pts, ox, oz, rgb, half) {
       for (let dz = -half; dz <= half; dz++) for (let dx = -half; dx <= half; dx++) {
         const x = Math.round(cx) + dx, y = Math.round(cz) + dz
         if (x < 0 || y < 0 || x >= W || y >= H) continue
-        const o = (y * W + x) * 3; img[o] = rgb[0]; img[o + 1] = rgb[1]; img[o + 2] = rgb[2]
+        const o = (y * W + x) * 3; tgt[o] = rgb[0]; tgt[o + 1] = rgb[1]; tgt[o + 2] = rgb[2]
       }
     }
   }
@@ -118,7 +121,10 @@ for (const [i, j] of index.tiles) {
     }
     for (const l of lines) {
       if (l.cls === 9) line(l.pts, ox, oz, [120, 120, 124], 3)
-      else if (l.cls <= 5) line(l.pts, ox, oz, l.cls <= 1 ? [128, 126, 122] : [112, 110, 104], l.cls <= 2 ? 1 : 0)
+      else if (l.cls <= 5) {
+        line(l.pts, ox, oz, l.cls <= 1 ? [128, 126, 122] : [112, 110, 104], l.cls <= 2 ? 1 : 0)
+        if (!l.pts.some((_, q) => q % 2 === 0 && inAirportZone(ox + l.pts[q], oz + l.pts[q + 1]))) { tgt = lightsImg; line(l.pts, ox, oz, l.cls <= 2 ? [255, 190, 110] : [150, 105, 60], 0); tgt = img }
+      }
     }
   }
   if (existsSync(tp)) {
@@ -137,6 +143,7 @@ for (const [i, j] of index.tiles) {
       const sh = Math.min(top, 45)
       if (sh > 4) fill(pts.map((q, qi) => q + (qi % 2 === 0 ? sh * 0.42 : sh * 0.3)), ox, oz, [34, 30, 24], 0.5)
       fill(pts, ox, oz, roof)
+      { const g = 0.35 + 0.65 * hash(Math.round(bx) * 31 + Math.round(bz)); tgt = lightsImg; fill(pts, ox, oz, [255 * g, 185 * g, 105 * g]); tgt = img }
       nb++
     }
   }
@@ -144,3 +151,5 @@ for (const [i, j] of index.tiles) {
 console.log('buildings', nb)
 await sharp(Buffer.from(img.buffer), { raw: { width: W, height: H, channels: 3 } }).webp({ quality: 80 }).toFile(join(DIR, 'aerial-9.webp'))
 console.log('aerial-9.webp', W, 'x', H)
+await sharp(Buffer.from(lightsImg.buffer), { raw: { width: W, height: H, channels: 3 } }).resize(W / 2, H / 2).webp({ quality: 70 }).toFile(join(DIR, 'aerial-lights-1.webp'))
+console.log('aerial-lights-1.webp')

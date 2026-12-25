@@ -70,6 +70,8 @@ uniform vec2 uAirports[AIRPORT_COUNT];
 uniform sampler2D uAerialTex;
 uniform vec4 uAerialBox;
 uniform float uAerialOn;
+uniform sampler2D uLightsTex;
+uniform float uNightK;
 uniform sampler2D uTileTex;
 uniform vec4 uTileBox;
 uniform float uTileOn;
@@ -312,6 +314,9 @@ const FRAGMENT_NORMAL = /* glsl */ `
 #endif
 `
 
+/** How much of the night the city's lights show (0 by day, 1 at night): set by the Delhi scene. */
+export const nightUniform = { value: 0 }
+
 /** Shared terrain material; dispose it when the terrain unmounts. */
 export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', solidSea = false): MeshLambertMaterial {
   const lite = detail === 'lite'
@@ -332,6 +337,8 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
     uAerialTex: { value: null as Texture | null },
     uAerialBox: { value: new Vector4(-11000, -10000, 22000, 20000) },
     uAerialOn: { value: 0 },
+    uLightsTex: { value: null as Texture | null },
+    uNightK: nightUniform,
   }
   // The tiles' colour maps stream in after the terrain starts; until they arrive the procedural colours show.
   let disposed = false
@@ -361,6 +368,15 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
       tile.uAerialTex.value = t
       tile.uAerialOn.value = 1
     })
+    // The city's lights, for the night.
+    new TextureLoader().load(`${import.meta.env.BASE_URL}delhi/aerial-lights-1.webp`, (t) => {
+      if (disposed) return t.dispose()
+      t.flipY = false
+      t.colorSpace = SRGBColorSpace
+      t.minFilter = LinearMipmapLinearFilter
+      t.needsUpdate = true
+      tile.uLightsTex.value = t
+    })
   }
   if (IS_MAIN_WORLD) {
     loadColour('tile-colour.webp', tile.uTileTex, tile.uTileOn)
@@ -371,6 +387,7 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
     tile.uTileTex.value?.dispose()
     tile.uValleyTex.value?.dispose()
     tile.uAerialTex.value?.dispose()
+    tile.uLightsTex.value?.dispose()
   })
   material.userData.live = live
   material.userData.tile = tile
@@ -386,8 +403,15 @@ ${VERTEX_PARS}`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n#define AIRPORT_COUNT ${AIRPORTS.length}\n${defines}${FRAGMENT_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_COLOR}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef TERRAIN_SMOOTH
+  if (uNightK > 0.01 && uAerialOn > 0.5) {
+    vec2 lq = (vTerrainPos.xz - uAerialBox.xy) / uAerialBox.zw;
+    if (lq.x > 0.0 && lq.x < 1.0 && lq.y > 0.0 && lq.y < 1.0) totalEmissiveRadiance += texture2D(uLightsTex, lq).rgb * uNightK;
+  }
+#endif`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAGMENT_NORMAL}`)
   }
-  material.customProgramCacheKey = () => `flysim-terrain-v21-${detail}${solidSea ? '-s' : ''}${WORLD_ID === 'delhi' ? '-d' : ''}`
+  material.customProgramCacheKey = () => `flysim-terrain-v22-${detail}${solidSea ? '-s' : ''}${WORLD_ID === 'delhi' ? '-d' : ''}`
   return material
 }

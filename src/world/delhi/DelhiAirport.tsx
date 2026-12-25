@@ -262,13 +262,13 @@ export function DelhiAirport() {
         const own = mine !== null && (Math.hypot(p.x - mine.x, p.z - mine.z) < 58 || Math.hypot(p.cx - mine.x, p.cz - mine.z) < 55)
         p.holder.visible = !own && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < DRAW_RANGE
       }
-      // The catering and fuel trucks are 200,000 triangles each: drawn within 900 m of the camera (beyond, a truck is a few pixels).
+      // The catering and fuel trucks are 200,000 triangles each: drawn within 450 m of the camera (beyond, a truck is a few pixels).
       for (const w of res.wallLod) {
         const isNear = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 1600
         for (const im of w.near) im.visible = isNear
         w.far.visible = !isNear
       }
-      for (const tr of res.trucks) tr.obj.visible = Math.hypot(tr.x - camera.position.x, tr.z - camera.position.z) < 900
+      for (const tr of res.trucks) tr.obj.visible = Math.hypot(tr.x - camera.position.x, tr.z - camera.position.z) < 450
     }
   })
 

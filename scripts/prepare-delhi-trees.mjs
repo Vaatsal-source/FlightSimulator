@@ -36,7 +36,7 @@ for (let t = 0; t < TREES.length; t++) {
   const b = getBounds(doc.getRoot().listScenes()[0])
   const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2
   for (const n of doc.getRoot().listScenes()[0].listChildren()) { const p = n.getTranslation(); n.setTranslation([p[0] - cx, p[1] - b.min[1], p[2] - cz]) }
-  await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.12, error: 0.6 }), prune(), dedup(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512] }))
+  await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: t === 0 ? 0.07 : 0.12, error: t === 0 ? 0.9 : 0.6 }), prune(), dedup(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512] }))
   void nodes; void joinPrims
   await io.write(join(OUT, `forest-${t}.glb`), doc)
   console.log('forest', t, 'height', (b.max[1] - b.min[1]).toFixed(1))

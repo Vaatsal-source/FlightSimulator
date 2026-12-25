@@ -44,8 +44,6 @@ const AREA_COLOUR: readonly (readonly [number, number, number])[] = [
   [0.9, 0.98, 0.78],
   [1.1, 1.08, 1.02],
 ]
-/** The plain concrete of the aprons. */
-const APRON: readonly [number, number, number] = [0.6, 0.58, 0.54]
 /** The concrete border of an apron. */
 const APRON_EDGE: readonly [number, number, number] = [0.62, 0.6, 0.56]
 /** The concrete of the roads' edges and of the ground under the houses. */
@@ -72,8 +70,8 @@ const AREA_LIFT = [0.004, 0.005, 0.007, 0.009, 0.006, 0.016, 0.005, 0.008, 0.02]
 const TREE_DENSITY = [1 / 1400, 1 / 4000, 1 / 900, 1 / 150, 0, 0, 1 / 6000, 1 / 700, 0]
 const TREE_CAP_PER_TILE = 2800
 /** The forest: one tree to this many square metres of open land, and at most this many to a tile. */
-const FOREST_AREA = 85
-const FOREST_CAP = 4200
+const FOREST_AREA = 190
+const FOREST_CAP = 2000
 
 /** Line classes: motorway, primary, secondary, tertiary, residential, service, river, canal, railway, taxiway. */
 const LINE_COLOUR: readonly (readonly [number, number, number])[] = [
@@ -253,10 +251,9 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
     // Homes, shops, farmland, bare ground and cemeteries are all the same lawn: no patchwork of colours anywhere.
     const ck = [0, 1, 4, 6, 7].includes(a.kind) ? 2 : a.kind
     const y = ground + AREA_LIFT[a.kind]
-    // An apron is plain, even concrete (not the tiled pavers), under the taxiway lanes.
-    const b = ck === 8 ? pave : [grass, concrete, plain][AREA_MATERIAL[ck]]
+    const b = [grass, concrete, plain][AREA_MATERIAL[ck]]
     const base = b.pos.length / 3
-    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], ck === 2 || ck === 3 ? (plainLawn.has(ai) ? LAWN : ck === 3 ? WOODS : a.kind === 4 ? FIELDS[Math.floor(hash(seed * 3 + ai * 7) * FIELDS.length)] : a.kind === 6 || hash(seed * 5 + ai * 11) < 0.16 ? BARE : DRY) : ck === 8 ? APRON : AREA_COLOUR[ck], ck === 5 ? k : 1)
+    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], ck === 2 || ck === 3 ? (plainLawn.has(ai) ? LAWN : ck === 3 ? WOODS : a.kind === 4 ? FIELDS[Math.floor(hash(seed * 3 + ai * 7) * FIELDS.length)] : a.kind === 6 || hash(seed * 5 + ai * 11) < 0.16 ? BARE : DRY) : AREA_COLOUR[ck], ck === 8 || ck === 5 ? k : 1)
     for (const t of faces) {
       const [p, q, s] = t
       const cross = (a.pts[q * 2 + 1] - a.pts[p * 2 + 1]) * (a.pts[s * 2] - a.pts[p * 2]) - (a.pts[q * 2] - a.pts[p * 2]) * (a.pts[s * 2 + 1] - a.pts[p * 2 + 1])
@@ -455,7 +452,7 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
         // Woods in patches, with clearings between them (not a tree on every spare spot).
         const wx = (x + origin.x) / 70, wz = (z + origin.z) / 70
         if (vnoise(wx, wz) * 0.7 + vnoise(wx * 3.7 + 9, wz * 3.7 + 4) * 0.3 < 0.43) continue
-        forest.push(x, z, 1.05 + 0.8 * hash(seed + ai * 17 + t * 5), hash(seed * 11 + ai + t * 3))
+        forest.push(x, z, 1.5 + 1.1 * hash(seed + ai * 17 + t * 5), hash(seed * 11 + ai + t * 3))
       }
     }
   }
@@ -478,7 +475,7 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
       if (covered[Math.floor(z / CG) * NG + Math.floor(x / CG)] || (blocked?.(x, z) ?? false) || occupied(occupancy, x, z)) continue
       const wx = (x + origin.x) / 70, wz = (z + origin.z) / 70
       if (vnoise(wx, wz) * 0.7 + vnoise(wx * 3.7 + 9, wz * 3.7 + 4) * 0.3 < 0.43) continue
-      forest.push(x, z, 1.05 + 0.8 * hash(seed + t * 5), hash(seed * 11 + t * 3))
+      forest.push(x, z, 1.5 + 1.1 * hash(seed + t * 5), hash(seed * 11 + t * 3))
     }
   }
   // Trees: scattered over the land that has them, away from buildings and roads, thicker in woods.

@@ -27,6 +27,7 @@ import {
 import { useGameStore } from '../../state/gameStore'
 import { DELHI_GROUND_M } from '../../config/delhiAirport'
 import { runwayZone } from './airportZone'
+import { nightUniform } from '../terrain/terrainMaterial'
 import { VIDP_BRIDGES } from '../../config/delhiTaxi'
 import { TILE_SIZE, TileBuilder, proceduralTile, type UvMesh } from './delhiTiles'
 import { buildGround, LAMP_SCALE, markBox, newOccupancy } from './groundTiles'
@@ -71,14 +72,17 @@ function cityPick(height: number, r: number): number {
   return 4
 }
 
-const REACH = 3600
-const KEEP = 4400
+/** The city models stand only on tiles this near (m); beyond, the same buildings are drawn extruded. */
+const MODEL_NEAR = 600
+
+const REACH = 5600
+const KEEP = 6600
 /** Beyond this the buildings are plain boxes; they get their roofs and windows when the camera comes within HIGH. */
 const LOW_FROM = 2400
 const HIGH = 2000
 const TREE_REACH = 1700
 /** Beyond this the city's trees are drawn with the reduced models. */
-const TREE_DETAIL = 350
+const TREE_DETAIL = 220
 const PER_FRAME = 110
 const MAX_FETCHES = 10
 
@@ -104,6 +108,10 @@ interface Slot {
   forest?: Float32Array
   treeMesh?: Group
   forestMeshes: { im: InstancedMesh; n: number }[]
+  /** The city models of the tile, and the extruded versions of the same buildings (shown when the models are not). */
+  cityMeshes: Mesh[]
+  kitMeshes: InstancedMesh[]
+  altMeshes: Mesh[]
   forestPts?: Points
   treeLow?: boolean
 }
@@ -207,6 +215,9 @@ export function DelhiBuildings() {
       if ((o as Points).isPoints && !o.userData.far) o.visible = k > 0
     })
     res.nightK = k
+    nightUniform.value = timeOfDay === 'night' ? 1 : timeOfDay === 'evening' ? 0.35 : 0
+    // The green dots of the far forest are as dim as the trees themselves at dusk and at night.
+    res.forestDotMat.color.setScalar(timeOfDay === 'night' ? 0.07 : timeOfDay === 'evening' ? 0.55 : 1)
     for (const m of [res.mats.facade, res.mats.brick, res.mats.glass]) m.emissive.setScalar(k * 0.5)
   }, [res, timeOfDay])
 
@@ -243,7 +254,7 @@ export function DelhiBuildings() {
       const base = `${import.meta.env.BASE_URL}delhi/`
       for (const [key] of want) {
         if (res.active >= MAX_FETCHES) break
-        const slot: Slot = { stage: 'loading', pending: 0, occupancy: newOccupancy(), meshes: [], bMeshes: [], forestMeshes: [], low: dist(key) > LOW_FROM }
+        const slot: Slot = { stage: 'loading', pending: 0, occupancy: newOccupancy(), meshes: [], bMeshes: [], forestMeshes: [], cityMeshes: [], altMeshes: [], kitMeshes: [], low: dist(key) > LOW_FROM }
         res.slots.set(key, slot)
         const get = (prefix: string, known: boolean, put: (b: ArrayBuffer | null) => void): void => {
           if (!known) return put(null)
@@ -281,6 +292,17 @@ export function DelhiBuildings() {
       }
       for (const [key, s] of res.slots) {
         const d = dist(key)
+        // The lounge modules of the terminals only within 450 m of the camera (the terminal's walls and glass are drawn at any distance).
+        for (const im of s.kitMeshes) {
+          const c = im.boundingSphere?.center
+          im.visible = !c || Math.hypot(c.x - cx, c.z - cz) < 450 + (im.boundingSphere?.radius ?? 0)
+        }
+        // The city models only near the camera, the extruded buildings beyond.
+        if (s.cityMeshes.length > 0 || s.altMeshes.length > 0) {
+          const near = d < MODEL_NEAR
+          for (const m of s.cityMeshes) m.visible = near
+          for (const m of s.altMeshes) m.visible = !near
+        }
         if (d > KEEP) {
           for (const m of s.meshes) {
             m.removeFromParent()
@@ -296,16 +318,19 @@ export function DelhiBuildings() {
             s.meshes.splice(s.meshes.indexOf(m), 1)
           }
           s.bMeshes = []
+          s.cityMeshes = []
+          s.kitMeshes = []
+          s.altMeshes = []
           s.low = false
           s.rebuilding = true
           s.builder = new TileBuilder(s.bytes, DELHI_GROUND_M, undefined, false, skipIn(key), true)
           s.stage = 'buildings'
         } else if (s.stage === 'ready' && s.trees && s.trees.length > 0) {
           // The trees only where they can be seen.
-          if (s.forestPts) s.forestPts.visible = d > TREE_REACH - 150 && d < 3600
-          // The forest thins with distance: all its trees within 450 m of the camera, half to 900 m, a quarter beyond.
+          if (s.forestPts) s.forestPts.visible = d > TREE_REACH - 150 && d < 5600
+          // The forest thins with distance: all its trees within 300 m of the camera, half to 700 m, a fifth beyond.
           if (s.forestMeshes.length > 0) {
-            const f = d < 450 ? 1 : d < 900 ? 0.5 : 0.25
+            const f = d < 300 ? 1 : d < 700 ? 0.5 : 0.22
             for (const e of s.forestMeshes) e.im.count = Math.ceil(e.n * f)
           }
           if (!s.treeMesh && d < TREE_REACH && res.forestState.ready) addTrees(res, key, s, d > TREE_DETAIL)
@@ -326,7 +351,8 @@ export function DelhiBuildings() {
         s.builder.step(PER_FRAME * 3)
         if (s.builder.finished) {
           const whole = s.builder.geometry
-          for (const g of whole.extra ? [whole, whole.extra] : [whole]) {
+          for (const g of [whole, whole.extra, whole.alt].filter((q): q is typeof whole => !!q)) {
+          const isAlt = g === whole.alt
           for (const [m, mat] of [
             [g.facade, res.mats.facade],
             [g.glass, res.mats.glass],
@@ -344,6 +370,7 @@ export function DelhiBuildings() {
             res.group.add(mesh)
             s.meshes.push(mesh)
             s.bMeshes.push(mesh)
+            if (isAlt) { mesh.visible = false; s.altMeshes.push(mesh) }
           }
           // The walls of the terminals: the kit's terminal piece, repeated along each outline and stacked.
           if (g.models.length > 0) {
@@ -354,14 +381,26 @@ export function DelhiBuildings() {
             void loadParts('window-wall').then((parts) => {
               if (res.dead || !res.slots.has(key) || parts.length === 0) return
               const { foot } = footOf(parts)
-              for (const im of instanceParts(parts, placements.map((m) => m.multiply(foot)))) {
+              // The lounge modules in cells of 100 m, each drawn only within reach of the camera (a terminal is a thousand modules of 6,000 triangles).
+              const cells = new Map<string, Matrix4[]>()
+              for (const pm of placements) {
+                const mm = pm.multiply(foot)
+                const ck = `${Math.floor(mm.elements[12] / 100)}_${Math.floor(mm.elements[14] / 100)}`
+                const lst = cells.get(ck) ?? []
+                lst.push(mm)
+                cells.set(ck, lst)
+              }
+              for (const lst of cells.values()) for (const im of instanceParts(parts, lst)) {
+                im.frustumCulled = true
+                im.computeBoundingSphere()
+                s.kitMeshes.push(im)
                 res.group.add(im)
                 s.meshes.push(im as unknown as Mesh)
                 s.bMeshes.push(im as unknown as Mesh)
               }
             })
           }
-          if (g.pad.indices.length > 0) {
+          if (g.pad.indices.length > 0 && !isAlt) {
             // Plain (not tiled) concrete under the houses, joined from one house to the next and to the roads' own concrete edges; under the roads themselves.
             const pm = new Mesh(toGeometry(g.pad, true), res.mats.plain)
             pm.renderOrder = -19.5
@@ -397,6 +436,7 @@ export function DelhiBuildings() {
                   res.group.add(im)
                   s.meshes.push(im as unknown as Mesh)
                   s.bMeshes.push(im as unknown as Mesh)
+                  s.cityMeshes.push(im as unknown as Mesh)
                 }
               }
             })
@@ -567,6 +607,7 @@ function addTrees(res: { group: Group; treeGeos: BufferGeometry[]; treeGeosLow: 
     mesh.instanceMatrix.needsUpdate = true
     mesh.computeBoundingSphere()
     holder.add(mesh)
+    s.forestMeshes.push({ im: mesh, n: list.length })
   }
   // The forest: the four tree models of the map's own scene, each an instanced mesh per part.
   const forest = s.forest
