@@ -17,6 +17,8 @@ import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { LAKES } from '../world/terrain/heightField'
 import { formatDistance, formatRunwayLength } from './format'
 import { reliefImageUrl } from './mapData'
+import { DELHI_MAP_SIZE, delhiMapUrl } from './delhiMap'
+import { WORLD_ID } from '../config/worldId'
 
 /** The most the map zooms in: the view is down to 1/16 of the map's width. */
 const MAX_ZOOM = 16
@@ -72,13 +74,15 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const selectAirport = useGameStore((s) => s.selectAirport)
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const size = WORLD.terrainSize
+  // The Delhi map is the real city: its map is a picture drawn from OpenStreetMap, 24 km across.
+  const delhi = WORLD_ID === 'delhi'
+  const size = delhi ? DELHI_MAP_SIZE : WORLD.terrainSize
   const half = size / 2
   // Zoom and pan: the view is a square window of the map (centre and width in metres).
   // The in-game map opens zoomed in on the aircraft, with the scale bar at 10.8 nm (20 km); the map from the menus shows the whole world.
   const [view, setView] = useState<{ cx: number; cz: number; w: number }>(() => {
     if (!showAircraft || canSelect) return { cx: 0, cz: 0, w: size }
-    const w = IN_GAME_VIEW_M
+    const w = delhi ? 9000 : IN_GAME_VIEW_M
     const lim = size / 2 - w / 2
     return { w, cx: Math.max(-lim, Math.min(lim, t.position.x)), cz: Math.max(-lim, Math.min(lim, t.position.z)) }
   })
@@ -86,7 +90,8 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null)
   const k = view.w / size
   /** Marker and label scale: they shrink as the map zooms in, but not as fast as the map grows, so they stay readable. */
-  const f = Math.pow(k, 0.6)
+  // (The markers were drawn for the 300 km island: on the Delhi map, 24 km across, they are scaled down in proportion.)
+  const f = Math.pow(k, 0.6) * (size / WORLD.terrainSize)
   const clampView = (v: { cx: number; cz: number; w: number }) => {
     const w = Math.min(size, Math.max(size / MAX_ZOOM, v.w))
     const lim = half - w / 2
@@ -259,7 +264,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
     >
       <rect x={-half} y={-half} width={size} height={size} className="map-sea" />
       <g className="map-land" data-testid={`${idPrefix}-land`}>
-        <image href={reliefImageUrl()} x={-half} y={-half} width={size} height={size} preserveAspectRatio="none" />
+        <image href={delhi ? delhiMapUrl() : reliefImageUrl()} x={-half} y={-half} width={size} height={size} preserveAspectRatio="none" />
         {LAKES.map((l) => (
           <circle key={`${l.x},${l.z}`} cx={l.x} cy={l.z} r={l.radius} className="map-lake" />
         ))}
@@ -310,14 +315,24 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
                   x2={r.cx + d.x * hl}
                   y2={r.cz + d.z * hl}
                   className="map-runway"
-                  strokeWidth={(index === 0 ? 420 : 300) * Math.max(f, 0.5)}
+                  strokeWidth={(index === 0 ? 420 : 300) * Math.max(f, 0.5 * (size / WORLD.terrainSize))}
                 />
               )
             })}
+            {delhi &&
+              !canSelect &&
+              runwayEnds(a).map((e) => {
+                const d = headingVector(e.headingDeg)
+                return (
+                  <text key={e.designator} x={e.threshold.x - d.x * 1300 * f} y={e.threshold.z - d.z * 1300 * f + 900 * f} fontSize={2600 * f} strokeWidth={500 * f} textAnchor="middle" className="map-rwy-label">
+                    {e.designator}
+                  </text>
+                )
+              })}
             {chosen && active && (
               <g
                 data-testid={`${idPrefix}-approach-arrow`}
-                transform={`translate(${chosen.threshold.x} ${chosen.threshold.z}) rotate(${chosen.headingDeg})`}
+                transform={`translate(${chosen.threshold.x} ${chosen.threshold.z}) rotate(${chosen.headingDeg}) scale(${size / WORLD.terrainSize})`}
               >
                 <polygon points="0,-1400 -900,900 0,350 900,900" className="map-approach" />
               </g>
@@ -426,7 +441,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
               return (
                 <g key={p.id} transform={`translate(${mapPose.position.x} ${mapPose.position.z})`}>
                   <title>{`${p.name}${p.team ? ` (${p.team} team)` : ''}`}</title>
-                  <polygon points="0,-1500 -900,1100 0,550 900,1100" fill={colour} stroke="#0b1220" strokeWidth={120 * f} transform={`rotate(${heading}) scale(${Math.max(f, 0.35)})`} />
+                  <polygon points="0,-1500 -900,1100 0,550 900,1100" fill={colour} stroke="#0b1220" strokeWidth={120 * f} transform={`rotate(${heading}) scale(${Math.max(f, 0.35 * (size / WORLD.terrainSize))})`} />
                   <text y={-2300 * Math.max(f, 0.35)} fontSize={1500 * f} textAnchor="middle" fill={colour} stroke="#0b1220" strokeWidth={80 * f} paintOrder="stroke" className="map-pylon-num">
                     {p.name}
                   </text>
@@ -437,7 +452,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
       )}
       {showAircraft && (
         <g data-testid="map-aircraft" transform={`translate(${t.position.x} ${t.position.z}) rotate(${t.headingDeg})`}>
-          <polygon points="0,-1700 -1000,1200 0,600 1000,1200" className="map-aircraft" transform={`scale(${Math.max(f, 0.35)})`} />
+          <polygon points="0,-1700 -1000,1200 0,600 1000,1200" className="map-aircraft" transform={`scale(${Math.max(f, 0.35 * (size / WORLD.terrainSize)) * (delhi ? 0.6 : 1)})`} />
         </g>
       )}
       <g className="map-scale" data-testid={`${idPrefix}-scale`} transform={`translate(${vx + view.w * 0.04} ${vz + view.w * 0.96})`}>
@@ -446,7 +461,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
           {formatDistance(scaleM, units)}
         </text>
       </g>
-      <g className="map-north" data-testid={`${idPrefix}-north`} transform={`translate(${vx + view.w * 0.95} ${vz + view.w * 0.08}) scale(${view.w / size})`}>
+      <g className="map-north" data-testid={`${idPrefix}-north`} transform={`translate(${vx + view.w * 0.95} ${vz + view.w * 0.08}) scale(${(view.w / size) * (size / WORLD.terrainSize)})`}>
         <polygon points="0,-3000 1000,1000 0,300 -1000,1000" />
         <text x={0} y={3200} fontSize={1800} textAnchor="middle">
           N

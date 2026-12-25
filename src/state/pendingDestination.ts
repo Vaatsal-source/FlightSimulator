@@ -14,6 +14,9 @@ export function applyPendingDestination(): void {
     sessionStorage.removeItem('flysim-goto')
     const game = useGameStore.getState()
     if (goto === 'modeSelect') game.goToModeSelect()
+    else if (goto === 'commercialAirport') game.goToCommercialAirport()
+    else if (goto === 'commercialAircraft') game.goToCommercialAircraft()
+    else if (goto === 'career') game.goToCareer()
     else if (goto === 'flyHub') game.goToFlyHub()
     else if (goto === 'multiplayerHub') game.goToMultiplayerHub()
     else if (goto.startsWith('strike:')) {

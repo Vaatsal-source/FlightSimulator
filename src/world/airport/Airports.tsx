@@ -1,3 +1,4 @@
+import { WORLD_ID } from '../../config/worldId'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import {
@@ -37,6 +38,7 @@ const LIGHT_RGB: Record<LightColor, Rgb> = {
   green: [0.1, 1, 0.25],
   red: [1, 0.1, 0.08],
   blue: [0.15, 0.3, 1],
+  amber: [1, 0.6, 0.12],
 }
 const PAPI_WHITE = new Color(1, 0.97, 0.85)
 const PAPI_RED = new Color(1, 0.08, 0.05)
@@ -108,7 +110,7 @@ function pavingMaterial(texs: Texture[]): MeshStandardMaterial {
       .replace('#include <begin_vertex>', ['#include <begin_vertex>', 'vConcrete = position.xz / 16.0;'].join('\n'))
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', ['#include <common>', 'uniform sampler2D concreteMap;', 'varying vec2 vConcrete;'].join('\n'))
-      .replace('#include <color_fragment>', ['#include <color_fragment>', 'diffuseColor.rgb *= pow(texture2D(concreteMap, vConcrete).rgb * 2.0, vec3(1.5));'].join('\n'))
+      .replace('#include <color_fragment>', ['#include <color_fragment>', 'diffuseColor.rgb *= mix(textureLod(concreteMap, vConcrete, 5.0).rgb * 2.0, texture2D(concreteMap, vConcrete).rgb * 2.0, 0.3);'].join('\n'))
   }
   m.customProgramCacheKey = () => 'airportPaving'
   return m
@@ -124,6 +126,13 @@ function build(): Built {
   const lightMat = new MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false })
   patchLightMaterial(lightMat)
   const pavingMat = pavingMaterial(texs)
+  // Delhi: the runway's pavement and markings are painted over the ground's layers in order (the layers are only millimetres apart).
+  if (WORLD_ID === 'delhi') {
+    for (const m of [groundMat, pavingMat]) {
+      m.depthTest = false
+      m.depthWrite = false
+    }
+  }
   mats.push(groundMat, buildingMat, lightMat, pavingMat)
   const lightGeo = new OctahedronGeometry(0.5, 0)
   const plane = new PlaneGeometry(1, 1)
@@ -156,6 +165,7 @@ function build(): Built {
     geos.push(pavGeo)
     const pavMesh = new Mesh(pavGeo, pavingMat)
     pavMesh.name = 'pavement'
+    if (WORLD_ID === 'delhi') pavMesh.renderOrder = -16
     group.add(pavMesh)
 
     // detail group: markings, designators, buildings
@@ -163,11 +173,12 @@ function build(): Built {
     detail.name = 'detail'
     group.add(detail)
     const mk = new MeshBuilder()
-    for (const m of plan.markings) mk.quad(m.x, m.y, m.z, m.width, m.length, 0, m.color)
+    for (const m of plan.markings) mk.quad(m.x, m.y, m.z, m.width, m.length, m.rot ?? 0, m.color)
     const mkGeo = mk.build()
     geos.push(mkGeo)
     const mkMesh = new Mesh(mkGeo, markMat)
     mkMesh.name = 'markings'
+    if (WORLD_ID === 'delhi') mkMesh.renderOrder = -15
     detail.add(mkMesh)
 
     for (const d of plan.designators) {

@@ -5,6 +5,8 @@ import { AIRCRAFT } from '../../config/aircraftCatalog'
 import { useGameStore } from '../../state/gameStore'
 import { INITIAL_TELEMETRY, publishTelemetry, resetTelemetry, type TelemetrySnapshot } from '../../state/telemetry'
 import { GameUI } from '../GameUI'
+import { AirportPicker } from '../AirportPicker'
+import { Hangar } from '../Hangar'
 
 const state = () => useGameStore.getState()
 const tel = (extra: Partial<TelemetrySnapshot>): TelemetrySnapshot => ({ ...INITIAL_TELEMETRY, ...extra })
@@ -18,8 +20,7 @@ afterEach(cleanup)
 
 describe('hangar', () => {
   it('shows all 32 aircraft and selecting persists in the store', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
-    render(<GameUI />)
+    render(<Hangar />)
     for (const a of AIRCRAFT.filter((x) => x.id !== 'trainer')) expect(screen.getByTestId(`aircraft-card-${a.id}`)).toBeTruthy()
     expect(AIRCRAFT).toHaveLength(32)
     fireEvent.click(screen.getByRole('button', { name: 'Select A350-900' }))
@@ -30,8 +31,7 @@ describe('hangar', () => {
   })
 
   it('shows specs and sources for the selected aircraft only', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
-    render(<GameUI />)
+    render(<Hangar />)
     const detail = () => screen.getByTestId('aircraft-detail')
     expect(detail().textContent).toContain('A320-200')
     expect(detail().textContent).not.toContain('F-22')
@@ -44,9 +44,8 @@ describe('hangar', () => {
 
 describe('map preview', () => {
   it('renders inline with the selected airport highlighted and an approach arrow', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
     state().selectAirport('harbor')
-    render(<GameUI />)
+    render(<AirportPicker />)
     expect(screen.getByTestId('preview')).toBeTruthy()
     expect(screen.queryByRole('dialog', { name: 'World map' })).toBeNull()
     expect(screen.getByTestId('preview-airport-FSHI').getAttribute('data-active')).toBe('true')
@@ -55,17 +54,15 @@ describe('map preview', () => {
   })
 
   it('clicking an airport on the preview selects it', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
-    render(<GameUI />)
+    render(<AirportPicker />)
     fireEvent.click(screen.getByTestId('preview-airport-FSHI'))
     expect(state().airportId).toBe('harbor')
   })
 
   it('warns that Central Field is too short for the A350, and dims it on the map', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
     state().selectAircraft('a350')
     useGameStore.setState({ settings: { ...state().settings, units: 'metric' } })
-    render(<GameUI />)
+    render(<AirportPicker />)
     const w = screen.getByTestId('runway-warning-FSCF')
     expect(w.textContent).toContain('Runway 1,600 m')
     expect(w.textContent).toContain('A350 needs 2,600 m')
@@ -74,8 +71,8 @@ describe('map preview', () => {
   })
 
   it('does not warn the trainer', () => {
-    useGameStore.setState({ screen: 'modeSelect', aircraftId: 'trainer' })
-    render(<GameUI />)
+    useGameStore.setState({ aircraftId: 'trainer' })
+    render(<AirportPicker />)
     expect(screen.queryByTestId('runway-warning-FSCF')).toBeNull()
   })
 })

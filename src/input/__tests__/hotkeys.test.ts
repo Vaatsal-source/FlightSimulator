@@ -13,8 +13,12 @@ beforeEach(() => {
 })
 
 describe('Escape on the menu screens', () => {
-  it('goes back to the Fly page from the mode select, and to the main menu from there', () => {
+  it('goes back one step of a commercial flight at a time, to the Fly page, and to the main menu from there', () => {
     s().goToModeSelect()
+    expect(handleHotkey('Escape')).toBe(true)
+    expect(s().screen).toBe('commercialAircraft')
+    expect(handleHotkey('Escape')).toBe(true)
+    expect(s().screen).toBe('commercialAirport')
     expect(handleHotkey('Escape')).toBe(true)
     expect(s().screen).toBe('flyHub')
     expect(handleHotkey('Escape')).toBe(true)

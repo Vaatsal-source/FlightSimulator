@@ -16,7 +16,7 @@ export function FlightSchool() {
   const ac = getAircraft(aircraftId)
   const airport = getAirport(tech.lessonPlace.airportId)
   return (
-    <div className="screen screen-scroll" data-testid="flight-school">
+    <div className="screen screen-scroll theme-warm" data-testid="flight-school">
       <div className="mode-header">
         <h2>Flight School</h2>
         <button type="button" className="btn" onClick={goToMainMenu}>

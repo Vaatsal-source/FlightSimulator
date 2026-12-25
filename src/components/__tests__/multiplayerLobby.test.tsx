@@ -33,7 +33,7 @@ afterEach(() => {
 describe('Multiplayer lobby', () => {
   it('the main menu opens the multiplayer hub, and free flight leads to the lobby', () => {
     render(<GameUI />)
-    fireEvent.click(screen.getByRole('button', { name: 'Multiplayer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go online' }))
     expect(useGameStore.getState().screen).toBe('multiplayerHub')
     expect(screen.getByRole('button', { name: 'Dogfight' })).toBeTruthy()
     cleanup()

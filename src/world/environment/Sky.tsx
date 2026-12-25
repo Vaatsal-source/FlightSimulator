@@ -1,10 +1,13 @@
 import { useAir } from '../environment/airContext'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BackSide, Vector2, LinearFilter, Mesh, ShaderMaterial, SphereGeometry, Texture, TextureLoader } from 'three'
+import { BackSide, Vector2, LinearFilter, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Texture, TextureLoader } from 'three'
 import type { TimeOfDay, Weather } from '../types'
 import { getNoiseTexture, NOISE_GLSL } from './noiseTexture'
 import { displayColor, environmentFor, SKY_RADIUS } from './constants'
+
+/** How much of the sky the deck of cumulus covers, by weather. */
+const COVER: Record<Weather, number> = { clear: 0.3, partlyCloudy: 0.5, haze: 0.28, overcast: 0.86, rain: 0.94, fog: 0, thunderstorm: 1 }
 
 const VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -31,6 +34,10 @@ uniform vec2 uDrift;
 uniform sampler2D tPano;
 uniform float uPano;
 uniform float uPanoLight;
+uniform float uCover;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform float uCloudY;
 varying vec3 vDir;
 float h21(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -42,9 +49,21 @@ float n2(vec2 p) { return tNoise(p); }
 void main() {
   vec3 d = normalize(vDir);
   float up = max(d.y, 0.0);
-  vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
+  float sDot = max(dot(d, uSunDir), 0.0);
+  float sunLow = 1.0 - clamp(uSunDir.y * 2.6, 0.0, 1.0);
+  // Three bands, as the real atmosphere has them: the deep zenith, a clearer mid-sky, and the pale thick horizon.
+  vec3 mid = mix(uZenith, uHorizon, 0.55);
+  vec3 col = mix(uHorizon, mid, smoothstep(0.0, 0.22, up));
+  col = mix(col, uZenith, smoothstep(0.18, 0.95, pow(up, 0.75)));
   // Haze: a pale, bright band that thickens towards the horizon, like light scattering through the lower air.
-  col = mix(col, uHorizon * 1.05 + 0.02, exp(-up * 8.0) * 0.4);
+  col = mix(col, uHorizon * 1.05 + 0.02, exp(-up * 9.0) * 0.42);
+  // The sky is brighter and warmer on the sun's side, darker and bluer the other way (Rayleigh and Mie scattering).
+  col += uSunColor * (pow(sDot, 2.0) * 0.1 + pow(sDot, 6.0) * 0.12) * exp(-up * 2.2) * (0.6 + 0.8 * sunLow);
+  col *= 1.0 - 0.14 * (1.0 - sDot) * smoothstep(0.1, 0.9, up) * (1.0 - sunLow);
+  // Dawn and dusk: the pink belt of the Earth's shadow rising opposite the sun.
+  vec2 sd2 = normalize(uSunDir.xz + 1e-4);
+  float anti = max(-dot(normalize(d.xz + 1e-4), sd2), 0.0);
+  col = mix(col, vec3(0.74, 0.55, 0.68) * (0.55 + 0.4 * uPanoLight), sunLow * anti * exp(-up * 7.0) * smoothstep(-0.1, 0.35, uSunDir.y) * 0.35);
   // Below the horizon it is exactly the fog colour, so where the sea ends (or is fogged out) there is no visible edge.
   col = mix(col, uHorizon, clamp(-d.y * 3.0, 0.0, 1.0));
 
@@ -77,11 +96,37 @@ void main() {
     cir += uSunColor * pow(s, 8.0) * 0.25;
     col = mix(col, cir, c * (1.0 - uStars));
   }
+  // A deck of cumulus over the sky: a plane at the cloud height, thickened by weather, each cloud lit from the sun's side and dark under its belly.
+  if (uCover > 0.02 && d.y > 0.015) {
+    float t = (uCloudY - cameraPosition.y) / d.y;
+    if (t > 0.0) {
+      vec2 p = (cameraPosition.xz - uDrift) + d.xz * t;
+      vec2 q = p * 0.00034;
+      float f = 0.52 * n2(q) + 0.27 * n2(q * 2.1 + 5.3) + 0.14 * n2(q * 4.3 + 1.7) + 0.07 * n2(q * 9.0 + 8.1);
+      float dens = smoothstep(1.0 - uCover - 0.06, 1.0 - uCover + 0.2, f);
+      // The lit side: sample a little towards the sun; if the cloud is thinner there, this edge is lit.
+      vec2 toSun = normalize(uSunDir.xz + 1e-4) * 0.015;
+      float f2 = 0.52 * n2(q + toSun) + 0.27 * n2((q + toSun) * 2.1 + 5.3) + 0.14 * n2((q + toSun) * 4.3 + 1.7);
+      float lit = clamp(0.62 + (f - f2) * 9.0, 0.0, 1.0);
+      vec3 cc = mix(uCloudShade, uCloudLit, lit) + uSunColor * pow(sDot, 6.0) * 0.18 * (1.0 - dens * 0.6);
+      float fade = smoothstep(0.015, 0.2, d.y);
+      col = mix(col, cc, dens * fade * (1.0 - uStars * 0.7) * 0.96);
+    }
+  }
   if (uStars > 0.0 && d.y > 0.0) {
-    vec3 id = floor(d * 190.0);
+    // Two layers of stars: many faint ones and a few bright, slightly tinted.
+    // Each star is a round dot: the distance from the middle of its cell, so it is a soft disc and not a square of the grid.
+    vec3 q1 = d * 330.0;
+    vec3 id = floor(q1);
     float h = fract(sin(dot(id, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    float twinkle = 0.75 + 0.25 * fract(h * 91.7);
-    col += vec3(smoothstep(0.9968, 1.0, h) * smoothstep(0.0, 0.22, d.y) * uStars * twinkle);
+    float r1 = length(fract(q1) - 0.5);
+    float twinkle = 0.6 + 0.4 * fract(h * 91.7);
+    col += vec3(step(0.9935, h) * smoothstep(0.5, 0.12, r1) * smoothstep(0.0, 0.12, d.y) * uStars * twinkle * 0.8);
+    vec3 q2 = d * 120.0;
+    vec3 id2 = floor(q2);
+    float h2 = fract(sin(dot(id2, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float r2 = length(fract(q2) - 0.5);
+    col += mix(vec3(1.0, 0.92, 0.8), vec3(0.8, 0.9, 1.0), fract(h2 * 7.3)) * step(0.9965, h2) * smoothstep(0.5, 0.1, r2) * smoothstep(0.0, 0.15, d.y) * uStars * 1.3;
   }
   // A touch of noise stops the smooth gradient from banding.
   col += (h21(gl_FragCoord.xy) - 0.5) / 255.0;
@@ -118,6 +163,10 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
         tPano: { value: null as Texture | null },
         uPano: { value: 0 },
         uPanoLight: { value: 1 },
+        uCover: { value: 0.3 },
+        uCloudLit: { value: displayColor(look.cloudColor) },
+        uCloudShade: { value: displayColor(look.cloudShade) },
+        uCloudY: { value: 2600 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -139,10 +188,35 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     u.uSunDir.value.copy(look.sunDirection)
     u.uSunColor.value.copy(displayColor(look.sunColor))
     u.uStars.value = look.stars
+    u.uCover.value = COVER[weather]
+    u.uCloudLit.value.copy(displayColor(look.cloudColor))
+    u.uCloudShade.value.copy(displayColor(look.cloudShade)).multiplyScalar(0.9 + 0.2 * look.cloudShadeIntensity)
     u.uCirrus.value = detail !== 'lite' && weather !== 'fog' && weather !== 'thunderstorm' ? 1 : 0
     // The panorama is a daytime photograph: dimmer at dusk, dark at night.
     u.uPanoLight.value = Math.min(1, Math.max(0.1, 0.3 + 0.95 * look.sunDirection.y))
   }, [resources, timeOfDay, weather, detail])
+
+  // The sky as light: a small copy of the dome is baked into an environment map, so that the aircraft's metal and glass, wet roads and the glass towers
+  // reflect the real sky (its colour, its sun and its clouds) at the time of day and in the weather chosen.
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  useEffect(() => {
+    const pm = new PMREMGenerator(gl)
+    const envScene = new Scene()
+    const mat = resources.material.clone()
+    const geo = new SphereGeometry(50, 32, 20)
+    envScene.add(new Mesh(geo, mat))
+    const rt = pm.fromScene(envScene, 0.04, 1, 120)
+    scene.environment = rt.texture
+    scene.environmentIntensity = timeOfDay === 'night' ? 0.07 : 0.45
+    return () => {
+      if (scene.environment === rt.texture) scene.environment = null
+      rt.dispose()
+      mat.dispose()
+      geo.dispose()
+      pm.dispose()
+    }
+  }, [gl, scene, resources, timeOfDay, weather, detail])
 
   // The above-the-clouds panorama (Sketchfab "Hdri Perfect Ski Panorama E", CC BY) loads after the first frame.
   useEffect(() => {

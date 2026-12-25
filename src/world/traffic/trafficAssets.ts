@@ -5,6 +5,7 @@
 
 import { Group, MeshStandardMaterial, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { visualScaleFor } from '../../config/delhiScale'
 import { modelScale, type TrafficModelSpec } from './trafficModels'
 
 const cache = new Map<string, Promise<Object3D | null>>()
@@ -45,7 +46,7 @@ export function instantiateTraffic(spec: TrafficModelSpec, template: Object3D): 
   const holder = new Group()
   const fit = new Group()
   fit.rotation.y = Math.PI / 2 // the files have their nose along +X
-  fit.scale.setScalar(modelScale(spec))
+  fit.scale.setScalar(modelScale(spec) * visualScaleFor(spec.lengthM > 30 ? 40 : 0))
   const inner = template.clone(true)
   inner.position.set(-spec.centreX, -spec.minY, -spec.centreZ)
   fit.add(inner)

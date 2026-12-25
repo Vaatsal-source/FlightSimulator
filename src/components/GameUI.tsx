@@ -15,13 +15,15 @@ import { AutopilotPanel } from './AutopilotPanel'
 import { SocialToast } from './Social'
 import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
-import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
+import { IS_MAIN_WORLD, IS_WAR_WORLD, WORLD_ID } from '../config/worldId'
 import { switchWorld } from '../state/worldSwitch'
 import { watchArenaExit } from '../state/arenaExit'
 import { isMilitary } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
 import { FlightSchool } from './FlightSchool'
+import { PageBackdrop } from './PageBackdrop'
+import { CommercialAircraft, CommercialAirport, CommercialModes } from './CommercialFlow'
 import { Hangar } from './Hangar'
 import { HowItWorks } from './HowItWorks'
 import { Hud } from './Hud'
@@ -47,6 +49,7 @@ import { CreditsScreen } from './CreditsScreen'
 import { exitToDogfightMenu, useMultiplayerStore } from '../state/multiplayerStore'
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
+import './Pages.css'
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -91,10 +94,10 @@ function FlyCard({ label, tag, title, blurb, points, go, onGo }: FlyCardProps) {
 /** Fly: pick the kind of flying. */
 function FlyHub() {
   const goToMainMenu = useGameStore((s) => s.goToMainMenu)
-  const goToModeSelect = useGameStore((s) => s.goToModeSelect)
+  const goToCommercialAirport = useGameStore((s) => s.goToCommercialAirport)
   const goToCareer = useGameStore((s) => s.goToCareer)
   return (
-    <div className="screen screen-scroll theme-red fly-hub">
+    <div className="screen screen-scroll theme-warm fly-hub">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Fly</h2>
@@ -107,12 +110,12 @@ function FlyHub() {
       <div className="fly-cards" aria-label="Where to fly">
         <FlyCard
           label="Commercial Flight"
-          tag="Main island"
+          tag="New Delhi"
           title="Commercial Flight"
-          blurb="Airports, cities and open sea. Fly airliners, the business jet and the trainer, or take the military fleet out for a spin."
-          points={['Airliners, business jet, trainer and military aircraft', 'Passenger, cargo and medical jobs', 'Aircraft carriers to land on']}
-          go={IS_MAIN_WORLD ? 'Choose aircraft' : 'Go to the main island'}
-          onGo={() => (IS_MAIN_WORLD ? goToModeSelect() : switchWorld('main'))}
+          blurb="Real Delhi: Indira Gandhi International Airport and the city round it, in 3D. Pick the airport, the aircraft and how you start."
+          points={['Airliners and business jets', 'Gate departure, cold and dark, or a quick departure on the runway', 'The controller gives you the runway']}
+          go="Choose the airport"
+          onGo={() => (WORLD_ID === 'delhi' ? goToCommercialAirport() : switchWorld('delhi', 'commercialAirport'))}
         />
         <FlyCard
           label="Career"
@@ -121,7 +124,7 @@ function FlyHub() {
           blurb="Earn experience, ranks and licences. Fly medevac, search and rescue, firefighting, cargo, VIP charter and airline missions."
           points={['Ranks from Student Pilot to Aviation Legend', 'Certifications unlock missions and aircraft', 'Achievements, logbook and league events']}
           go="Open career"
-          onGo={goToCareer}
+          onGo={() => (IS_MAIN_WORLD ? goToCareer() : switchWorld('main', 'career'))}
         />
       </div>
     </div>
@@ -131,7 +134,8 @@ function FlyHub() {
 /** Modes that exist on both maps' pages; the gate modes and the ring course belong to the main island. */
 const WAR_HIDDEN_MODES: readonly GameMode[] = ['arrival', 'rings']
 
-function ModeSelect() {
+/** The Warzone's single page: aircraft, airport and modes together (the commercial flight has a page for each). */
+function WarModeSelect() {
   const startFlight = useGameStore((s) => s.startFlight)
   const goToFlyHub = useGameStore((s) => s.goToFlyHub)
   const bestScores = useGameStore((s) => s.bestScores)
@@ -142,7 +146,7 @@ function ModeSelect() {
     if (IS_WAR_WORLD && !isMilitary(aircraftId)) selectAircraft('f22')
   }, [aircraftId, selectAircraft])
   return (
-    <div className="screen screen-scroll theme-red">
+    <div className="screen screen-scroll theme-warm">
       <div className="mode-header">
         <h2>{IS_WAR_WORLD ? 'Warzone' : 'Commercial Flight'}</h2>
         <button type="button" className="btn" onClick={goToFlyHub}>
@@ -590,7 +594,7 @@ function SettingsPanel() {
 function SettingsPage() {
   const goToMainMenu = useGameStore((s) => s.goToMainMenu)
   return (
-    <div className="screen screen-scroll theme-red manual-page">
+    <div className="screen screen-scroll theme-warm manual-page">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Settings</h2>
@@ -675,9 +679,12 @@ export function GameUI() {
 
   return (
     <div className="game-ui">
+      <PageBackdrop />
       {screen === 'mainMenu' && <MainMenu />}
       {screen === 'flyHub' && <FlyHub />}
-      {screen === 'modeSelect' && <ModeSelect />}
+      {screen === 'commercialAirport' && <CommercialAirport />}
+      {screen === 'commercialAircraft' && <CommercialAircraft />}
+      {screen === 'modeSelect' && (IS_WAR_WORLD ? <WarModeSelect /> : <CommercialModes />)}
       {screen === 'flightSchool' && <FlightSchool />}
       {screen === 'multiplayer' && <MultiplayerLobby />}
       {screen === 'multiplayerHub' && <MultiplayerHub />}

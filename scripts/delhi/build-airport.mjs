@@ -1,0 +1,167 @@
+/**
+ * Indira Gandhi International's taxiway network and stands, from the OpenStreetMap airport file (fetch-osm.mjs), as src/config/delhiTaxi.ts:
+ *   - the taxiways as a graph (nodes in metres in the game's frame, edges between them), for the route from a stand to a runway and back,
+ *   - the stands that have a jet bridge: where the aircraft's nose stops, which way it faces (at the terminal), and where the bridge is rooted.
+ *
+ *   node scripts/delhi/build-airport.mjs
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const el = JSON.parse(readFileSync(join(ROOT, 'assets-src', 'delhi', 'osm', 'airport.json'), 'utf8')).elements
+const ORIGIN = { lat: 28.5562, lon: 77.1 }
+const M_LAT = 110574
+const M_LON = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180)
+const P = (p) => [(p.lon - ORIGIN.lon) * M_LON, -(p.lat - ORIGIN.lat) * M_LAT]
+const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const hdg = (a, b) => ((Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180) / Math.PI + 360) % 360
+
+// ---- the taxiway graph
+const ids = new Map()
+const nodes = []
+const id = (p) => {
+  const k = `${p[0].toFixed(1)},${p[1].toFixed(1)}`
+  if (!ids.has(k)) { ids.set(k, nodes.length); nodes.push(p) }
+  return ids.get(k)
+}
+const edges = new Set()
+for (const e of el) {
+  if (e.type !== 'way' || e.tags?.aeroway !== 'taxiway' || !e.geometry) continue
+  const pts = e.geometry.map(P)
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = id(pts[i]), b = id(pts[i + 1])
+    if (a !== b) edges.add(a < b ? `${a},${b}` : `${b},${a}`)
+  }
+}
+// Nodes of different ways that nearly touch are joined (the ways of OpenStreetMap share nodes, but the geometry we have does not say which).
+const adj = nodes.map(() => [])
+const list = [...edges].map((s) => s.split(',').map(Number))
+for (const [a, b] of list) { adj[a].push(b); adj[b].push(a) }
+// Join dead ends to a node of another way within 6 m.
+for (let a = 0; a < nodes.length; a++) {
+  if (adj[a].length !== 1) continue
+  let best = -1, bd = 6
+  for (let b = 0; b < nodes.length; b++) {
+    if (b === a || adj[a].includes(b)) continue
+    const dd = d(nodes[a], nodes[b])
+    if (dd < bd) { bd = dd; best = b }
+  }
+  if (best >= 0) { list.push([a, best]); adj[a].push(best); adj[best].push(a) }
+}
+// The biggest connected piece.
+const comp = new Array(nodes.length).fill(-1)
+let sizes = []
+for (let s = 0; s < nodes.length; s++) {
+  if (comp[s] >= 0) continue
+  const c = sizes.length
+  let n = 0
+  const stack = [s]
+  comp[s] = c
+  while (stack.length) {
+    const u = stack.pop(); n++
+    for (const w of adj[u]) if (comp[w] < 0) { comp[w] = c; stack.push(w) }
+  }
+  sizes.push(n)
+}
+const main = sizes.indexOf(Math.max(...sizes))
+const remap = new Map()
+const keep = []
+nodes.forEach((p, i) => { if (comp[i] === main) { remap.set(i, keep.length); keep.push(p) } })
+const keepEdges = list.filter(([a, b]) => remap.has(a) && remap.has(b)).map(([a, b]) => [remap.get(a), remap.get(b)])
+console.log('taxi nodes', keep.length, 'of', nodes.length, 'edges', keepEdges.length, 'components', sizes.length)
+
+// ---- the stands with a jet bridge
+const terminals = el.filter((e) => e.type === 'way' && e.tags?.aeroway === 'terminal' && e.geometry).map((e) => e.geometry.map(P))
+function nearestOnTerminal(p) {
+  let best = null
+  for (const poly of terminals) {
+    for (let i = 0; i < poly.length - 1; i++) {
+      const a = poly[i], b = poly[i + 1]
+      const abx = b[0] - a[0], abz = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[1] - a[1]) * abz) / (abx * abx + abz * abz || 1)))
+      const q = [a[0] + abx * t, a[1] + abz * t]
+      const dd = d(p, q)
+      if (!best || dd < best.dd) best = { dd, q }
+    }
+  }
+  return best
+}
+const bridges = el.filter((e) => e.type === 'way' && e.tags?.aeroway === 'jet_bridge' && e.geometry).map((e) => [P(e.geometry[0]), P(e.geometry[e.geometry.length - 1])])
+const stands = []
+for (const e of el) {
+  if (e.type !== 'node' || e.tags?.aeroway !== 'parking_position') continue
+  const n = P(e)
+  let best = null
+  for (const [a, b] of bridges) for (const [far, near] of [[a, b], [b, a]]) {
+    const dd = d(n, far)
+    if (dd < 40 && (!best || dd < best.dd)) best = { dd, door: far, root: near }
+  }
+  const t = nearestOnTerminal(n)
+  if (!best || !t || t.dd > 90) continue
+  // Which of the bridge's ends is at the terminal: the one nearer to it.
+  let { door, root } = best
+  if (nearestOnTerminal(door).dd < nearestOnTerminal(root).dd) [door, root] = [root, door]
+  stands.push({ ref: e.tags.ref ?? '', x: n[0], z: n[1], heading: hdg(n, t.q), rx: root[0], rz: root[1] })
+}
+console.log('stands with a bridge', stands.length)
+const r1 = (v) => Math.round(v * 10) / 10
+writeFileSync(
+  join(ROOT, 'src', 'config', 'delhiTaxi.ts'),
+  `// Generated by scripts/delhi/build-airport.mjs from OpenStreetMap (c) OpenStreetMap contributors, ODbL. Do not edit by hand.
+
+/** The taxiways of Indira Gandhi International as a graph: node coordinates x, z (m, the game's frame) in pairs, and the edges as pairs of node numbers. */
+export const VIDP_TAXI_NODES: readonly number[] = ${JSON.stringify(keep.flatMap((p) => [r1(p[0]), r1(p[1])]))}
+export const VIDP_TAXI_EDGES: readonly number[] = ${JSON.stringify(keepEdges.flat())}
+
+/** The stands with a jet bridge: where the nose stops (x, z), the heading it faces (at the terminal), and where the bridge is rooted on the terminal. */
+export const VIDP_STANDS: readonly { ref: string; x: number; z: number; headingDeg: number; rootX: number; rootZ: number }[] = ${JSON.stringify(stands.map((s) => ({ ref: s.ref, x: r1(s.x), z: r1(s.z), headingDeg: Math.round(s.heading), rootX: r1(s.rx), rootZ: r1(s.rz) })))}
+`,
+)
+
+// ---- the rest of the airfield: every parking position, every jet bridge and the airport's boundary
+const aerodrome = el.find((e) => e.type === 'way' && e.tags?.aeroway === 'aerodrome' && e.geometry)
+const boundary = aerodrome ? aerodrome.geometry.map(P).map((p) => [r1(p[0]), r1(p[1])]) : []
+const parking = []
+for (const e of el) {
+  if (e.type !== 'node' || e.tags?.aeroway !== 'parking_position') continue
+  const n = P(e)
+  const t = nearestOnTerminal(n)
+  // Facing the terminal when it is near; otherwise along the nearest taxiway (a remote stand).
+  let heading
+  if (t && t.dd < 120) heading = hdg(n, t.q)
+  else {
+    let best = null
+    for (const [a, b] of keepEdges) {
+      const A = keep[a], B = keep[b]
+      const abx = B[0] - A[0], abz = B[1] - A[1]
+      const tt = Math.max(0, Math.min(1, ((n[0] - A[0]) * abx + (n[1] - A[1]) * abz) / (abx * abx + abz * abz || 1)))
+      const q = [A[0] + abx * tt, A[1] + abz * tt]
+      const dd = d(n, q)
+      if (!best || dd < best.dd) best = { dd, dir: hdg(A, B) }
+    }
+    heading = best ? best.dir + 90 : 0
+  }
+  parking.push([r1(n[0]), r1(n[1]), Math.round(heading) % 360])
+}
+const jet = bridges.map(([a, b]) => {
+  // The end at the terminal is the root.
+  const [door, root] = nearestOnTerminal(a).dd < nearestOnTerminal(b).dd ? [b, a] : [a, b]
+  return [r1(root[0]), r1(root[1]), r1(door[0]), r1(door[1])]
+})
+console.log('parking positions', parking.length, 'jet bridges', jet.length, 'boundary points', boundary.length)
+writeFileSync(
+  join(ROOT, 'src', 'config', 'delhiTaxi.ts'),
+  readFileSync(join(ROOT, 'src', 'config', 'delhiTaxi.ts'), 'utf8') +
+    `
+/** Every parking position (x, z, heading in degrees) of the airport: aircraft stand on them. */
+export const VIDP_PARKING: readonly (readonly [number, number, number])[] = ${JSON.stringify(parking)}
+
+/** Every jet bridge: where it is rooted on the terminal (x, z) and where it meets the aircraft's door (x, z). */
+export const VIDP_BRIDGES: readonly (readonly [number, number, number, number])[] = ${JSON.stringify(jet)}
+
+/** The airport's boundary (the aerodrome area of OpenStreetMap), as x, z points. */
+export const VIDP_BOUNDARY: readonly (readonly [number, number])[] = ${JSON.stringify(boundary)}
+`,
+)

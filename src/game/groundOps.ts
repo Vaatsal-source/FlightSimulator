@@ -21,6 +21,8 @@ import {
 import type { SpawnState } from '../simulation/types'
 import type { ServicesView } from './gateServices'
 import type { FlightPlace } from './spawns'
+import { visualScaleFor } from '../config/delhiScale'
+import { planDelhiDeparture, type DelhiRouteInputs } from './delhiRoutes'
 
 export interface Pt {
   x: number
@@ -71,6 +73,16 @@ const CAB_REACH = 2.7
 
 const RAD = Math.PI / 180
 
+/** What the routes of the Delhi airport need of the aircraft. */
+export function delhiInputs(place: FlightPlace, aircraftId: AircraftId): DelhiRouteInputs {
+  const d0 = DOORS[aircraftId] ?? doorFor(aircraftId)
+  const g = getAircraft(aircraftId).geometry
+  // The aircraft is drawn smaller in the Delhi map (delhiScale.ts): its door, its nose and its wheels are where the drawing has them.
+  const k = visualScaleFor(g.wingspan)
+  const door = { x: d0.x * k, y: d0.y * k, z: d0.z * k }
+  return { airportId: place.airportId, runwayEnd: place.runwayEnd, door, gearDrop: -g.gear.mainLeft.y * k, noseReach: 0.53 * g.length * k, wingspan: g.wingspan * k, length: g.length * k }
+}
+
 /** Hold-short line, from the runway edge (m). */
 const HOLD_OFFSET = 38
 /** Line-up point, along the runway from the threshold (m). */
@@ -96,6 +108,8 @@ function departureEnd(place: FlightPlace): RunwayEnd {
 
 /** Parking stand and the full route for a gate departure from `place`. */
 export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320'): TaxiRoute {
+  // Indira Gandhi International has its real stands and taxiways (see delhiRoutes.ts), not the layout the game's own airports share.
+  if (place.airportId === 'vidp') return planDelhiDeparture(delhiInputs(place, aircraftId))
   const end = departureEnd(place)
   const airport = end.airport
   const layout = airportLayout(airport)

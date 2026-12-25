@@ -39,7 +39,7 @@ export function KeyBindingsPage() {
   const changed = Object.keys(overrides).length
 
   return (
-    <div className="screen screen-scroll theme-red fly-hub">
+    <div className="screen screen-scroll theme-warm fly-hub">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Controls</h2>

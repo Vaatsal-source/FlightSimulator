@@ -10,12 +10,13 @@
  *   domination  the Domination land map: rolling country with two military bases (the team spawns) and three airbases to hold
  *   domsea      the Domination sea map: open sea, a carrier for each team, the airbases on small islands
  *   domcity     the Domination city map: a plain covered in towers and blocks
+ *   delhi       New Delhi: the real city (OpenStreetMap buildings, built in 3D) and Indira Gandhi International Airport's real runways
  *
  * Everything that differs between them reads these constants.
  */
 
-export type WorldId = 'main' | 'war' | 'urban' | 'country' | 'naval' | 'domination' | 'domsea' | 'domcity'
-export const WORLD_IDS: readonly WorldId[] = ['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity']
+export type WorldId = 'main' | 'war' | 'urban' | 'country' | 'naval' | 'domination' | 'domsea' | 'domcity' | 'delhi'
+export const WORLD_IDS: readonly WorldId[] = ['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity', 'delhi']
 
 const g = globalThis as { __FLYSIM_WORLD__?: string; location?: { search?: string } }
 

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AIRPORTS } from '../../config/airports'
 import { useGameStore } from '../../state/gameStore'
 import { INITIAL_TELEMETRY, publishTelemetry, resetTelemetry, type TelemetrySnapshot } from '../../state/telemetry'
 import { GameUI } from '../GameUI'
+import { AirportPicker } from '../AirportPicker'
 
 const state = () => useGameStore.getState()
 
@@ -19,28 +20,27 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('airport picker', () => {
-  it('selects an airport and a runway end, and Start launches with it', () => {
-    useGameStore.setState({ screen: 'modeSelect' })
-    render(<GameUI />)
+  it('selects an airport and a runway end', () => {
+    render(<AirportPicker />)
     fireEvent.click(screen.getByRole('radio', { name: 'FSHI Harbor International' }))
     expect(state().airportId).toBe('harbor')
     expect(screen.getByRole('radio', { name: 'FSHI Harbor International' }).getAttribute('aria-checked')).toBe('true')
     fireEvent.click(screen.getByRole('radio', { name: 'Runway 27R' }))
     expect(state().runwayEnd).toBe('27R')
-    // One setup summary for the whole screen, not a copy per card.
-    expect(screen.getAllByTestId('selection-line')).toHaveLength(1)
-    expect(screen.getByTestId('selection-line').textContent).toContain('FSHI')
-    expect(screen.getByTestId('selection-line').textContent).toContain('RWY 27R')
-    const free = screen.getByRole('article', { name: 'Free Flight' })
-    expect(within(free).getByTestId('mode-where').textContent).toBe('Starts on your runway')
-    fireEvent.click(screen.getByRole('button', { name: 'Start Free Flight' }))
+  })
+
+  it('the mode page starts a quick departure from the chosen runway', () => {
+    state().selectAirport('harbor', '27R')
+    useGameStore.setState({ screen: 'modeSelect' })
+    render(<GameUI />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start Quick Departure' }))
     expect(state().screen).toBe('flight')
     expect(state().mode).toBe('freeFlight')
     expect(state().airportId).toBe('harbor')
     expect(state().runwayEnd).toBe('27R')
   })
 
-  it('offers no ring course on the Commercial Flight page', () => {
+  it('offers no ring course on the mode page', () => {
     useGameStore.setState({ screen: 'modeSelect' })
     render(<GameUI />)
     expect(screen.queryByRole('article', { name: /Ring/ })).toBeNull()

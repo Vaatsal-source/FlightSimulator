@@ -26,6 +26,7 @@ import { AIRPORT_SITES, APPROACH_CARVE_BASE, APPROACH_FADE, APPROACH_HALF_WIDTH,
 import { AIRPORTS, HOME_AIRPORT_ID } from '../../config/airports'
 import { COUNTRY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS, DOMSEA_ISLAND_M, URBAN_GROUND_M } from '../../config/arenas'
 import { IS_MAIN_WORLD, IS_WAR_WORLD, WORLD_ID } from '../../config/worldId'
+import { DELHI_GROUND_M } from '../../config/delhiAirport'
 import { WAR_B64, WAR_HI, WAR_LO, WAR_SIDE, WAR_SIZE } from './warData'
 import { TILE, VALLEY, tileForest, tileRelief01, tileWeight, valleyForest, valleyRelief01, valleyWeight } from './tileTerrain'
 import { erodedFbm2, fbm2, gradNoise2, ridgedGrad2, smoothstep, valueNoise2 } from './noise'
@@ -563,6 +564,8 @@ function countryFlatten(x: number, z: number): number {
  */
 function arenaHeightAt(x: number, z: number): number {
   if (WORLD_ID === 'naval') return -180
+  // New Delhi: the plain is level (the airport's own height).
+  if (WORLD_ID === 'delhi') return DELHI_GROUND_M
   if (WORLD_ID === 'domsea') {
     // Open sea with a small island under each airbase: level at the airfield, falling away to the sea floor, with a beach on the way.
     let d = Infinity
@@ -691,7 +694,7 @@ export function forestAt(x: number, z: number): number {
   const n = fbm2(x * (1 / 2400) + 7.1, z * (1 / 2400) - 3.3, 4, S_FOREST)
   const f = smoothstep(-0.08, 0.22, n)
   // The arenas: no woods in the city or at sea; woods on the country's lower slopes, bare rock above them.
-  if (WORLD_ID === 'urban' || WORLD_ID === 'naval' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity') return 0
+  if (WORLD_ID === 'urban' || WORLD_ID === 'naval' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity' || WORLD_ID === 'delhi') return 0
   if (WORLD_ID === 'country' || WORLD_ID === 'domination') {
     const h = arenaHeightAt(x, z)
     return f * smoothstep(60, 220, h) * (1 - smoothstep(900, 1300, h))

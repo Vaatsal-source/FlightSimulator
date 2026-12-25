@@ -9,6 +9,7 @@ import { liftSunFor } from '../simulation/lift'
 import { isBound } from '../input/bindings'
 import { KeyboardControls } from '../input/keyboard'
 import { useGameStore } from '../state/gameStore'
+import { WORLD_ID } from '../config/worldId'
 import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multiplayerStore'
 import { FlightWorld } from '../world/FlightWorld'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -200,17 +201,20 @@ export function FlightCanvas() {
         dpr={maxDpr}
         onCreated={({ gl }) => {
           const soft = isSoftwareRenderer(gl.getContext())
+          // The city map is lit like a bright day: a little more exposure than the island.
+          if (WORLD_ID === 'delhi') gl.toneMappingExposure = 1.22
           setPerfScale(maxDpr, soft)
           setSoftware(soft)
         }}
-        // MSAA is a large share of the fill cost on weak GPUs: only low quality drops it.
-        gl={{ antialias: quality !== 'low', logarithmicDepthBuffer: true, powerPreference: 'high-performance' }}
+        // MSAA is on at every quality: without it the edges of the runway markings, the wires and the window grids of the city crawl.
+        gl={{ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }}
         camera={{ fov: 65, near: 0.2, far: 60000 }}
       >
         <SimulationDriver session={session} audio={audio} />
         <PerfProbe />
-        {cameraMode === 'cockpit' ? (
-          <FixedResolution dpr={cockpitDpr} />
+        {cameraMode === 'cockpit' || WORLD_ID === 'delhi' ? (
+          // The Delhi map is drawn at one fixed, fine resolution in every view: a governor that thinned it under the load of the city made the whole picture grainy.
+          <FixedResolution dpr={cameraMode === 'cockpit' ? cockpitDpr : maxDpr} />
         ) : (
           <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
         )}

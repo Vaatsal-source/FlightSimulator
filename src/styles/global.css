@@ -4,17 +4,17 @@
   --font-display: 'Rajdhani', 'Inter Variable', 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
   --bg: #0b1220;
-  --panel: rgba(12, 20, 34, 0.84);
-  --panel-solid: #121c2e;
-  --panel-border: rgba(160, 200, 255, 0.18);
-  --text: #e8eef8;
-  --text-dim: #9fb0c8;
-  --accent: #4fc3ff;
-  --accent-strong: #1fa6ef;
+  --panel: rgba(36, 27, 22, 0.8);
+  --panel-solid: #2a211c;
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --text: #f7efe6;
+  --text-dim: rgba(247, 239, 230, 0.7);
+  --accent: #ffb85c;
+  --accent-strong: #f29b2c;
   --success: #49d17d;
   --warning: #ffb547;
   --danger: #ff5a5a;
-  --hud: #7dffb0;
+  --hud: #ffe2b3;
   --radius: 10px;
 }
 

@@ -154,7 +154,7 @@ export function MultiplayerLobby() {
   }
 
   return (
-    <div className="screen screen-scroll">
+    <div className="screen screen-scroll theme-warm">
       <div className="mode-header">
         <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `Multiplayer · ${strike ? 'Search & Destroy' : 'Domination'} · ${currentDominationMap().name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
         <button type="button" className="btn" onClick={() => goToHub(mode === 'dogfight' ? (solo ? 'dogfight' : domination ? 'modes' : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes')}>

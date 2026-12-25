@@ -1,0 +1,105 @@
+/* ---- The pages between the landing page and a flight (Fly, airport, aircraft, modes, Career, Multiplayer, Learn, Settings, Controls, Credits):
+   a photograph behind them and the landing page's warm, dark, rounded look ---- */
+
+.page-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-color: #2a211c;
+  pointer-events: none;
+}
+.page-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(20, 14, 10, 0.86) 0%, rgba(20, 14, 10, 0.55) 55%, rgba(20, 14, 10, 0.7) 100%),
+    linear-gradient(0deg, rgba(20, 14, 10, 0.75) 0%, rgba(20, 14, 10, 0) 40%);
+}
+
+.theme-warm {
+  --panel: rgba(36, 27, 22, 0.78);
+  --panel-solid: #2a211c;
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --text: #f7efe6;
+  --text-dim: rgba(247, 239, 230, 0.7);
+  --accent: #ffb85c;
+  --accent-strong: #f29b2c;
+  --success: #9be28f;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+.screen.theme-warm { z-index: 1; }
+.theme-warm h1, .theme-warm h2, .theme-warm h3, .theme-warm h4, .theme-warm .fly-title, .theme-warm .fly-sub, .theme-warm .fly-go, .theme-warm .fly-card-tag, .theme-warm .btn {
+  font-family: var(--font-ui);
+  font-style: normal;
+}
+.theme-warm .panel, .theme-warm .mode-card, .theme-warm .aircraft-tile, .theme-warm .airport-opt {
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  border-radius: 16px;
+}
+.theme-warm .btn {
+  border-radius: 999px;
+  padding: 10px 22px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  background: rgba(30, 22, 17, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: var(--text);
+}
+.theme-warm .btn:hover, .theme-warm .btn:focus-visible { background: rgba(60, 44, 34, 0.9); border-color: #fff; }
+.theme-warm .btn.primary { color: #2a1a05; background: var(--accent); border-color: var(--accent); }
+.theme-warm .btn.primary:hover, .theme-warm .btn.primary:focus-visible { background: #ffc980; border-color: #ffc980; }
+.theme-warm .aircraft-tile.selected, .theme-warm .airport-opt.active { border-color: var(--accent); background: rgba(255, 184, 92, 0.16); box-shadow: 0 0 0 1px var(--accent); }
+.theme-warm .seg-btn.active { background: var(--accent); color: #2a1a05; }
+.theme-warm .chip { border-radius: 999px; }
+
+.fly-title { margin: 0; font-size: clamp(2.4rem, 5.5vw, 4.2rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1; color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45); }
+.fly-title::after { content: ''; display: block; width: 90px; height: 5px; margin-top: 12px; border-radius: 3px; background: var(--accent, #ffb85c); }
+.fly-sub { margin: 12px 0 0; color: var(--text-dim); font-size: 1rem; font-weight: 500; }
+
+/* The cards of the Fly page, and of the airport page. */
+.fly-card {
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; overflow: hidden;
+  min-height: clamp(300px, 48vh, 440px); padding: 28px 30px 26px; border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16); text-align: left; color: #fff; cursor: pointer; pointer-events: auto;
+  background: linear-gradient(160deg, rgba(48, 36, 29, 0.82), rgba(22, 16, 12, 0.9) 70%);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+.fly-card:hover, .fly-card:focus-visible { transform: translateY(-6px); border-color: var(--accent, #ffb85c); box-shadow: 0 24px 60px rgba(255, 184, 92, 0.18); outline: none; }
+.fly-card-art { position: absolute; inset: 0 0 52% 0; opacity: 0.9; pointer-events: none; }
+.fly-card-art svg { position: absolute; right: -2%; top: 0; width: 64%; height: auto; fill: rgba(255, 255, 255, 0.92); filter: drop-shadow(0 10px 22px rgba(255, 184, 92, 0.4)); transform: rotate(-9deg); transition: transform 0.25s; }
+.fly-card:hover .fly-card-art svg { transform: rotate(-4deg) translateX(8px); }
+.fly-card-art::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 70% 30%, rgba(255, 184, 92, 0.25), transparent 60%); }
+.fly-card-tag { position: relative; align-self: flex-start; padding: 5px 14px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #2a1a05; background: var(--accent, #ffb85c); }
+.fly-card-tag span { display: inline-block; }
+.fly-card h3 { position: relative; margin: 0; font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 700; letter-spacing: -0.01em; color: #fff; text-transform: none; }
+.fly-card p { position: relative; margin: 0; color: var(--text-dim, rgba(247, 239, 230, 0.7)); line-height: 1.5; }
+.fly-card ul { position: relative; margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 0.92rem; color: rgba(247, 239, 230, 0.85); }
+.fly-card li::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 10px; vertical-align: middle; border-radius: 50%; background: var(--accent, #ffb85c); }
+.fly-go { position: relative; margin-top: 8px; display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; padding: 14px 34px; border-radius: 16px; font-size: 1.05rem; font-weight: 700; color: #2a1a05; background: var(--accent, #ffb85c); }
+.fly-card:hover .fly-go { background: #ffc980; }
+@media (prefers-reduced-motion: reduce) { .fly-card, .fly-card-art svg { transition: none; } .fly-card:hover { transform: none; } }
+
+/* The steps of a commercial flight: where, in what, how. */
+.step-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; padding: 0; list-style: none; }
+.step-bar li { padding: 6px 16px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; color: var(--text-dim); background: rgba(255, 255, 255, 0.08); }
+.step-bar li.on { color: #2a1a05; background: var(--accent); }
+.step-bar li.done { color: var(--text); background: rgba(255, 184, 92, 0.22); }
+.atc-box { display: flex; flex-direction: column; gap: 4px; max-width: 560px; margin: 0 0 18px; padding: 14px 18px; border-radius: 16px; background: rgba(20, 14, 10, 0.84); border: 1px solid rgba(255, 255, 255, 0.12); }
+.atc-box small { color: var(--accent); font-weight: 700; letter-spacing: 0.04em; }
+.atc-box span { font-size: 1.05rem; font-weight: 600; }
+.step-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+.airport-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.airport-card { display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; border-radius: 18px; text-align: left; color: var(--text); cursor: pointer; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(8px); font: inherit; }
+.airport-card:hover, .airport-card:focus-visible { border-color: var(--accent); outline: none; }
+.airport-card[aria-checked='true'] { border-color: var(--accent); background: rgba(255, 184, 92, 0.16); box-shadow: 0 0 0 1px var(--accent); }
+.airport-card b { font-size: 1.25rem; }
+.airport-card .airport-code { font-family: var(--font-mono); color: var(--accent); font-weight: 700; }
+.airport-card .meta { color: var(--text-dim); font-size: 0.9rem; }

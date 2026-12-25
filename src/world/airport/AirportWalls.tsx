@@ -75,6 +75,8 @@ export function AirportWalls({ shadows }: { shadows: boolean }) {
     const pos = new Vector3()
     for (const a of AIRPORTS) {
       if (a.class !== 'international' && a.class !== 'regional' && a.class !== 'military') continue
+      // The real airport (VIDP) has no walls of the game's own layout.
+      if (a.id === 'vidp') continue
       const segs = segmentsFor(a)
       if (segs.length === 0) continue
       const mesh = new InstancedMesh(geometry, material, segs.length)

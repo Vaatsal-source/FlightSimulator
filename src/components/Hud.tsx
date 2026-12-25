@@ -15,6 +15,7 @@ import { formatAltitude, formatDistance, formatSpeed, formatTime, formatVertical
 import { Minimap } from './Minimap'
 import { ScoreChip } from './MultiplayerHud'
 import { LandingCoach } from './LandingCoach'
+import { LandingGuide } from './LandingGuide'
 import { CrewControls } from './DeparturePanel'
 import './Hud.css'
 
@@ -326,6 +327,7 @@ export function Hud() {
       <ScoreChip />
 
       <LandingCoach />
+      <LandingGuide />
 
     </div>
   )

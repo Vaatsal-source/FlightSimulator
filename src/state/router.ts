@@ -1,6 +1,8 @@
 import { parseStrikeKey, strikeKey } from '../game/searchDestroy'
 import { useGameStore, type HubView, type Screen } from './gameStore'
 import { useMultiplayerStore } from './multiplayerStore'
+import { WORLD_ID } from '../config/worldId'
+import { switchWorld } from './worldSwitch'
 
 /**
  * Every page of the game has its own address, so a reload (or a shared link, or the browser's Back button) lands on the same page
@@ -11,7 +13,9 @@ import { useMultiplayerStore } from './multiplayerStore'
 const PATHS: Record<Screen, string> = {
   mainMenu: '/',
   flyHub: '/fly',
-  modeSelect: '/modes',
+  commercialAirport: '/fly/airport',
+  commercialAircraft: '/fly/aircraft',
+  modeSelect: '/fly/mode',
   commercial: '/commercial',
   flightSchool: '/flight-school',
   multiplayer: '/multiplayer',
@@ -24,6 +28,8 @@ const PATHS: Record<Screen, string> = {
   flight: '/flight',
   results: '/results',
 }
+/** The pages of a commercial flight, which are flown (and shown) in the Delhi map. */
+const DELHI_SCREENS: readonly Screen[] = ['commercialAirport', 'commercialAircraft', 'modeSelect']
 const HUB_PATHS: Record<HubView, string> = { modes: '/online', dogfight: '/online/dogfight', onlineMode: '/online/dogfight/online', raceMode: '/online/race', board: '/online/dogfight/leaderboard' }
 
 /** One page of the game: a screen, and for the Multiplayer menu which of its pages. */
@@ -54,9 +60,13 @@ export function parentPage(page: Page): Page | null {
   switch (page.screen) {
     case 'mainMenu':
       return null
-    case 'modeSelect':
+    case 'commercialAirport':
     case 'commercial':
       return { screen: 'flyHub' }
+    case 'commercialAircraft':
+      return { screen: 'commercialAirport' }
+    case 'modeSelect':
+      return { screen: 'commercialAircraft' }
     case 'multiplayerHub':
       return page.hub === 'board' || page.hub === 'onlineMode' ? { screen: 'multiplayerHub', hub: 'dogfight' } : page.hub === 'dogfight' ? { screen: 'multiplayerHub', hub: 'modes' } : { screen: 'mainMenu' }
     case 'multiplayer': {
@@ -88,6 +98,9 @@ export function addressFor(screen: Screen, search = window.location.search, hub?
     if (mp.mode === 'dogfight' && !mp.solo && mp.domination) q.set('domination', '1')
     if (mp.mode === 'dogfight' && !mp.solo && mp.domination && mp.strike) q.set('strike', strikeKey(mp.strike))
   }
+  // `?world=delhi` belongs to the pages flown in the Delhi map only: the others (Fly, Career, the menus) have a plain address.
+  if (DELHI_SCREENS.includes(screen) && WORLD_ID === 'delhi') q.set('world', 'delhi')
+  else if (q.get('world') === 'delhi') q.delete('world')
   const rest = q.toString()
   const path = screen === 'multiplayerHub' ? HUB_PATHS[hub ?? 'modes'] : PATHS[screen]
   return `${base()}${path}${rest ? `?${rest}` : ''}`
@@ -125,6 +138,12 @@ export function initRouter(): void {
   started = true
   // A page that a world switch opened already chose its screen (pendingDestination): that wins over the address.
   if (useGameStore.getState().screen === 'mainMenu') applyAddress()
+  // A commercial flight page opened from its plain address (or from the island's page) is shown in the Delhi map: the page reloads into it.
+  const opened = useGameStore.getState().screen
+  if (WORLD_ID === 'main' && (opened === 'commercialAirport' || opened === 'commercialAircraft' || opened === 'modeSelect')) {
+    switchWorld('delhi', opened)
+    return
+  }
   let applying = false
   let last = currentAddress()
 

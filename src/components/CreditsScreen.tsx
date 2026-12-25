@@ -85,6 +85,56 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: 'Maps and data',
+    credits: [
+      { what: 'New Delhi: buildings and the runways of Indira Gandhi International Airport', by: 'OpenStreetMap contributors', licence: 'ODbL 1.0', link: 'https://www.openstreetmap.org/copyright', note: 'Extracted with the Overpass API and converted to the game\'s tiles (scripts/delhi). Many heights are estimates.' },
+    ],
+  },
+  {
+    title: 'Models (the New Delhi map)',
+    credits: [
+      { what: 'Airport kit, free sample: small terminal (Terminal_10)', by: 'Jawaadalah (CGTrader)', licence: 'free sample, for evaluation', link: 'https://www.cgtrader.com/designers/jawaadalah', note: 'The sample is provided for evaluation: buy the full pack, or get the author\'s permission, before a public release.' },
+      { what: 'Baggage tractor and cart (reduced), ground power unit, belt loader', by: 'supplied with the project (authors and licences not recorded)', licence: 'unknown', note: 'Reduced and resized (scripts/prepare-delhi-models.mjs).' },
+      { what: 'Air traffic control tower; passenger boarding bridge (jetway)', by: 'supplied with the project (authors and licences not recorded)', licence: 'unknown', note: 'Textures resized to 1024 px (scripts/prepare-delhi-models.mjs). Check the licences before a public release.' },
+    ],
+  },
+  {
+    title: 'Textures (the New Delhi map)',
+    credits: [
+      { what: 'Grass007, Road013A, RoofingTiles015A, Concrete032 (colour and normal maps)', by: 'ambientCG', licence: 'CC0 1.0', link: 'https://ambientcg.com/', note: 'Resized to 1024 px and converted to WebP.' },
+      { what: 'brick_wall_003, concrete_tile_facade, bitumen (colour maps)', by: 'Poly Haven', licence: 'CC0 1.0', link: 'https://polyhaven.com/', note: 'Resized to 1024 px and converted to WebP.' },
+    ],
+  },
+  {
+    title: 'Photographs (landing page and menu pages)',
+    credits: [
+      { what: 'Airport at sunset', by: 'Devin Macdonald', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Runway at night', by: 'Fabio Sasso', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Wing above the clouds at dusk', by: 'Mike Petrucci', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft behind the terminal window', by: 'Sam', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft at the gate at night', by: 'tbd tuyen', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Regional jet taxiing', by: 'Thales13', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Airbus A320neo taxiing', by: 'Wolfgang Weiser', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Approach lights at night', by: 'Amsterdam City Archives', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Widebody on the apron', by: 'Emma Lau', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Runway and taxiways', by: 'Jonathan Greenaway', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Runway in the fog', by: 'Laura Chouette', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Terminal in the rain', by: 'Tobias', licence: 'Unsplash licence', link: 'https://unsplash.com/license', note: 'Resized and converted to WebP.' },
+      { what: 'Jets on the apron', by: 'biravencrow', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft at the jet bridge at dusk', by: 'Daniel Kist', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Wing at the terminal', by: 'freestockpro', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Wing and engine', by: 'michaelsolcapture', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Fighter in a shelter', by: 'Miguel Cuenca', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft taxiing at sunset (two pictures)', by: 'Pham Huynh Tuan Vy', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Landing gear', by: 'Planespotter Geneva', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft at the gate', by: 'Sami Aksu', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft at night', by: 'Thales13', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Sky at sunset', by: 'Thanh Nhut Ngo', licence: 'Pexels licence', link: 'https://www.pexels.com/license/', note: 'Resized and converted to WebP.' },
+      { what: 'Aircraft taking off at sunset ("windows-12-wallpaper-aircraft-dusk")', by: 'supplied with the project (author not recorded)', licence: 'unknown', note: 'Replace it with a picture you have the rights to before a public release.' },
+      { what: 'Stormy sunset airport silhouettes', by: 'supplied with the project (author not recorded)', licence: 'unknown', note: 'Replace it with a picture you have the rights to before a public release.' },
+    ],
+  },
+  {
     title: 'Sound',
     credits: [
       { what: '"two_jet_engines.wav"', by: 'minian89', licence: 'CC0', link: 'https://freesound.org/people/minian89/sounds/152540/' },
@@ -105,7 +155,7 @@ const SECTIONS: Section[] = [
 export function CreditsScreen() {
   const goToMainMenu = useGameStore((s) => s.goToMainMenu)
   return (
-    <div className="screen screen-scroll theme-red credits-page">
+    <div className="screen screen-scroll theme-warm credits-page">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Credits</h2>

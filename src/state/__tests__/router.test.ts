@@ -5,7 +5,7 @@ import { useMultiplayerStore } from '../multiplayerStore'
 
 describe('page addresses', () => {
   it('gives every menu page its own address and reads it back', () => {
-    for (const [path, screen] of [['/', 'mainMenu'], ['/fly', 'flyHub'], ['/modes', 'modeSelect'], ['/commercial', 'commercial'], ['/flight-school', 'flightSchool'], ['/multiplayer', 'multiplayer'], ['/online', 'multiplayerHub'], ['/career', 'career'], ['/manual', 'manual'], ['/settings', 'settings'], ['/controls/keys', 'keybindings']] as const) {
+    for (const [path, screen] of [['/', 'mainMenu'], ['/fly', 'flyHub'], ['/fly/airport', 'commercialAirport'], ['/fly/aircraft', 'commercialAircraft'], ['/fly/mode', 'modeSelect'], ['/commercial', 'commercial'], ['/flight-school', 'flightSchool'], ['/multiplayer', 'multiplayer'], ['/online', 'multiplayerHub'], ['/career', 'career'], ['/manual', 'manual'], ['/settings', 'settings'], ['/controls/keys', 'keybindings']] as const) {
       expect(screenFromPath(path)).toBe(screen)
       expect(screenFromPath(`${path}/`)).toBe(path === '/' ? 'mainMenu' : screen)
       expect(addressFor(screen, '')).toBe(path)

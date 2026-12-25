@@ -49,7 +49,7 @@ afterEach(cleanup)
 describe('main menu', () => {
   it('shows the title and buttons that trigger store actions', () => {
     render(<GameUI />)
-    expect(screen.getByText('Skybound')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Skybound')
     click('Settings')
     // Settings is a page of its own (/settings), not a pop-up.
     expect(state().screen).toBe('settings')
@@ -61,19 +61,6 @@ describe('main menu', () => {
     // The main menu opens the Controls page (every key, and a way to change any of them), not a pop-up.
     expect(state().screen).toBe('keybindings')
     expect(state().overlay).toBe('none')
-  })
-
-  it('Fly opens the page with Commercial Flight and Career, which leads to the aircraft page', () => {
-    render(<GameUI />)
-    click('Fly')
-    expect(state().screen).toBe('flyHub')
-    expect(screen.getByRole('button', { name: 'Commercial Flight' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Career' })).toBeTruthy()
-    click('Commercial Flight')
-    expect(state().screen).toBe('modeSelect')
-    // The hangar is grouped by type.
-    expect(screen.getByRole('group', { name: 'Fighter aircraft' })).toBeTruthy()
-    expect(screen.getByRole('group', { name: 'Jets' })).toBeTruthy()
   })
 
   it('time-of-day chips update the setting', () => {
@@ -92,45 +79,67 @@ describe('main menu', () => {
   })
 })
 
-describe('mode select', () => {
-  it('starts the chosen mode and shows best score', () => {
+describe('commercial flight pages', () => {
+  it('Fly leads to the airport page, then the aircraft page, then the mode page', () => {
+    reset({ screen: 'flyHub' })
+    render(<GameUI />)
+    expect(screen.getByRole('button', { name: 'Commercial Flight' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Career' })).toBeTruthy()
+    cleanup()
+    reset({ screen: 'commercialAirport' })
+    render(<GameUI />)
+    expect(screen.getByRole('heading', { name: 'Where from?' })).toBeTruthy()
+    const first = screen.getAllByRole('radio')[0]
+    fireEvent.click(first)
+    // The controller gives a runway at once.
+    expect(screen.getByRole('status').textContent).toMatch(/Ground: runway \d\d[LRC]? for your departure/)
+    expect(state().runwayEnd).not.toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the aircraft' }))
+    expect(state().screen).toBe('commercialAircraft')
+    // The hangar is grouped by type, and the airliners are on this page.
+    expect(screen.getByRole('group', { name: 'Jets' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the mode' }))
+    expect(state().screen).toBe('modeSelect')
+  })
+
+  it('the mode page has the gate departure and the quick departure, and starts the chosen one', () => {
     reset({ screen: 'modeSelect', bestScores: { gate: 640 } })
     render(<GameUI />)
     expect(screen.getByText('Gate Departure')).toBeTruthy()
-    // No Gate Arrival and no Ring Course on the Commercial Flight page.
+    expect(screen.getByText('Quick Departure')).toBeTruthy()
     expect(screen.queryByText('Gate Arrival')).toBeNull()
     expect(screen.queryByText(/Ring/)).toBeNull()
-    // Take-off and landing challenges are no longer offered.
     expect(screen.queryByText('Landing Challenge')).toBeNull()
     expect(screen.queryByText('Take-off Challenge')).toBeNull()
-    expect(screen.getByText('Best 640')).toBeTruthy()
-    expect(screen.getAllByText(/^Best /)).toHaveLength(1)
+    expect(screen.getByText(/Best 640/)).toBeTruthy()
     fireEvent.click(within(screen.getByRole('article', { name: 'Gate Departure' })).getByRole('button', { name: /Start/ }))
     expect(state().screen).toBe('flight')
     expect(state().mode).toBe('gate')
   })
 
-  it('fighters, heavy military aircraft, gliders and seaplanes get no Dock Departure or gate mode; the jets and airliners keep Gate Departure', () => {
+  it('the gate departure is only offered to aircraft that have a gate', () => {
     for (const aircraftId of ['f18', 'c17', 'glider', 'seaplane'] as const) {
       cleanup()
       reset({ screen: 'modeSelect', aircraftId })
       render(<GameUI />)
-      expect(screen.queryByText('Dock Departure'), aircraftId).toBeNull()
-      expect(screen.queryByText('Gate Departure'), aircraftId).toBeNull()
-      expect(screen.queryByText('Gate Arrival'), aircraftId).toBeNull()
-      expect(screen.getByText('Free Flight'), aircraftId).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Start Gate Departure' }), aircraftId).toBeNull()
+      expect(screen.getByRole('button', { name: 'Start Quick Departure' }), aircraftId).toBeTruthy()
     }
     for (const aircraftId of ['a320', 'global8000'] as const) {
       cleanup()
       reset({ screen: 'modeSelect', aircraftId })
       render(<GameUI />)
-      expect(screen.getByText('Gate Departure'), aircraftId).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Start Gate Departure' }), aircraftId).toBeTruthy()
     }
   })
 
-  it('Back returns to the Fly page', () => {
+  it('Back goes one step back each time', () => {
     reset({ screen: 'modeSelect' })
     render(<GameUI />)
+    click('Back')
+    expect(state().screen).toBe('commercialAircraft')
+    click('Back')
+    expect(state().screen).toBe('commercialAirport')
     click('Back')
     expect(state().screen).toBe('flyHub')
   })

@@ -18,7 +18,7 @@ import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/t
 
 /** The Multiplayer menu has three pages: the modes, the dogfight choices (single player / online / leaderboard) and the leaderboard. */
 export type HubView = 'modes' | 'dogfight' | 'onlineMode' | 'raceMode' | 'board'
-export type Screen = 'mainMenu' | 'flyHub' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'credits' | 'keybindings' | 'settings' | 'flight' | 'results'
+export type Screen = 'mainMenu' | 'flyHub' | 'commercialAirport' | 'commercialAircraft' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'credits' | 'keybindings' | 'settings' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -104,6 +104,9 @@ export interface GameState {
   goToMainMenu(): void
   goToFlyHub(): void
   goToModeSelect(): void
+  /** The steps of a commercial flight: the airport (and the runway the controller gives), then the aircraft, then the mode (`goToModeSelect`). */
+  goToCommercialAirport(): void
+  goToCommercialAircraft(): void
   goToCommercial(): void
   /** Start a commercial job: the airport and runway become its departure runway. */
   startJob(job: Job): void
@@ -269,6 +272,8 @@ export const useGameStore = create<GameState>()(
       goToFlyHub: () => set({ screen: 'flyHub', overlay: 'none', paused: false, result: null, newBest: false }),
       goToModeSelect: () =>
         set({ screen: 'modeSelect', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCommercialAirport: () => set({ screen: 'commercialAirport', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCommercialAircraft: () => set({ screen: 'commercialAircraft', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCommercial: () =>
         set({ screen: 'commercial', overlay: 'none', paused: false, result: null, newBest: false }),
       startJob: (job) =>

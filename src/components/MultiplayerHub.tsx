@@ -63,7 +63,7 @@ export function MultiplayerHub() {
   }
 
   return (
-    <div className="screen screen-scroll theme-red fly-hub">
+    <div className="screen screen-scroll theme-warm fly-hub">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Multiplayer</h2>

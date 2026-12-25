@@ -5,7 +5,7 @@ import { ManualBody } from './HowItWorks'
 export function OperatingManual() {
   const goToMainMenu = useGameStore((s) => s.goToMainMenu)
   return (
-    <div className="screen screen-scroll theme-red manual-page">
+    <div className="screen screen-scroll theme-warm manual-page">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Operating manual</h2>

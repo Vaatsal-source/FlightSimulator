@@ -29,6 +29,7 @@ export function AirportBuses() {
   const { list, root } = useMemo(() => {
     const list: Node[] = []
     for (const a of AIRPORTS) {
+      if (a.id === 'vidp') continue
       const route = busRoute(a)
       if (!route) continue
       const group = new Group()

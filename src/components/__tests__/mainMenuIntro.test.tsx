@@ -1,30 +1,28 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useGameStore } from '../../state/gameStore'
 import { MainMenu } from '../MainMenu'
 
 afterEach(cleanup)
-beforeEach(() => sessionStorage.clear())
 
-describe('the main menu opening animation', () => {
-  it('plays when the game is opened, and not when the menu comes back from another page', () => {
-    const first = render(<MainMenu />)
-    expect(first.container.querySelector('.main-menu')!.className).not.toMatch(/no-intro/)
-    first.unmount()
-    const again = render(<MainMenu />)
-    expect(again.container.querySelector('.main-menu')!.className).toMatch(/no-intro/)
+describe('the landing page', () => {
+  it('has a hero with the title, and a band for each part of the game', () => {
+    const goToFlyHub = vi.fn()
+    useGameStore.setState({ goToFlyHub })
+    const ui = render(<MainMenu />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Skybound')
+    fireEvent.click(screen.getByRole('button', { name: 'Fly' }))
+    expect(goToFlyHub).toHaveBeenCalledTimes(1)
+    for (const id of ['fly', 'career', 'multiplayer', 'learn', 'setup']) expect(ui.container.querySelector(`#${id}`)).not.toBeNull()
   })
 
-  it('does not play again after the page reloads in the same tab (a map switch)', async () => {
-    vi.resetModules()
-    const { MainMenu: Fresh } = await import('../MainMenu')
-    const first = render(<Fresh />)
-    expect(first.container.querySelector('.main-menu')!.className).not.toMatch(/no-intro/)
-    first.unmount()
-    // A reload starts the module again, but the tab remembers the animation was shown.
-    vi.resetModules()
-    const { MainMenu: Reloaded } = await import('../MainMenu')
-    const after = render(<Reloaded />)
-    expect(after.container.querySelector('.main-menu')!.className).toMatch(/no-intro/)
+  it('opens the pages from its buttons, and has no 3D scene behind it', () => {
+    const goToManual = vi.fn()
+    useGameStore.setState({ goToManual })
+    const ui = render(<MainMenu />)
+    fireEvent.click(screen.getByRole('button', { name: 'Operating Manual' }))
+    expect(goToManual).toHaveBeenCalled()
+    expect(ui.container.querySelector('canvas')).toBeNull()
   })
 })

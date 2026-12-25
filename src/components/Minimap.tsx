@@ -1,10 +1,13 @@
 import { AIRPORTS } from '../config/airports'
+import { WORLD_ID } from '../config/worldId'
+import { DELHI_MAP_SIZE, delhiMapUrl } from './delhiMap'
 import { airportRunways, headingVector, longestRunway } from '../game/airportGeometry'
 import { createRemotePose, type RemotePose } from '../net/remotePoses'
 import { remotePoses, useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
 
-export const MINIMAP_RANGE = 20000
+/** How far the minimap sees (m): the island's 20 km, or the 6.5 km of the Delhi map, whose picture is the OpenStreetMap map. */
+export const MINIMAP_RANGE = WORLD_ID === 'delhi' ? 6500 : 20000
 const R = 70 // px radius in a 140 viewBox
 
 /** One reusable pose per remote pilot (the map re-renders with telemetry, ~30 Hz). */
@@ -57,6 +60,12 @@ export function Minimap() {
       </defs>
       <circle r={R} className="mm-bg" />
       <g clipPath="url(#minimap-clip)">
+        {WORLD_ID === 'delhi' && (
+          // The map, turned so that the aircraft's heading is up: the world's x and z mapped to the screen like toScreen does.
+          <g transform={`matrix(${k * rx} ${-k * fx} ${k * rz} ${-k * fz} ${-k * (rx * t.position.x + rz * t.position.z)} ${k * (fx * t.position.x + fz * t.position.z)})`}>
+            <image href={delhiMapUrl()} x={-DELHI_MAP_SIZE / 2} y={-DELHI_MAP_SIZE / 2} width={DELHI_MAP_SIZE} height={DELHI_MAP_SIZE} preserveAspectRatio="none" />
+          </g>
+        )}
         <circle r={R / 2} className="mm-ring" />
         {near.map((a) => {
           const c = toScreen(a.center.x, a.center.z)

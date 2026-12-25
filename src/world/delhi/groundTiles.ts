@@ -1,0 +1,367 @@
+/**
+ * The ground of the New Delhi map (public/delhi/g_<ix>_<iz>.bin, see scripts/delhi/build-ground.mjs): land cover as flat coloured patches, roads, taxiways,
+ * railways and rivers as ribbons (the main roads with a dashed centre line), and the trees scattered over woods, parks, gardens and the streets' yards.
+ * Pure: bytes in, typed arrays out.
+ */
+
+import { ShapeUtils, Vector2 } from 'three'
+import { TILE_SIZE, type UvMesh } from './delhiTiles'
+
+export interface Mesh3 {
+  positions: Float32Array
+  colors: Float32Array
+  indices: Uint32Array
+}
+
+export interface GroundResult {
+  /** Land cover and ribbons, a mesh for each material (each at its own height, so they never fight). */
+  grass: UvMesh
+  concrete: UvMesh
+  asphalt: UvMesh
+  /** Water, the railways and the road markings: no texture. */
+  plain: UvMesh
+  /** Where the trees are wanted: x, z, size, seed for each, in metres from the tile's corner. */
+  trees: Float32Array
+  /** The lamps for the night: x, y, z (m above the ground), r, g, b for each, in metres from the tile's corner. */
+  lights: Float32Array
+}
+
+/** Colours (linear) of the kinds of land: homes, commercial and industry, grass, woods, farmland, water, bare ground, cemetery, apron. */
+const AREA_COLOUR: readonly (readonly [number, number, number])[] = [
+  [0.96, 0.9, 0.72],
+  [0.85, 0.85, 0.86],
+  [1.05, 1.02, 0.78],
+  [0.56, 0.68, 0.46],
+  [1.2, 1.1, 0.62],
+  [0.08, 0.2, 0.3],
+  [1.25, 1.02, 0.74],
+  [0.9, 0.98, 0.78],
+  [1.1, 1.08, 1.02],
+]
+/** Which texture each kind of land has: 0 grass, 1 concrete, 2 none (water). */
+const AREA_MATERIAL = [0, 1, 0, 0, 0, 2, 1, 0, 1]
+/** Metres per repeat of the grass, concrete and road textures. */
+const TEXEL = { grass: 9, concrete: 24, asphalt: 8 }
+/** Height above the ground of each kind of land (m): water over woods over grass, and the aprons over all of them. All of it stays under the runways' pavement (0.065 m), whose markings and lights are above it, so no patch of land or taxiway ever shows through a runway. */
+const AREA_LIFT = [0.004, 0.005, 0.007, 0.009, 0.006, 0.016, 0.005, 0.008, 0.02]
+/** Trees to the square metre by kind of land (0 for none). */
+const TREE_DENSITY = [1 / 1400, 1 / 4000, 1 / 900, 1 / 150, 0, 0, 1 / 6000, 1 / 700, 0]
+const TREE_CAP_PER_TILE = 2800
+
+/** Line classes: motorway, primary, secondary, tertiary, residential, service, river, canal, railway, taxiway. */
+const LINE_COLOUR: readonly (readonly [number, number, number])[] = [
+  [0.62, 0.62, 0.64],
+  [0.7, 0.7, 0.72],
+  [0.78, 0.78, 0.8],
+  [0.85, 0.85, 0.86],
+  [0.95, 0.94, 0.92],
+  [1, 0.98, 0.94],
+  [0.09, 0.22, 0.32],
+  [0.1, 0.22, 0.28],
+  [0.3, 0.27, 0.24],
+  [0.7, 0.7, 0.72],
+]
+const LINE_LIFT = [0.03, 0.03, 0.03, 0.03, 0.03, 0.028, 0.012, 0.012, 0.024, 0.036]
+
+const hash = (n: number): number => {
+  let h = (n * 2654435761) >>> 0
+  h ^= h >>> 15
+  h = Math.imul(h, 2246822519) >>> 0
+  h ^= h >>> 13
+  return (h >>> 0) / 4294967296
+}
+
+/** Rounds the corners of a polyline (Chaikin's corner cutting), keeping its two ends: the taxiways of the map are straight pieces between a few nodes. */
+export function roundPolyline(p: number[], times: number): number[] {
+  let q = p
+  for (let t = 0; t < times; t++) {
+    const n = q.length / 2
+    if (n < 3) return q
+    const r: number[] = [q[0], q[1]]
+    for (let i = 0; i + 1 < n; i++) {
+      const x0 = q[i * 2], z0 = q[i * 2 + 1], x1 = q[i * 2 + 2], z1 = q[i * 2 + 3]
+      if (i > 0) r.push(0.75 * x0 + 0.25 * x1, 0.75 * z0 + 0.25 * z1)
+      if (i + 2 < n) r.push(0.25 * x0 + 0.75 * x1, 0.25 * z0 + 0.75 * z1)
+    }
+    r.push(q[q.length - 2], q[q.length - 1])
+    q = r
+  }
+  return q
+}
+
+class Builder {
+  pos: number[] = []
+  col: number[] = []
+  uv: number[] = []
+  idx: number[] = []
+  /** `texel`: metres per texture repeat (the coordinates are the world's, so a texture runs on across a tile's edge). */
+  constructor(private readonly ox: number, private readonly oz: number, private readonly texel: number) {}
+  vertex(x: number, y: number, z: number, c: readonly number[], k = 1): number {
+    this.pos.push(x, y, z)
+    this.col.push(c[0] * k, c[1] * k, c[2] * k)
+    this.uv.push((x + this.ox) / this.texel, (z + this.oz) / this.texel)
+    return this.pos.length / 3 - 1
+  }
+  finish(): UvMesh {
+    return { positions: new Float32Array(this.pos), colors: new Float32Array(this.col), uvs: new Float32Array(this.uv), indices: new Uint32Array(this.idx) }
+  }
+}
+
+function inPolygon(pts: number[], x: number, z: number): boolean {
+  let c = false
+  const n = pts.length / 2
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = pts[i * 2], zi = pts[i * 2 + 1], xj = pts[j * 2], zj = pts[j * 2 + 1]
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
+  }
+  return c
+}
+
+/** The grid of 8 m cells of a tile that something stands on (a building, a road): no tree is planted in them. */
+export const CELL = 8
+export const CELLS = Math.ceil((TILE_SIZE + 40) / CELL)
+export const newOccupancy = (): Uint8Array => new Uint8Array(CELLS * CELLS)
+export function markBox(grid: Uint8Array, x0: number, z0: number, x1: number, z1: number): void {
+  const i0 = Math.max(0, Math.floor((x0 + 20) / CELL)), i1 = Math.min(CELLS - 1, Math.floor((x1 + 20) / CELL))
+  const j0 = Math.max(0, Math.floor((z0 + 20) / CELL)), j1 = Math.min(CELLS - 1, Math.floor((z1 + 20) / CELL))
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) grid[j * CELLS + i] = 1
+}
+const occupiedByBuilding = (grid: Uint8Array, x: number, z: number): boolean => occupied(grid, x, z)
+const occupied = (grid: Uint8Array | undefined, x: number, z: number): boolean => {
+  if (!grid) return false
+  const i = Math.floor((x + 20) / CELL), j = Math.floor((z + 20) / CELL)
+  return i < 0 || j < 0 || i >= CELLS || j >= CELLS || grid[j * CELLS + i] === 1
+}
+
+/** Builds a ground tile. `occupancy` holds what the buildings and roads stand on (the roads are added here); `seed` varies the trees from tile to tile. */
+export function buildGround(data: ArrayBuffer, ground: number, seed: number, occupancy?: Uint8Array, wantTrees = true, blocked?: (x: number, z: number) => boolean, origin = { x: 0, z: 0 }): GroundResult {
+  const v = new DataView(data)
+  let o = 0
+  const grass = new Builder(origin.x, origin.z, TEXEL.grass)
+  const concrete = new Builder(origin.x, origin.z, TEXEL.concrete)
+  const asphalt = new Builder(origin.x, origin.z, TEXEL.asphalt)
+  const plain = new Builder(origin.x, origin.z, 1)
+  const nAreas = v.getUint32(o, true)
+  o += 4
+  const areas: { kind: number; pts: number[] }[] = []
+  for (let a = 0; a < nAreas; a++) {
+    const kind = Math.min(8, v.getUint8(o))
+    const n = v.getUint16(o + 2, true)
+    o += 4
+    const pts: number[] = []
+    for (let i = 0; i < n; i++) {
+      pts.push(v.getInt16(o, true) / 10, v.getInt16(o + 2, true) / 10)
+      o += 4
+    }
+    areas.push({ kind, pts })
+  }
+  const nLines = v.getUint32(o, true)
+  o += 4
+  const lines: { cls: number; half: number; pts: number[] }[] = []
+  for (let l = 0; l < nLines; l++) {
+    const cls = Math.min(9, v.getUint8(o))
+    // Taxiways are drawn a good deal wider than they are mapped: beside an airliner a real one looks like a lane.
+    const half = (v.getUint8(o + 1) / 10) * (cls === 9 ? 1.45 : 1)
+    const n = v.getUint16(o + 2, true)
+    o += 4
+    const pts: number[] = []
+    for (let i = 0; i < n; i++) {
+      pts.push(v.getInt16(o, true) / 10, v.getInt16(o + 2, true) / 10)
+      o += 4
+    }
+    lines.push({ cls, half, pts })
+  }
+
+  // Land cover: each patch triangulated, a little lighter or darker from one to the next.
+  const contour: Vector2[] = []
+  areas.forEach((a, ai) => {
+    const n = a.pts.length / 2
+    contour.length = 0
+    for (let i = 0; i < n; i++) contour.push(new Vector2(a.pts[i * 2], a.pts[i * 2 + 1]))
+    let faces: number[][]
+    try {
+      faces = ShapeUtils.triangulateShape(contour, [])
+    } catch {
+      return
+    }
+    const k = 0.9 + 0.2 * hash(seed * 7919 + ai)
+    if (occupancy && (a.kind === 5 || a.kind === 8)) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+      for (let i = 0; i < n; i++) { x0 = Math.min(x0, a.pts[i * 2]); x1 = Math.max(x1, a.pts[i * 2]); z0 = Math.min(z0, a.pts[i * 2 + 1]); z1 = Math.max(z1, a.pts[i * 2 + 1]) }
+      for (let zz = z0; zz <= z1; zz += CELL) for (let xx = x0; xx <= x1; xx += CELL) if (inPolygon(a.pts, xx, zz)) markBox(occupancy, xx, zz, xx, zz)
+    }
+    const y = ground + AREA_LIFT[a.kind]
+    const b = [grass, concrete, plain][AREA_MATERIAL[a.kind]]
+    const base = b.pos.length / 3
+    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], AREA_COLOUR[a.kind], k)
+    for (const t of faces) {
+      const [p, q, s] = t
+      const cross = (a.pts[q * 2 + 1] - a.pts[p * 2 + 1]) * (a.pts[s * 2] - a.pts[p * 2]) - (a.pts[q * 2] - a.pts[p * 2]) * (a.pts[s * 2 + 1] - a.pts[p * 2 + 1])
+      b.idx.push(base + p, cross < 0 ? base + s : base + q, cross < 0 ? base + q : base + s)
+    }
+  })
+
+  // The lamps of the night: street lights along the roads, blue edge lights along the taxiways, floodlights over the aprons.
+  const lamps: number[] = []
+  const lamp = (x: number, y: number, z: number, c: readonly number[]): void => {
+    if (lamps.length < 6 * 9000) lamps.push(x, y, z, c[0], c[1], c[2])
+  }
+  for (const a of areas) {
+    if (a.kind !== 8) continue
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+    for (let i = 0; i < a.pts.length; i += 2) { x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i]); z0 = Math.min(z0, a.pts[i + 1]); z1 = Math.max(z1, a.pts[i + 1]) }
+    for (let zz = Math.ceil(z0 / 70) * 70; zz < z1; zz += 70) for (let xx = Math.ceil(x0 / 70) * 70; xx < x1; xx += 70) if (inPolygon(a.pts, xx, zz)) lamp(xx, ground + 16, zz, [1, 0.93, 0.78])
+  }
+  for (const line of lines) {
+    const step = line.cls === 9 ? 22 : line.cls <= 2 ? 32 : line.cls <= 5 ? 44 : 0
+    if (step === 0) continue
+    let run = 0
+    for (let i = 0; i + 1 < line.pts.length / 2; i++) {
+      const x0 = line.pts[i * 2], z0 = line.pts[i * 2 + 1], x1 = line.pts[i * 2 + 2], z1 = line.pts[i * 2 + 3]
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      if (len < 0.01) continue
+      const ux = (x1 - x0) / len, uz = (z1 - z0) / len
+      for (let s = step - (run % step); s < len; s += step) {
+        const x = x0 + ux * s, z = z0 + uz * s
+        if (line.cls === 9) {
+          // The green centreline lights.
+          lamp(x, ground + 0.15, z, [0.2, 1, 0.4])
+          lamp(x - uz * line.half, ground + 0.5, z + ux * line.half, [0.25, 0.45, 1])
+          lamp(x + uz * line.half, ground + 0.5, z - ux * line.half, [0.25, 0.45, 1])
+        } else lamp(x - uz * (line.half + 1), ground + 8, z + ux * (line.half + 1), [1, 0.72, 0.36])
+      }
+      run += len
+    }
+  }
+
+  // Lines: a ribbon along each, and a dashed (taxiways: solid yellow) centre line on the main ones.
+  for (const line of lines) {
+    const l = line.cls === 9 ? { ...line, pts: roundPolyline(line.pts, 2) } : line
+    const n = l.pts.length / 2
+    const y = ground + LINE_LIFT[l.cls]
+    const colour = LINE_COLOUR[l.cls]
+    const b = l.cls <= 5 || l.cls === 9 ? asphalt : plain
+    const left: number[] = []
+    for (let i = 0; i < n; i++) {
+      const x = l.pts[i * 2], z = l.pts[i * 2 + 1]
+      // The direction here: the average of the segment before and the one after.
+      let dx = 0, dz = 0
+      if (i > 0) { dx += x - l.pts[i * 2 - 2]; dz += z - l.pts[i * 2 - 1] }
+      if (i < n - 1) { dx += l.pts[i * 2 + 2] - x; dz += l.pts[i * 2 + 3] - z }
+      const len = Math.hypot(dx, dz) || 1
+      left.push(-dz / len, dx / len)
+    }
+    const base = b.pos.length / 3
+    for (let i = 0; i < n; i++) {
+      const x = l.pts[i * 2], z = l.pts[i * 2 + 1]
+      b.vertex(x + left[i * 2] * l.half, y, z + left[i * 2 + 1] * l.half, colour)
+      b.vertex(x - left[i * 2] * l.half, y, z - left[i * 2 + 1] * l.half, colour)
+      if (occupancy && (l.cls <= 5 || l.cls === 9 || l.cls === 8)) markBox(occupancy, x - l.half - 2, z - l.half - 2, x + l.half + 2, z + l.half + 2)
+    }
+    for (let i = 0; i + 1 < n; i++) {
+      const a = base + i * 2
+      b.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+    }
+    // The centre line.
+    const marked = l.cls <= 3 || l.cls === 9
+    if (!marked) continue
+    const mw = l.cls === 9 ? 0.18 : l.cls === 0 ? 0.22 : 0.15
+    const mc = l.cls === 9 ? [0.85, 0.65, 0.1] : [0.8, 0.8, 0.78]
+    const my = y + 0.008
+    const dash = l.cls === 9 ? 1e9 : 3
+    const period = l.cls === 9 ? 1e9 : 9
+    let run = 0
+    for (let i = 0; i + 1 < n; i++) {
+      const x0 = l.pts[i * 2], z0 = l.pts[i * 2 + 1], x1 = l.pts[i * 2 + 2], z1 = l.pts[i * 2 + 3]
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      if (len < 0.01) continue
+      const ux = (x1 - x0) / len, uz = (z1 - z0) / len
+      let s = 0
+      while (s < len) {
+        const phase = run % period
+        const step = Math.min(len - s, phase < dash ? dash - phase : period - phase)
+        if (phase < dash) {
+          const ax = x0 + ux * s, az = z0 + uz * s, bx = x0 + ux * (s + step), bz = z0 + uz * (s + step)
+          const nx = -uz * mw, nz = ux * mw
+          const q = plain.vertex(ax + nx, my, az + nz, mc)
+          plain.vertex(ax - nx, my, az - nz, mc)
+          plain.vertex(bx + nx, my, bz + nz, mc)
+          plain.vertex(bx - nx, my, bz - nz, mc)
+          plain.idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3)
+        }
+        s += step
+        run += step
+      }
+    }
+  }
+
+  // Trees: scattered over the land that has them, away from buildings and roads, thicker in woods.
+  const trees: number[] = []
+  const treeBlocked = (x: number, z: number): boolean => occupied(occupancy, x, z) || (blocked?.(x, z) ?? false)
+  if (wantTrees) {
+    for (let ai = 0; ai < areas.length && trees.length / 4 < TREE_CAP_PER_TILE; ai++) {
+      const a = areas[ai]
+      const density = TREE_DENSITY[a.kind]
+      if (density === 0) continue
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+      for (let i = 0; i < a.pts.length; i += 2) {
+        x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i])
+        z0 = Math.min(z0, a.pts[i + 1]); z1 = Math.max(z1, a.pts[i + 1])
+      }
+      const tries = Math.min(4000, Math.round(((x1 - x0) * (z1 - z0)) * density))
+      for (let t = 0; t < tries; t++) {
+        const r1 = hash(seed * 104729 + ai * 977 + t * 2), r2 = hash(seed * 104729 + ai * 977 + t * 2 + 1)
+        const x = x0 + (x1 - x0) * r1, z = z0 + (z1 - z0) * r2
+        if (x < -10 || x > TILE_SIZE + 10 || z < -10 || z > TILE_SIZE + 10) continue
+        if (!inPolygon(a.pts, x, z) || treeBlocked(x, z)) continue
+        trees.push(x, z, 0.75 + 0.7 * hash(seed + ai * 31 + t * 7), hash(seed * 13 + ai + t * 3))
+      }
+    }
+  }
+  if (wantTrees && occupancy) {
+    // Street trees: along the streets, every so often, on either side.
+    for (let li = 0; li < lines.length && trees.length / 4 < TREE_CAP_PER_TILE; li++) {
+      const l = lines[li]
+      if (l.cls < 2 || l.cls > 5) continue
+      const n = l.pts.length / 2
+      let run = 0
+      for (let i = 0; i + 1 < n; i++) {
+        const x0 = l.pts[i * 2], z0 = l.pts[i * 2 + 1], x1 = l.pts[i * 2 + 2], z1 = l.pts[i * 2 + 3]
+        const len = Math.hypot(x1 - x0, z1 - z0)
+        if (len < 0.1) continue
+        const ux = (x1 - x0) / len, uz = (z1 - z0) / len
+        for (let s = 14 - (run % 14); s < len; s += 14) {
+          for (const side of [-1, 1]) {
+            const r = hash(seed * 15485863 + li * 131 + i * 17 + s * 3 + side)
+            if (r > 0.28) continue
+            const off = (l.half + 3.2) * side
+            const x = x0 + ux * s - uz * off, z = z0 + uz * s + ux * off
+            if (x < -10 || x > TILE_SIZE + 10 || z < -10 || z > TILE_SIZE + 10 || (blocked?.(x, z) ?? false) || occupiedByBuilding(occupancy, x, z)) continue
+            trees.push(x, z, 0.8 + 0.5 * r, hash(seed + li + s))
+          }
+        }
+        run += len
+      }
+    }
+    // Yard trees: in the free ground between the houses.
+    const near = new Uint8Array(CELLS * CELLS)
+    for (let j = 3; j < CELLS - 3; j++) {
+      for (let i = 3; i < CELLS - 3; i++) {
+        let c = 0
+        for (let dj = -3; dj <= 3; dj += 2) for (let di = -3; di <= 3; di += 2) c += occupancy[(j + dj) * CELLS + i + di]
+        near[j * CELLS + i] = c >= 3 ? 1 : 0
+      }
+    }
+    for (let j = 0; j < CELLS && trees.length / 4 < TREE_CAP_PER_TILE; j++) {
+      for (let i = 0; i < CELLS; i++) {
+        if (!near[j * CELLS + i] || occupancy[j * CELLS + i]) continue
+        const r = hash(seed * 7907 + j * 4999 + i)
+        if (r > 0.05) continue
+        const x = (i + 0.2 + 0.6 * hash(r * 91 + i)) * CELL - 20, z = (j + 0.2 + 0.6 * hash(r * 53 + j)) * CELL - 20
+        if (x < -10 || x > TILE_SIZE + 10 || z < -10 || z > TILE_SIZE + 10 || (blocked?.(x, z) ?? false)) continue
+        trees.push(x, z, 0.7 + 0.8 * hash(r * 7 + i * 3 + j), hash(r * 11 + j))
+      }
+    }
+  }
+  return { grass: grass.finish(), concrete: concrete.finish(), asphalt: asphalt.finish(), plain: plain.finish(), trees: new Float32Array(trees), lights: new Float32Array(lamps) }
+}

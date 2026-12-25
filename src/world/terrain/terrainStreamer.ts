@@ -113,7 +113,9 @@ export class TerrainStreamer {
                       ? new Worker(new URL('./terrainWorkerDomSea.ts', import.meta.url), { type: 'module' })
                       : WORLD_ID === 'domcity'
                         ? new Worker(new URL('./terrainWorkerDomCity.ts', import.meta.url), { type: 'module' })
-                        : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
+                        : WORLD_ID === 'delhi'
+                          ? new Worker(new URL('./terrainWorkerDelhi.ts', import.meta.url), { type: 'module' })
+                          : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
         const slot = this.workers.length
         this.inflight.push(new Map())
         worker.onmessage = (e: MessageEvent<ChunkResult>) => this.onResult(slot, e.data.data)
@@ -206,6 +208,8 @@ export class TerrainStreamer {
     geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new Sphere())
 
     const mesh = new Mesh(geometry, this.material)
+    // Delhi: the ground's layers are painted over the terrain in a fixed order (see DelhiBuildings), so the terrain goes first.
+    if (WORLD_ID === 'delhi') mesh.renderOrder = -30
     mesh.name = `terrain-${key}`
     mesh.position.set(data.originX, 0, data.originZ)
     mesh.matrixAutoUpdate = false

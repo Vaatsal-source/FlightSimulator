@@ -60,14 +60,36 @@ export class GroundTraffic {
   constructor(readonly route: TaxiRoute, count = 2) {
     this.count = count
     const p = route.points
-    const j = p[2]
-    const c = p[3]
-    const dx = c.x - j.x
-    const dz = c.z - j.z
-    const dl = Math.hypot(dx, dz) || 1
-    const far: Pt = { x: j.x - (dx / dl) * LEAD_IN, z: j.z - (dz / dl) * LEAD_IN }
-    // Out to the hold-short point, then to the line-up point (a route to a parallel runway has more points between them).
-    const path: Pt[] = [far, j, c, ...p.slice(4, route.lineUpIndex + 1)]
+    let path: Pt[]
+    let holdAt: number
+    if (route.airportId === 'vidp') {
+      // The real airport: the other aircraft taxi along the real route, from 450 m beyond the player's stand (never from under the player's aircraft).
+      const own = p.slice(2, route.lineUpIndex + 1)
+      const hold = p[route.holdIndex]
+      let skip = 450
+      const out: Pt[] = []
+      for (let i = 0; i + 1 < own.length; i++) {
+        const len = Math.hypot(own[i + 1].x - own[i].x, own[i + 1].z - own[i].z)
+        if (skip > 0 && skip < len && out.length === 0) {
+          const f = skip / len
+          out.push({ x: own[i].x + (own[i + 1].x - own[i].x) * f, z: own[i].z + (own[i + 1].z - own[i].z) * f })
+        }
+        if (out.length > 0) out.push(own[i + 1])
+        else skip -= len
+      }
+      path = out.length >= 2 && out.includes(hold) ? out : own
+      holdAt = path.indexOf(hold)
+    } else {
+      const j = p[2]
+      const c = p[3]
+      const dx = c.x - j.x
+      const dz = c.z - j.z
+      const dl = Math.hypot(dx, dz) || 1
+      const far: Pt = { x: j.x - (dx / dl) * LEAD_IN, z: j.z - (dz / dl) * LEAD_IN }
+      // Out to the hold-short point, then to the line-up point (a route to a parallel runway has more points between them).
+      path = [far, j, c, ...p.slice(4, route.lineUpIndex + 1)]
+      holdAt = route.holdIndex - 1
+    }
     let at = 0
     for (let i = 0; i + 1 < path.length; i++) {
       const len = Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z)
@@ -75,7 +97,7 @@ export class GroundTraffic {
       at += len
     }
     // Index route.holdIndex - 1 of the path is the hold-short point.
-    this.toHold = this.segs[route.holdIndex - 1].start
+    this.toHold = holdAt >= 0 && holdAt < this.segs.length ? this.segs[holdAt].start : at
     this.toLineUp = at
     this.lineUp = path[path.length - 1]
     this.runwayHeading = route.end.headingDeg

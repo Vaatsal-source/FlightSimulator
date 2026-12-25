@@ -100,6 +100,7 @@ export const CARRIER_SHIPS: readonly CarrierShip[] = (() => {
     case 'country':
     case 'domination':
     case 'domcity':
+    case 'delhi':
       // The land arenas have no ships: one carrier far out of the way keeps the code that expects a first ship happy.
       return [makeShip('arena-carrier', 'FUAC', 'Reserve (carrier)', 0, { x: 140000, z: 140000 })]
     default:

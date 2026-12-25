@@ -59,6 +59,8 @@ export interface MarkingQuad {
   length: number
   y: number
   color: Rgb
+  /** Rotation about Y (rad), for the markings of a runway at an angle to the primary; absent (0) otherwise. */
+  rot?: number
 }
 
 export interface DesignatorPlacement {
@@ -71,7 +73,7 @@ export interface DesignatorPlacement {
   height: number
 }
 
-export type LightColor = 'white' | 'green' | 'red' | 'blue'
+export type LightColor = 'white' | 'green' | 'red' | 'blue' | 'amber'
 
 export interface LightPlacement {
   x: number
@@ -180,7 +182,6 @@ interface FrameMap {
 
 function frameMap(base: OrientedRect, rw: OrientedRect): FrameMap {
   const rel = (((rw.headingDeg - base.headingDeg) % 360) + 360) % 360
-  if (rel % 90 !== 0) throw new Error(`runway at ${rel} degrees to the primary: only parallel or crossing at 90 is supported`)
   const d = headingVector(rw.headingDeg)
   const point = (x: number, z: number) => {
     const along = -z
@@ -188,9 +189,11 @@ function frameMap(base: OrientedRect, rw: OrientedRect): FrameMap {
     return { x: p.across, z: -p.along }
   }
   const swap = rel % 180 !== 0
+  // A runway that is neither parallel to the primary nor across it (New Delhi's) has its markings turned to its own heading.
+  const square = rel % 90 === 0
   return {
     point,
-    quad: (q) => ({ ...q, ...point(q.x, q.z), width: swap ? q.length : q.width, length: swap ? q.width : q.length }),
+    quad: (q) => (square ? { ...q, ...point(q.x, q.z), width: swap ? q.length : q.width, length: swap ? q.width : q.length } : { ...q, ...point(q.x, q.z), rot: (-rel * Math.PI) / 180 }),
     rotY: (-rel * Math.PI) / 180,
   }
 }
@@ -270,7 +273,15 @@ function buildRunwayLights(rw: Runway, lights: LightPlacement[], papi: PapiPlan[
   const n = Math.floor(L / 60)
   for (let i = 0; i <= n; i++) {
     const along = -L / 2 + (i * L) / n
-    for (const side of [-1, 1]) lights.push({ x: side * (W / 2 + 1.2), z: -along, y: 0.3, color: 'white' })
+    // White edge lights; amber over the last 600 m of the runway (the caution zone).
+    const amber = Math.min(along + L / 2, L / 2 - along) < 600
+    for (const side of [-1, 1]) lights.push({ x: side * (W / 2 + 1.2), z: -along, y: 0.3, color: amber ? 'amber' : 'white' })
+  }
+  // The centreline lights every 15 m: white, alternating red and white over the next 600 m and all red over the last 300 m.
+  for (let along = -L / 2 + 15; along < L / 2; along += 15) {
+    const toEnd = Math.min(along + L / 2, L / 2 - along)
+    const color: LightColor = toEnd < 300 ? 'red' : toEnd < 900 && Math.round(along / 15) % 2 === 0 ? 'red' : 'white'
+    lights.push({ x: 0, z: -along, y: 0.12, color })
   }
   const count = Math.round(W / 3) + 1
   for (const e of ends) {
@@ -405,14 +416,17 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
     const p = rectLocal(rr, r)
     return { kind, x: p.x, z: p.z, relHeadingDeg: r.headingDeg - h, width: r.width, length: r.length, y, color }
   }
-  const pavement: PavementPatch[] = [
+  // Indira Gandhi International (VIDP) has its real taxiways, aprons and terminals (drawn from OpenStreetMap by the Delhi ground tiles and buildings): here only
+  // its runways, their markings and lights are built.
+  const real = a.id === 'vidp'
+  const pavement: PavementPatch[] = real ? lay.runways.map((r) => pav('runway', r, Y_RUNWAY, [0.13, 0.13, 0.14])) : [
     pav('apron', lay.apron, Y_APRON, [0.3, 0.3, 0.31]),
     pav('taxiway', lay.taxiway, Y_TAXI, [0.2, 0.2, 0.21]),
     ...lay.connectors.map((c) => pav('connector', c, Y_CONNECTOR, [0.2, 0.2, 0.21])),
     ...lay.runways.map((r) => pav('runway', r, Y_RUNWAY, [0.13, 0.13, 0.14])),
   ]
   const filletColor: Rgb = [0.2, 0.2, 0.21]
-  const fillets = lay.fillets.map((poly) => {
+  const fillets = (real ? [] : lay.fillets).map((poly) => {
     const pts = poly.map((q) => rectLocal(rr, { cx: q.x, cz: q.z, headingDeg: 0, length: 0, width: 0 }))
     // Wound the way the paving quads are (negative area in x/z), so they face up. The first point is the corner and has to stay first: the
     // renderer fans the triangles out from it (a fan from any other point of this concave shape spills outside it, leaving crescents).
@@ -444,9 +458,9 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
       papi.push({ designator: p.designator, lights: p.lights.map((l) => m.point(l.x, l.z)), cx: c.x, cz: c.z })
     }
   }
-  buildTaxiwayLights(a, lights)
+  if (!real) buildTaxiwayLights(a, lights)
   // yellow taxi centrelines
-  for (const r of [lay.taxiway, ...lay.connectors]) {
+  for (const r of real ? [] : [lay.taxiway, ...lay.connectors]) {
     const p = rectLocal(rr, r)
     const rel = (((r.headingDeg - h) % 360) + 360) % 360
     const across = rel === 90 || rel === 270
@@ -460,9 +474,9 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
     })
   }
   const buildings: BuildingPlacement[] = []
-  buildBuildings(a, buildings)
+  if (!real) buildBuildings(a, buildings)
   const windsock = { x: -(rr.width / 2 + 70), z: rr.length / 2 - 250 }
-  const detail = buildAirportDetail(a, buildings)
+  const detail: AirportDetail = real ? { boxes: [], cylinders: [], props: [], parked: [], lights: [] } : buildAirportDetail(a, buildings)
   lights.push(...detail.lights)
   return { airport: a, pavement, fillets, markings, designators, lights, papi, buildings, windsock, detail }
 }

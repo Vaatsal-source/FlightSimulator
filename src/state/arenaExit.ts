@@ -10,6 +10,7 @@ const LANDING: Partial<Record<Screen, AfterSwitch>> = {
   multiplayerHub: 'multiplayerHub',
   flyHub: 'flyHub',
   modeSelect: 'modeSelect',
+  commercialAirport: 'commercialAirport',
 }
 
 /**

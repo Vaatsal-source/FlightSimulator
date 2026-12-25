@@ -1,0 +1,12 @@
+.landing-guide { position: absolute; top: 76px; right: 236px; width: 300px; background: rgba(28, 21, 17, 0.86); border: 1px solid rgba(255, 226, 179, 0.14); border-radius: 12px; overflow: hidden; color: #f3e6d4; pointer-events: none; z-index: 4; backdrop-filter: blur(4px); }
+.lg-hint { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); max-width: 46vw; padding: 9px 16px; background: rgba(28, 21, 17, 0.86); border: 1px solid rgba(255, 226, 179, 0.14); border-radius: 12px; font-weight: 700; font-size: 15px; }
+.lg-hint span { display: block; font-weight: 400; font-size: 13px; opacity: 0.8; }
+.lg-view { display: block; width: 100%; height: auto; }
+.lg-verdict { display: flex; justify-content: space-between; padding: 8px 14px; background: rgba(255, 255, 255, 0.05); font-size: 14px; }
+.lg-verdict.lg-ok strong { color: #6dff9a; }
+.lg-verdict.lg-warn strong { color: #ffc766; }
+.lg-verdict.lg-bad strong { color: #ff6b5c; }
+.lg-rows { margin: 0; padding: 8px 14px 12px; display: grid; gap: 5px; font-size: 13px; }
+.lg-rows div { display: flex; justify-content: space-between; }
+.lg-rows dt { opacity: 0.7; }
+.lg-rows dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }

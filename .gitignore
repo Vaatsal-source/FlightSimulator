@@ -47,3 +47,11 @@ google-secret*
 .neon
 trace.txt
 .env.local
+
+# Texture source folders of the Delhi map (the game loads the resized copies in public/tex/)
+public/*_4k.blend/
+public/*_2K-JPG/
+public/models/kenney_*/
+
+# Source models of the airport (154 MB: FBX, 3ds Max, Blender); the game uses the converted copies in public/models/delhi/
+public/models/Airport+Model/

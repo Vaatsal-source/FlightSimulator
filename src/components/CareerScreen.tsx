@@ -68,7 +68,7 @@ export function CareerScreen() {
   const missions = Object.values(s.missionsDone).reduce((a, b) => a + b, 0)
 
   return (
-    <div className="screen screen-scroll theme-red career-screen">
+    <div className="screen screen-scroll theme-warm career-screen">
       <div className="fly-top">
         <div>
           <h2 className="fly-title">Career</h2>

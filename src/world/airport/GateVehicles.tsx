@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
+import { Matrix4, Vector3, BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { DepartureProcedure } from '../../game/departureProcedure'
 import { useProcedure } from '../../state/procedureStore'
@@ -11,6 +11,9 @@ import { getTelemetry } from '../../state/telemetry'
 import type { AircraftRenderState } from '../../simulation/types'
 import { PARK_RADIUS } from '../../game/arrivalOps'
 import { vehicleGeometry } from './vehicleGeometry'
+import { useGameStore } from '../../state/gameStore'
+import { instanceParts, loadParts } from '../delhi/kitModels'
+import { visualScaleFor } from '../../config/delhiScale'
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 const _q = new Quaternion()
@@ -77,7 +80,8 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     const fuel = new Group()
     catering.visible = false
     fuel.visible = false
-    lot.add(catering, fuel)
+    const crew = new Group()
+    lot.add(catering, fuel, crew)
     box.position.set(route.stand.x, getAirport(route.airportId).elevation + 0.1, route.stand.z)
     box.rotation.y = (-route.stand.headingDeg * Math.PI) / 180
     // Traffic cones round the aircraft at the stand, in its frame: at the wing tips and ahead of the nose.
@@ -90,8 +94,33 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
       c.position.y = 0.3
       cones.add(c)
     }
-    return { cones, coneGeo, coneMat, tug, tugMesh, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint, lot, catering, fuel, k: { catering: 0, fuel: 0 } }
+    return { cones, coneGeo, coneMat, tug, tugMesh, stairs, stairsMesh, material, tugGeo, stairsGeo, box, edge, paint, lot, catering, fuel, crew, k: { catering: 1, fuel: 1 } }
   }, [route])
+
+  // At Delhi's stands: a ground power unit at the nose, a baggage tractor with its cart and a belt loader at the rear hold, round the player's aircraft.
+  const aircraftId = useGameStore((s) => s.aircraftId)
+  useEffect(() => {
+    if (!res || !route || route.airportId !== 'vidp') return
+    let live = true
+    const g = getAircraft(aircraftId).geometry
+    const len = g.length * visualScaleFor(g.wingspan)
+    const at = (x: number, z: number, yaw: number): Matrix4 => new Matrix4().compose(new Vector3(x, 0, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(0.8, 0.8, 0.8))
+    // In the aircraft's frame: x to the right, z aft, the nose 0.53 lengths ahead of the origin.
+    const sets = [
+      ['gpu', at(-6, -0.53 * len + 7, Math.PI)],
+      ['tractor', at(-11, -0.15 * len, 0)],
+      ['beltloader', at(9, 0.12 * len, Math.PI)],
+    ] as const
+    for (const [file, m] of sets) {
+      void loadParts(file).then((parts) => {
+        if (!live) return
+        for (const im of instanceParts(parts, [m])) res.crew.add(im)
+      })
+    }
+    return () => {
+      live = false
+    }
+  }, [res, route, aircraftId])
 
   // The models, once they have loaded: the tug's replaces the box-built one, and the two trucks are added.
   useEffect(() => {
@@ -145,9 +174,13 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     const p0 = useProcedure.getState().proc
     const proc = p0 !== null && p0.kind === 'departure' ? (p0 as DepartureProcedure) : null
     const dt = Math.min(0.1, delta)
+    // The ground equipment stays while the aircraft is at the stand.
+    res.crew.visible = Math.hypot(rs0.position.x - route.stand.x, rs0.position.z - route.stand.z) < 40
     // They are at work from the start (the gate departure begins with the ground crew about the aircraft) and leave when their job is done.
-    const cateringWant = proc !== null && proc.catering !== 'leaving' && proc.catering !== 'done' ? 1 : 0
-    const fuelWant = proc !== null && proc.step < 13 && ground?.services != null && !ground.services.fuelled ? 1 : 0
+    const sv0 = ground?.services ?? null
+    const cateringWant = proc !== null ? (proc.catering !== 'leaving' && proc.catering !== 'done' ? 1 : 0) : sv0 !== null && !sv0.boarded ? 1 : 0
+    // The fuel truck is there from the start (even when the tanks are already full) until the servicing is over.
+    const fuelWant = sv0 === null ? 0 : sv0.refuelling || !sv0.fuelled || (proc !== null ? proc.step < 11 : !sv0.boarded) ? 1 : 0
     for (const [key, want, spec, group] of [
       ['catering', cateringWant, CATERING, res.catering],
       ['fuel', fuelWant, FUEL, res.fuel],

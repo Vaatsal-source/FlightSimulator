@@ -8,7 +8,8 @@
 import { getAirport } from '../config/airports'
 import type { AircraftId } from '../config/aircraftCatalog'
 import { airportLayout, airportRunways, headingVector, inRect, toLocal } from './airportGeometry'
-import { planTaxiRoute, type GroundInputs, type GroundView, type Pt, type TaxiRoute, routeDistance } from './groundOps'
+import { delhiInputs, planTaxiRoute, type GroundInputs, type GroundView, type Pt, type TaxiRoute, routeDistance } from './groundOps'
+import { planDelhiArrival } from './delhiRoutes'
 import type { FlightPlace } from './spawns'
 
 const RAD = Math.PI / 180
@@ -31,6 +32,7 @@ function headingOf(dx: number, dz: number): number {
  * and nose-first onto the stand. The stand and the bridge are the departure's.
  */
 export function planArrivalRoute(place: FlightPlace, aircraftId: AircraftId = 'a320'): TaxiRoute {
+  if (place.airportId === 'vidp') return planDelhiArrival(delhiInputs(place, aircraftId))
   const dep = planTaxiRoute(place, aircraftId)
   const airport = getAirport(dep.airportId)
   const layout = airportLayout(airport)
