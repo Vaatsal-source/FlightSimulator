@@ -281,7 +281,7 @@ export function createDelhiMaterials(): DelhiMaterials {
     m.customProgramCacheKey = () => `delhiSmoothGround${lod}`
   }
   // The photographs are taken in flat light: a little brighter under the game's sun.
-  for (const [m, k] of [[grass, 1.45], [concrete, 1.15], [asphalt, 1.55], [flat, 1.5], [tiles, 1.45], [facade, 1.45], [brick, 1.35]] as const) m.color.setScalar(k)
+  for (const [m, k] of [[grass, 1.45], [concrete, 1.15], [asphalt, 1.55], [flat, 2.3], [tiles, 1.9], [facade, 1.45], [brick, 1.35]] as const) m.color.setScalar(k)
   for (const m of [grass, concrete, asphalt, plain]) {
     m.depthTest = false
     m.depthWrite = false

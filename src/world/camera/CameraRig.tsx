@@ -381,10 +381,10 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       const k = Math.min(1, (rs.airspeed - 25) / 50)
       const tt = performance.now() / 1000
       const kk = k * k * (0.4 + 0.6 * k) // almost nothing at taxi speed, a good deal on the take-off run
-      const amp = 0.007 * kk
+      const amp = 0.0022 * kk
       camera.position.y += amp * (Math.sin(tt * 71) * 0.6 + Math.sin(tt * 113 + 1.3) * 0.4)
       camera.position.x += amp * 0.5 * Math.sin(tt * 59 + 0.7)
-      camera.rotateZ(0.0016 * kk * Math.sin(tt * 47))
+      camera.rotateZ(0.0005 * kk * Math.sin(tt * 47))
     }
     // A gust shakes the view against the deck. A modelled flight deck is a few decimetres from the eye, so the same shake would make all of it
     // tremble: there the aircraft's own motion is all the shake it gets.

@@ -67,6 +67,9 @@ uniform vec3 uRock;
 uniform vec3 uRockDark;
 uniform vec3 uSnow;
 uniform vec2 uAirports[AIRPORT_COUNT];
+uniform sampler2D uAerialTex;
+uniform vec4 uAerialBox;
+uniform float uAerialOn;
 uniform sampler2D uTileTex;
 uniform vec4 uTileBox;
 uniform float uTileOn;
@@ -111,7 +114,7 @@ const FRAGMENT_COLOR = /* glsl */ `
 
   // Grassland: lush / dry patches, forest floor under the woods, alpine meadow up high.
 #ifdef TERRAIN_SMOOTH
-  vec3 col = mix(uGrass, uGrassLush, 0.5);
+  vec3 col = vec3(0.2, 0.36, 0.12);
 #else
   vec3 col = mix(uGrass, uGrassLush, smoothstep(0.3, 0.8, mid));
 #endif
@@ -130,6 +133,9 @@ const FRAGMENT_COLOR = /* glsl */ `
     float airDist = vAirDist;
     float fieldW = flatLand * lowland * (1.0 - forest) * step(3.8, h)
       * (1.0 - smoothstep(7000.0, 16000.0, dist)) * smoothstep(1500.0, 3200.0, airDist);
+#ifdef TERRAIN_SMOOTH
+    fieldW = 0.0; // no patchwork of fields: one green
+#endif
     if (fieldW > 0.01) {
       // Organic, not a grid: the ground is bent by low-frequency noise (so the boundaries curve), the fields lie in rows whose width
       // varies and whose joints are staggered, and the direction of the rows turns slowly from one district to the next.
@@ -272,6 +278,13 @@ const FRAGMENT_COLOR = /* glsl */ `
   }
 #endif
 #endif
+#ifdef TERRAIN_SMOOTH
+  // New Delhi: the city as an aerial picture (baked from the map's data: scripts/delhi/build-aerial.mjs), so that the land not yet built in 3D is not bare.
+  if (uAerialOn > 0.5) {
+    vec2 aq = (wp - uAerialBox.xy) / uAerialBox.zw;
+    if (aq.x > 0.0 && aq.x < 1.0 && aq.y > 0.0 && aq.y < 1.0) col = texture2D(uAerialTex, aq).rgb;
+  }
+#endif
   diffuseColor.rgb *= col;
 }
 `
@@ -316,6 +329,9 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
     uValleyTex: { value: null as Texture | null },
     uValleyBox: { value: new Vector4(VALLEY.cx, VALLEY.cz, IS_MAIN_WORLD ? VALLEY.half : 0, VALLEY.fade) },
     uValleyOn: { value: 0 },
+    uAerialTex: { value: null as Texture | null },
+    uAerialBox: { value: new Vector4(-11000, -10000, 22000, 20000) },
+    uAerialOn: { value: 0 },
   }
   // The tiles' colour maps stream in after the terrain starts; until they arrive the procedural colours show.
   let disposed = false
@@ -333,6 +349,19 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
       tex.value = t
       on.value = 1
     })
+  if (WORLD_ID === 'delhi') {
+    new TextureLoader().load(`${import.meta.env.BASE_URL}delhi/aerial-9.webp`, (t) => {
+      if (disposed) return t.dispose()
+      // Row 0 of the picture is the north-west corner (the smallest z): it is read top-down, not flipped.
+      t.flipY = false
+      t.colorSpace = SRGBColorSpace
+      t.minFilter = LinearMipmapLinearFilter
+      t.anisotropy = 8
+      t.needsUpdate = true
+      tile.uAerialTex.value = t
+      tile.uAerialOn.value = 1
+    })
+  }
   if (IS_MAIN_WORLD) {
     loadColour('tile-colour.webp', tile.uTileTex, tile.uTileOn)
     loadColour('valley-colour.webp', tile.uValleyTex, tile.uValleyOn)
@@ -341,8 +370,10 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
     disposed = true
     tile.uTileTex.value?.dispose()
     tile.uValleyTex.value?.dispose()
+    tile.uAerialTex.value?.dispose()
   })
   material.userData.live = live
+  material.userData.tile = tile
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, live, tile)
     shader.uniforms.uNoiseTex = { value: getNoiseTexture() }
@@ -357,6 +388,6 @@ ${VERTEX_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_COLOR}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAGMENT_NORMAL}`)
   }
-  material.customProgramCacheKey = () => `flysim-terrain-v16-${detail}${solidSea ? '-s' : ''}${WORLD_ID === 'delhi' ? '-d' : ''}`
+  material.customProgramCacheKey = () => `flysim-terrain-v21-${detail}${solidSea ? '-s' : ''}${WORLD_ID === 'delhi' ? '-d' : ''}`
   return material
 }

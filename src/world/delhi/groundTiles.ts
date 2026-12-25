@@ -22,6 +22,8 @@ export interface GroundResult {
   plain: UvMesh
   /** Where the trees are wanted: x, z, size, seed for each, in metres from the tile's corner. */
   trees: Float32Array
+  /** The concrete edges of the roads (plain). */
+  pave: UvMesh
   /** The forest on the open land (grass, farmland, bare ground): x, z, size, seed for each. */
   forest: Float32Array
   /** The lamps for the night: x, y, z (m above the ground), r, g, b for each, in metres from the tile's corner. */
@@ -42,6 +44,22 @@ const AREA_COLOUR: readonly (readonly [number, number, number])[] = [
   [0.9, 0.98, 0.78],
   [1.1, 1.08, 1.02],
 ]
+/** The plain concrete of the aprons. */
+const APRON: readonly [number, number, number] = [0.6, 0.58, 0.54]
+/** The concrete border of an apron. */
+const APRON_EDGE: readonly [number, number, number] = [0.62, 0.6, 0.56]
+/** The concrete of the roads' edges and of the ground under the houses. */
+const PAVE: readonly [number, number, number] = [0.5, 0.49, 0.46]
+/** The green of the airport's lawns. */
+const LAWN: readonly [number, number, number] = [0.3, 0.46, 0.22]
+/** Open land outside the airport: grass: a natural green, with an occasional brown patch (about one in six) and brown fields among it and the trees (green) on it. */
+const DRY: readonly [number, number, number] = [0.42, 0.66, 0.26]
+/** Ploughed and fallow fields, wheat and young crop (the farmland of the map). */
+const FIELDS: readonly (readonly [number, number, number])[] = [[0.78, 0.5, 0.26], [1.0, 0.86, 0.46], [0.6, 0.44, 0.24], [0.6, 0.78, 0.32], [0.88, 0.68, 0.36]]
+/** Bare ground. */
+const BARE: readonly [number, number, number] = [0.85, 0.62, 0.4]
+/** The floor of a mapped wood. */
+const WOODS: readonly [number, number, number] = [0.26, 0.4, 0.2]
 /** Which texture each kind of land has: 0 grass, 1 concrete, 2 none (water). */
 const AREA_MATERIAL = [0, 1, 0, 0, 0, 2, 1, 0, 1]
 /** Metres per repeat of the grass, concrete and road textures. */
@@ -54,8 +72,8 @@ const AREA_LIFT = [0.004, 0.005, 0.007, 0.009, 0.006, 0.016, 0.005, 0.008, 0.02]
 const TREE_DENSITY = [1 / 1400, 1 / 4000, 1 / 900, 1 / 150, 0, 0, 1 / 6000, 1 / 700, 0]
 const TREE_CAP_PER_TILE = 2800
 /** The forest: one tree to this many square metres of open land, and at most this many to a tile. */
-const FOREST_AREA = 260
-const FOREST_CAP = 1500
+const FOREST_AREA = 85
+const FOREST_CAP = 4200
 
 /** Line classes: motorway, primary, secondary, tertiary, residential, service, river, canal, railway, taxiway. */
 const LINE_COLOUR: readonly (readonly [number, number, number])[] = [
@@ -72,6 +90,13 @@ const LINE_COLOUR: readonly (readonly [number, number, number])[] = [
 ]
 const LINE_LIFT = [0.03, 0.03, 0.03, 0.03, 0.03, 0.028, 0.012, 0.012, 0.024, 0.036]
 
+/** Smooth value noise over the lattice (for woods in patches). */
+function vnoise(x: number, y: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi
+  const s = (t: number): number => t * t * (3 - 2 * t)
+  const a = hash(xi * 7919 + yi * 104729), b = hash((xi + 1) * 7919 + yi * 104729), c = hash(xi * 7919 + (yi + 1) * 104729), d = hash((xi + 1) * 7919 + (yi + 1) * 104729)
+  return a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy)
+}
 const hash = (n: number): number => {
   let h = (n * 2654435761) >>> 0
   h ^= h >>> 15
@@ -150,6 +175,8 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
   const concrete = new Builder(origin.x, origin.z, TEXEL.concrete)
   const asphalt = new Builder(origin.x, origin.z, TEXEL.asphalt)
   const plain = new Builder(origin.x, origin.z, 1)
+  /** The concrete edge of the roads and under the houses: plain, not tiled. */
+  const pave = new Builder(origin.x, origin.z, 1)
   const nAreas = v.getUint32(o, true)
   o += 4
   const areas: { kind: number; pts: number[] }[] = []
@@ -170,7 +197,7 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
   for (let l = 0; l < nLines; l++) {
     const cls = Math.min(9, v.getUint8(o))
     // Taxiways are drawn a good deal wider than they are mapped: beside an airliner a real one looks like a lane.
-    const half = (v.getUint8(o + 1) / 10) * (cls === 9 ? 1.45 : 1)
+    const half = (v.getUint8(o + 1) / 10) * (cls === 9 ? 1.45 : cls <= 5 ? 0.7 : 1)
     const n = v.getUint16(o + 2, true)
     o += 4
     const pts: number[] = []
@@ -226,9 +253,10 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
     // Homes, shops, farmland, bare ground and cemeteries are all the same lawn: no patchwork of colours anywhere.
     const ck = [0, 1, 4, 6, 7].includes(a.kind) ? 2 : a.kind
     const y = ground + AREA_LIFT[a.kind]
-    const b = [grass, concrete, plain][AREA_MATERIAL[ck]]
+    // An apron is plain, even concrete (not the tiled pavers), under the taxiway lanes.
+    const b = ck === 8 ? pave : [grass, concrete, plain][AREA_MATERIAL[ck]]
     const base = b.pos.length / 3
-    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], AREA_COLOUR[ck], ck === 8 || ck === 5 ? k : 1)
+    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], ck === 2 || ck === 3 ? (plainLawn.has(ai) ? LAWN : ck === 3 ? WOODS : a.kind === 4 ? FIELDS[Math.floor(hash(seed * 3 + ai * 7) * FIELDS.length)] : a.kind === 6 || hash(seed * 5 + ai * 11) < 0.16 ? BARE : DRY) : ck === 8 ? APRON : AREA_COLOUR[ck], ck === 5 ? k : 1)
     for (const t of faces) {
       const [p, q, s] = t
       const cross = (a.pts[q * 2 + 1] - a.pts[p * 2 + 1]) * (a.pts[s * 2] - a.pts[p * 2]) - (a.pts[q * 2] - a.pts[p * 2]) * (a.pts[s * 2 + 1] - a.pts[p * 2 + 1])
@@ -291,12 +319,52 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
     }
     flush()
   }
+  // The airport's aprons and taxiways are mapped in pieces, with gaps between them (grass where the real ground is paved): the pieces are joined here.
+  // An apron has a concrete border 9 m wide all round; the end of a taxiway that stops short of another taxiway or an apron is carried on to it.
+  {
+    const strip = (b: Builder, x0: number, z0: number, x1: number, z1: number, hw: number, c: readonly number[], yy: number): void => {
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      if (len < 0.5) return
+      const nx = (-(z1 - z0) / len) * hw, nz = ((x1 - x0) / len) * hw
+      const q = b.vertex(x0 + nx, yy, z0 + nz, c)
+      b.vertex(x0 - nx, yy, z0 - nz, c)
+      b.vertex(x1 + nx, yy, z1 + nz, c)
+      b.vertex(x1 - nx, yy, z1 - nz, c)
+      b.idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3)
+    }
+    const joints: number[] = []
+    for (const a of areas) {
+      if (a.kind !== 8) continue
+      const n = a.pts.length / 2
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n
+        strip(pave, a.pts[i * 2], a.pts[i * 2 + 1], a.pts[j * 2], a.pts[j * 2 + 1], 9, APRON_EDGE, ground + 0.01)
+        joints.push(a.pts[i * 2], a.pts[i * 2 + 1], -1)
+      }
+    }
+    const taxis = lines.filter((l) => l.cls === 9)
+    taxis.forEach((l, ti) => { for (let i = 0; i < l.pts.length; i += 2) joints.push(l.pts[i], l.pts[i + 1], ti) })
+    taxis.forEach((l, ti) => {
+      const n = l.pts.length / 2
+      if (n < 2) return
+      for (const [ex, ez] of [[l.pts[0], l.pts[1]], [l.pts[(n - 1) * 2], l.pts[(n - 1) * 2 + 1]]]) {
+        let best = 46, bx = 0, bz = 0
+        for (let k = 0; k < joints.length; k += 3) {
+          if (joints[k + 2] === ti) continue
+          const d = Math.hypot(joints[k] - ex, joints[k + 1] - ez)
+          if (d > 2 && d < best) { best = d; bx = joints[k]; bz = joints[k + 1] }
+        }
+        if (best < 46) strip(asphalt, ex, ez, bx, bz, l.half, LINE_COLOUR[9], ground + LINE_LIFT[9])
+      }
+    })
+  }
   // Lines: a ribbon along each, and a dashed (taxiways: solid yellow) centre line on the main ones.
   for (const line of cut) {
     const l = line.cls === 9 ? { ...line, pts: roundPolyline(line.pts, 3) } : line
     const n = l.pts.length / 2
     const y = ground + LINE_LIFT[l.cls]
-    const colour = LINE_COLOUR[l.cls]
+    // The roads are drawn narrow and only a little darker than the ground, as on an aerial photograph.
+    const colour = l.cls <= 5 ? (LINE_COLOUR[l.cls].map((q) => q * 1.55) as unknown as readonly number[]) : LINE_COLOUR[l.cls]
     const b = l.cls <= 5 || l.cls === 9 ? asphalt : plain
     const left: number[] = []
     for (let i = 0; i < n; i++) {
@@ -307,6 +375,20 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
       if (i < n - 1) { dx += l.pts[i * 2 + 2] - x; dz += l.pts[i * 2 + 3] - z }
       const len = Math.hypot(dx, dz) || 1
       left.push(-dz / len, dx / len)
+    }
+    // A road has an edge of concrete: a ribbon a little wider than the road, under it.
+    if (l.cls <= 5) {
+      const pb = pave.pos.length / 3
+      const hw = l.half + 1.8
+      for (let i = 0; i < n; i++) {
+        const x = l.pts[i * 2], z = l.pts[i * 2 + 1]
+        pave.vertex(x + left[i * 2] * hw, y, z + left[i * 2 + 1] * hw, PAVE)
+        pave.vertex(x - left[i * 2] * hw, y, z - left[i * 2 + 1] * hw, PAVE)
+      }
+      for (let i = 0; i + 1 < n; i++) {
+        const a = pb + i * 2
+        pave.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+      }
     }
     const base = b.pos.length / 3
     for (let i = 0; i < n; i++) {
@@ -357,7 +439,8 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
   if (wantTrees) {
     for (let ai = 0; ai < areas.length && forest.length / 4 < FOREST_CAP; ai++) {
       const a = areas[ai]
-      if (![2, 4, 6, 7].includes(a.kind) || plainLawn.has(ai)) continue
+      // No trees on water, aprons, fields or bare ground.
+      if (a.kind === 5 || a.kind === 8 || a.kind === 4 || a.kind === 6) continue
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
       for (let i = 0; i < a.pts.length; i += 2) {
         x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i])
@@ -369,8 +452,33 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
         const x = x0 + (x1 - x0) * r1, z = z0 + (z1 - z0) * r2
         if (x < -10 || x > TILE_SIZE + 10 || z < -10 || z > TILE_SIZE + 10) continue
         if (!inPolygon(a.pts, x, z) || (blocked?.(x, z) ?? false) || occupied(occupancy, x, z)) continue
-        forest.push(x, z, 0.8 + 0.6 * hash(seed + ai * 17 + t * 5), hash(seed * 11 + ai + t * 3))
+        // Woods in patches, with clearings between them (not a tree on every spare spot).
+        const wx = (x + origin.x) / 70, wz = (z + origin.z) / 70
+        if (vnoise(wx, wz) * 0.7 + vnoise(wx * 3.7 + 9, wz * 3.7 + 4) * 0.3 < 0.43) continue
+        forest.push(x, z, 1.05 + 0.8 * hash(seed + ai * 17 + t * 5), hash(seed * 11 + ai + t * 3))
       }
+    }
+  }
+  // Land with no landcover in the map (the countryside is often not mapped) is open land like the rest: woods in patches on it as well.
+  if (wantTrees) {
+    const CG = 25, NG = Math.ceil(TILE_SIZE / CG) + 2
+    const covered = new Uint8Array(NG * NG)
+    for (const a of areas) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+      for (let i = 0; i < a.pts.length; i += 2) { x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i]); z0 = Math.min(z0, a.pts[i + 1]); z1 = Math.max(z1, a.pts[i + 1]) }
+      for (let gz = Math.max(0, Math.floor(z0 / CG)); gz <= Math.min(NG - 1, Math.floor(z1 / CG)); gz++) {
+        for (let gx = Math.max(0, Math.floor(x0 / CG)); gx <= Math.min(NG - 1, Math.floor(x1 / CG)); gx++) {
+          if (!covered[gz * NG + gx] && inPolygon(a.pts, (gx + 0.5) * CG, (gz + 0.5) * CG)) covered[gz * NG + gx] = 1
+        }
+      }
+    }
+    const tries = Math.round((TILE_SIZE * TILE_SIZE) / FOREST_AREA)
+    for (let t = 0; t < tries && forest.length / 4 < FOREST_CAP; t++) {
+      const x = hash(seed * 4001 + t * 2) * TILE_SIZE, z = hash(seed * 4001 + t * 2 + 1) * TILE_SIZE
+      if (covered[Math.floor(z / CG) * NG + Math.floor(x / CG)] || (blocked?.(x, z) ?? false) || occupied(occupancy, x, z)) continue
+      const wx = (x + origin.x) / 70, wz = (z + origin.z) / 70
+      if (vnoise(wx, wz) * 0.7 + vnoise(wx * 3.7 + 9, wz * 3.7 + 4) * 0.3 < 0.43) continue
+      forest.push(x, z, 1.05 + 0.8 * hash(seed + t * 5), hash(seed * 11 + t * 3))
     }
   }
   // Trees: scattered over the land that has them, away from buildings and roads, thicker in woods.
@@ -441,5 +549,5 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
       }
     }
   }
-  return { grass: grass.finish(), concrete: concrete.finish(), asphalt: asphalt.finish(), plain: plain.finish(), trees: new Float32Array(trees), forest: new Float32Array(forest), lights: new Float32Array(lamps), masts: new Float32Array(masts) }
+  return { grass: grass.finish(), concrete: concrete.finish(), asphalt: asphalt.finish(), plain: plain.finish(), pave: pave.finish(), trees: new Float32Array(trees), forest: new Float32Array(forest), lights: new Float32Array(lamps), masts: new Float32Array(masts) }
 }

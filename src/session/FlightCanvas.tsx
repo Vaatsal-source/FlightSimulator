@@ -14,7 +14,7 @@ import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multip
 import { FlightWorld } from '../world/FlightWorld'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
 import { FlightSession } from './FlightSession'
-import { AdaptiveResolution, FixedResolution } from './AdaptiveResolution'
+import { AdaptiveResolution, FixedResolution, ViewExposure } from './AdaptiveResolution'
 import { isSoftwareRenderer } from './gpuInfo'
 import { setPerfScale } from './perfStats'
 import { PerfOverlay, PerfProbe } from './PerfOverlay'
@@ -201,8 +201,6 @@ export function FlightCanvas() {
         dpr={maxDpr}
         onCreated={({ gl }) => {
           const soft = isSoftwareRenderer(gl.getContext())
-          // The city map is lit like a bright day: a little more exposure than the island.
-          if (WORLD_ID === 'delhi') gl.toneMappingExposure = 1.22
           setPerfScale(maxDpr, soft)
           setSoftware(soft)
         }}
@@ -212,6 +210,7 @@ export function FlightCanvas() {
       >
         <SimulationDriver session={session} audio={audio} />
         <PerfProbe />
+        <ViewExposure cockpit={cameraMode === 'cockpit'} bright={WORLD_ID === 'delhi'} />
         {cameraMode === 'cockpit' || WORLD_ID === 'delhi' ? (
           // The Delhi map is drawn at one fixed, fine resolution in every view: a governor that thinned it under the load of the city made the whole picture grainy.
           <FixedResolution dpr={cameraMode === 'cockpit' ? cockpitDpr : maxDpr} />

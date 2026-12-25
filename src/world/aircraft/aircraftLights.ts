@@ -3,6 +3,7 @@ import { getAircraft, isMilitary } from '../../config/aircraftCatalog'
 import type { AircraftId } from '../../config/aircraftCatalog'
 import type { AircraftRenderState } from '../../simulation/types'
 import { getTelemetry } from '../../state/telemetry'
+import { useProcedure } from '../../state/procedureStore'
 
 let glow: CanvasTexture | null = null
 function glowTexture(): CanvasTexture {
@@ -98,7 +99,12 @@ export function createAircraftLights(id: AircraftId): AircraftLights | null {
       const low = !rs.onGround ? rs.position.y < 3300 : n1 > 0.05
       const phase = time % 1.2
       const strobe = phase < 0.07 || (phase > 0.18 && phase < 0.25)
-      const beacon = (t.cabin.beacon || n1 > 0.05) && time % 1.0 < 0.5
+      // With the cockpit's own switches (a guided flight) the BEACON and NOSE switches rule; without them the lights come on with the engines.
+      const st = useProcedure.getState()
+      const proc = st.enabled ? st.proc : null
+      const beaconSw = proc ? proc.lit('beacon') : null
+      const noseSw = proc ? proc.lit('taxilight') : null
+      const beacon = (beaconSw ?? (t.cabin.beacon || n1 > 0.05)) && time % 1.0 < 0.5
       const day = 0.3 + 0.7 * night
       for (const l of lamps) {
         let on = false
@@ -108,7 +114,7 @@ export function createAircraftLights(id: AircraftId): AircraftLights | null {
           case 'strobe': on = powered && moving && strobe; k = 1.4; break
           case 'beacon': on = beacon; k = 1 - 0.4 * night; break
           case 'landing': on = powered && low && (!rs.onGround || n1 > 0.5); k = 1.0; break
-          case 'taxi': on = powered && rs.onGround && n1 > 0.05; break
+          case 'taxi': on = powered && rs.onGround && n1 > 0.05 && noseSw !== false; break
           case 'logo': on = powered && night > 0.3; break
           case 'wing': on = powered && night > 0.3 && !rs.onGround; break
         }
@@ -118,9 +124,9 @@ export function createAircraftLights(id: AircraftId): AircraftLights | null {
         const s = l.size * k * (l.kind === 'nav' ? 1 : day)
         l.sprite.scale.setScalar(s)
       }
-      beam.intensity = night > 0.3 && powered && low && (!rs.onGround ? true : n1 > 0.05) ? 1500 * night : 0
+      beam.intensity = night > 0.3 && powered && low && (!rs.onGround ? true : n1 > 0.05 && noseSw !== false) && !cockpit ? 1500 * night : 0
       // A faint pulse: fainter still at night, when the dark makes it stand out.
-      flash.intensity = beacon ? 45 * (1 - 0.5 * night) : 0
+      flash.intensity = beacon && !cockpit ? 45 * (1 - 0.5 * night) : 0
       for (const l of lamps) if (l.kind === 'beacon' && cockpit) l.sprite.visible = false
     },
     dispose() {

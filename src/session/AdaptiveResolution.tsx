@@ -71,3 +71,12 @@ export function FixedResolution({ dpr }: { dpr: number }) {
   }, [dpr, setDpr])
   return null
 }
+
+/** The exposure of the picture: a little more over the New Delhi map from outside (a bright day), the plain 1 in the cockpit, whose deck is lit as it always was. */
+export function ViewExposure({ cockpit, bright }: { cockpit: boolean; bright: boolean }) {
+  const gl = useThree((s) => s.gl)
+  useEffect(() => {
+    gl.toneMappingExposure = bright && !cockpit ? 1.22 : 1
+  }, [gl, cockpit, bright])
+  return null
+}

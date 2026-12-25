@@ -27,6 +27,12 @@ export interface TileGeometry {
   buildings: number
   /** The walls of the terminals: copies of the airport kit's terminal piece, side by side along the outline and stacked. */
   models: KitPlacement[]
+  /** The buildings drawn by the city models (public/models/city): x, z, yaw, length, width, height, pick, tint for each, in metres from the tile's corner. */
+  city: Float32Array
+  /** The ground under each building: paving a little larger than its footprint. */
+  pad: UvMesh
+  /** In a far tile: the main terminals, built in full (the rest of the tile is plain boxes). */
+  extra?: TileGeometry
 }
 
 /** One copy of the kit's terminal piece: where its middle stands (x, z), its height above the ground, its yaw and its stretch along the wall. */
@@ -137,7 +143,9 @@ class Acc {
   idx: number[] = []
   v(x: number, y: number, z: number, r: number, g: number, b: number, u: number, w: number): number {
     this.pos.push(x, y, z)
-    this.col.push(r, g, b)
+    // Far tiles keep the buildings' own colours (the plain spot of the texture is pale and the materials brighten it: scaled so the colours do not turn white).
+    if (this.flatUv) this.col.push(r * 0.5, g * 0.5, b * 0.5)
+    else this.col.push(r, g, b)
     if (this.flatUv) this.uv.push(0.09, 0.91)
     else this.uv.push(u, w)
     return this.pos.length / 3 - 1
@@ -166,6 +174,10 @@ export class TileBuilder {
   private readonly contour: Vector2[] = []
   private out: TileGeometry | null = null
   private readonly models: KitPlacement[] = []
+  private readonly city: number[] = []
+  private readonly pad = new Acc(false)
+  /** In a far tile the main terminals are still built in full, by a builder of their own. */
+  private big: TileBuilder | null = null
 
   /** `ground` is the height of the ground the buildings stand on (m); the geometry is local to the tile's corner. `mark` is told each footprint's box. */
   constructor(
@@ -176,6 +188,8 @@ export class TileBuilder {
     private readonly low = false,
     /** Buildings that are not built (their centre and kind): the homes and shops that stand where the airport is. */
     private readonly skip?: (x: number, z: number, kind: number) => boolean,
+    /** The bigger buildings are the city models rather than extrusions. */
+    private readonly useModels = false,
   ) {
     this.view = new DataView(data)
     this.count = this.view.getUint32(0, true)
@@ -191,7 +205,7 @@ export class TileBuilder {
   }
 
   get geometry(): TileGeometry {
-    if (!this.out) this.out = { models: this.models, facade: this.facade.mesh(), glass: this.glass.mesh(), brick: this.brick.mesh(), tiles: this.tiles.mesh(), flat: this.flat.mesh(), buildings: this.count }
+    if (!this.out) this.out = { models: this.models, facade: this.facade.mesh(), glass: this.glass.mesh(), brick: this.brick.mesh(), tiles: this.tiles.mesh(), flat: this.flat.mesh(), buildings: this.count, city: new Float32Array(this.city), pad: this.pad.mesh(), extra: this.big?.geometry }
     return this.out
   }
 
@@ -214,6 +228,16 @@ export class TileBuilder {
         let cx = 0, cz = 0
         for (let i = 0; i < nv; i++) { cx += pts[i * 2]; cz += pts[i * 2 + 1] }
         if (this.skip(cx / nv, cz / nv, kind)) continue
+      }
+      // A main terminal (a big public building) is never reduced to a box, however far the tile is.
+      if (this.low && kind === 4) {
+        let sh = 0
+        for (let i = 0; i < nv; i++) { const j = (i + 1) % nv; sh += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1] }
+        if (Math.abs(sh) / 2 > 600) {
+          this.big ??= new TileBuilder(new ArrayBuffer(4), this.ground, undefined, false)
+          this.big.building(pts, nv, Math.max(top, base + 1) * 2.1, base, kind, seed)
+          continue
+        }
       }
       if (this.low) {
         const box = obbOf(pts, nv)
@@ -254,6 +278,20 @@ export class TileBuilder {
     }
     const L = a1 - a0, W = c1 - c0
     const boxArea = L * W
+    // Concrete under the building (not grass): its footprint box and two metres more, a hair above the ground.
+    if (kind !== 4 && boxArea > 20) {
+      const ex = 7
+      const px = (al: number, cr: number): [number, number] => [cx + axx * al - axz * cr, cz + axz * al + axx * cr]
+      const mx = (a0 + a1) / 2, mz = (c0 + c1) / 2
+      const cs = [px(mx - L / 2 - ex, mz - W / 2 - ex), px(mx + L / 2 + ex, mz - W / 2 - ex), px(mx + L / 2 + ex, mz + W / 2 + ex), px(mx - L / 2 - ex, mz + W / 2 + ex)]
+      const q = cs.map(([x, z]) => this.pad.v(x, this.ground + 0.02, z, 0.5, 0.49, 0.46, 0, 0))
+      this.pad.idx.push(q[0], q[2], q[1], q[0], q[3], q[2])
+    }
+    // The bigger buildings of the map are the author's city models (stood on the mapped footprint, at the mapped height); the rest are built from their outline.
+    if (this.useModels && !this.low && kind !== 4 && area > 260 && area < 2800 && nv <= 12 && boxArea > 0 && area / boxArea > 0.62 && top - base >= 7 && Math.min(L, W) >= 7) {
+      this.city.push(cx, cz, Math.atan2(-axz, axx), L, W, top - base, ((seed * 37 + Math.floor(cx * 3 + cz * 7)) % 100) / 100, (seed % 16) / 16)
+      return
+    }
     const pitched = (kind === 0 || kind === 1) && top - base <= 15 && area <= 700 && nv <= 12 && boxArea > 0 && area / boxArea > 0.55 && Math.min(L, W) >= 3.5
     // A terminal's walls: the kit's terminal piece, repeated along the outline and stacked for the lowest storeys; above them leans an inclined glass wall.
     const kitWalls = !this.low && kind === 4 && area > 600

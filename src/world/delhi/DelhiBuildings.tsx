@@ -26,12 +26,10 @@ import {
 } from 'three'
 import { useGameStore } from '../../state/gameStore'
 import { DELHI_GROUND_M } from '../../config/delhiAirport'
-import { getAirport } from '../../config/airports'
-import { airportRunways, inRect } from '../../game/airportGeometry'
-import { VIDP_BOUNDARY, VIDP_BRIDGES } from '../../config/delhiTaxi'
+import { runwayZone } from './airportZone'
+import { VIDP_BRIDGES } from '../../config/delhiTaxi'
 import { TILE_SIZE, TileBuilder, proceduralTile, type UvMesh } from './delhiTiles'
 import { buildGround, LAMP_SCALE, markBox, newOccupancy } from './groundTiles'
-import { nearAirside } from './delhiAirside'
 import { footOf, instanceParts, loadParts, type Part } from './kitModels'
 import { createDelhiMaterials } from './delhiMaterials'
 import { TREE_MODELS, type TreeModelData } from '../terrain/treeModelData'
@@ -42,20 +40,6 @@ import { TREE_MODELS_LOW } from '../terrain/treeModelLow'
  * railways, and the trees, in 1 km tiles. A tile's files are fetched, the buildings are built a few at a time, then its ground (and its trees, if it is near).
  * Tiles far from the camera are dropped. Only in the Delhi world.
  */
-/** No tree inside the airport (its boundary in OpenStreetMap) or near a runway. */
-const BOUNDARY = VIDP_BOUNDARY
-const B_BOX = BOUNDARY.reduce((b, p) => ({ x0: Math.min(b.x0, p[0]), x1: Math.max(b.x1, p[0]), z0: Math.min(b.z0, p[1]), z1: Math.max(b.z1, p[1]) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity })
-function inAirport(x: number, z: number): boolean {
-  if (x < B_BOX.x0 - 40 || x > B_BOX.x1 + 40 || z < B_BOX.z0 - 40 || z > B_BOX.z1 + 40) return false
-  let c = false
-  for (let i = 0, j = BOUNDARY.length - 1; i < BOUNDARY.length; j = i++) {
-    const [xi, zi] = BOUNDARY[i], [xj, zj] = BOUNDARY[j]
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
-  }
-  return c
-}
-const runwayZone = (x: number, z: number): boolean => inAirport(x, z) || nearAirside(x, z, 150) || airportRunways(getAirport('vidp')).some((r) => inRect(r.rect, x, z, 140))
-
 /** No house, shop or office stands inside the airport or beside its runways and taxiways: only its terminals. */
 const skipIn = (key: string) => {
   const [i, j] = key.split('_').map(Number)
@@ -76,8 +60,19 @@ function beyondMap(res: { index: Index | null }, i: number, j: number): boolean 
   return i < x0 || i > x1 || j < z0 || j > z1
 }
 
-const REACH = 4800
-const KEEP = 5800
+/** The city models and their size (m): which one stands on a mapped footprint depends on its height. */
+const CITY = [
+  { id: 'c9', w: 19.7, h: 40, d: 8.3 }, { id: 'c10', w: 16.4, h: 40, d: 19.8 }, { id: 'c11', w: 17, h: 40, d: 19.9 }, { id: 'c12', w: 11, h: 40, d: 15.7 }, { id: 'c0', w: 24, h: 13.1, d: 20.1 },
+]
+/** The good-looking ones of the author's models: a classic shopfront building for the low ones, and four towers. (The others came out as open frames or wrecks.) */
+function cityPick(height: number, r: number): number {
+  if (height >= 26) return Math.floor(r * 4)
+  if (height >= 14) return 1 + Math.floor(r * 2)
+  return 4
+}
+
+const REACH = 3600
+const KEEP = 4400
 /** Beyond this the buildings are plain boxes; they get their roofs and windows when the camera comes within HIGH. */
 const LOW_FROM = 2400
 const HIGH = 2000
@@ -85,7 +80,7 @@ const TREE_REACH = 1700
 /** Beyond this the city's trees are drawn with the reduced models. */
 const TREE_DETAIL = 350
 const PER_FRAME = 110
-const MAX_FETCHES = 4
+const MAX_FETCHES = 10
 
 interface Index {
   tiles: [number, number, number][]
@@ -108,6 +103,8 @@ interface Slot {
   trees?: Float32Array
   forest?: Float32Array
   treeMesh?: Group
+  forestMeshes: { im: InstancedMesh; n: number }[]
+  forestPts?: Points
   treeLow?: boolean
 }
 
@@ -144,6 +141,7 @@ function dropTrees(s: Slot): void {
   for (const c of s.treeMesh.children) (c as InstancedMesh).dispose()
   s.treeMesh.removeFromParent()
   s.treeMesh = undefined
+  s.forestMeshes = []
 }
 
 export function DelhiBuildings() {
@@ -170,7 +168,8 @@ export function DelhiBuildings() {
       }
       forestState.ready = true
     })
-    return { treeGeosLow, forestParts, forestState, group, mats, lampMat, poleMat, treeMat, treeMap, treeGeos, slots: new Map<string, Slot>(), index: null as Index | null, bKnown: new Set<string>(), gKnown: new Set<string>(), active: 0, clock: 0, dead: false, nightK: 0 }
+    const forestDotMat = new PointsMaterial({ size: 9, sizeAttenuation: true, vertexColors: true, fog: true })
+    return { forestDotMat, treeGeosLow, forestParts, forestState, group, mats, lampMat, poleMat, treeMat, treeMap, treeGeos, slots: new Map<string, Slot>(), index: null as Index | null, bKnown: new Set<string>(), gKnown: new Set<string>(), active: 0, clock: 0, dead: false, nightK: 0 }
   }, [])
 
   useEffect(() => {
@@ -188,6 +187,7 @@ export function DelhiBuildings() {
       res.dead = true
       for (const s of res.slots.values()) for (const m of s.meshes) m.geometry.dispose()
       res.slots.clear()
+      res.forestDotMat.dispose()
       res.mats.dispose()
       for (const g of res.treeGeos) g.dispose()
       for (const g of res.treeGeosLow) g.dispose()
@@ -204,7 +204,7 @@ export function DelhiBuildings() {
     const k = timeOfDay === 'night' ? 1 : timeOfDay === 'evening' ? 0.4 : 0
     res.lampMat.opacity = k
     res.group.traverse((o) => {
-      if ((o as Points).isPoints) o.visible = k > 0
+      if ((o as Points).isPoints && !o.userData.far) o.visible = k > 0
     })
     res.nightK = k
     for (const m of [res.mats.facade, res.mats.brick, res.mats.glass]) m.emissive.setScalar(k * 0.5)
@@ -232,11 +232,18 @@ export function DelhiBuildings() {
           if (d <= REACH && (res.bKnown.has(key) || res.gKnown.has(key) || beyondMap(res, i, j)) && !res.slots.has(key)) want.push([key, d])
         }
       }
-      want.sort((a, b) => a[1] - b[1])
+      // Nearest first, and the tiles in the direction of flight a good deal before those behind: the ground ahead is ready when the aircraft gets to it.
+      camera.getWorldDirection(_fwd)
+      const prio = (k: string, d: number): number => {
+        const [ti, tj] = k.split('_').map(Number)
+        const cos = d > 1 ? (((ti + 0.5) * TILE_SIZE - cx) * _fwd.x + ((tj + 0.5) * TILE_SIZE - cz) * _fwd.z) / d : 0
+        return d * (1 - 0.45 * Math.max(-0.3, cos))
+      }
+      want.sort((a, b) => prio(a[0], a[1]) - prio(b[0], b[1]))
       const base = `${import.meta.env.BASE_URL}delhi/`
       for (const [key] of want) {
         if (res.active >= MAX_FETCHES) break
-        const slot: Slot = { stage: 'loading', pending: 0, occupancy: newOccupancy(), meshes: [], bMeshes: [], low: dist(key) > LOW_FROM }
+        const slot: Slot = { stage: 'loading', pending: 0, occupancy: newOccupancy(), meshes: [], bMeshes: [], forestMeshes: [], low: dist(key) > LOW_FROM }
         res.slots.set(key, slot)
         const get = (prefix: string, known: boolean, put: (b: ArrayBuffer | null) => void): void => {
           if (!known) return put(null)
@@ -255,7 +262,7 @@ export function DelhiBuildings() {
                 slot.stage = slot.bld ? 'buildings' : 'ground'
                 if (slot.bld) {
                   slot.bytes = slot.bld
-                  slot.builder = new TileBuilder(slot.bld, DELHI_GROUND_M, (x0, z0, x1, z1) => markBox(slot.occupancy, x0 - 1.5, z0 - 1.5, x1 + 1.5, z1 + 1.5), slot.low, skipIn(key))
+                  slot.builder = new TileBuilder(slot.bld, DELHI_GROUND_M, (x0, z0, x1, z1) => markBox(slot.occupancy, x0 - 1.5, z0 - 1.5, x1 + 1.5, z1 + 1.5), slot.low, skipIn(key), true)
                 }
               }
             })
@@ -291,10 +298,16 @@ export function DelhiBuildings() {
           s.bMeshes = []
           s.low = false
           s.rebuilding = true
-          s.builder = new TileBuilder(s.bytes, DELHI_GROUND_M, undefined, false, skipIn(key))
+          s.builder = new TileBuilder(s.bytes, DELHI_GROUND_M, undefined, false, skipIn(key), true)
           s.stage = 'buildings'
         } else if (s.stage === 'ready' && s.trees && s.trees.length > 0) {
           // The trees only where they can be seen.
+          if (s.forestPts) s.forestPts.visible = d > TREE_REACH - 150 && d < 3600
+          // The forest thins with distance: all its trees within 450 m of the camera, half to 900 m, a quarter beyond.
+          if (s.forestMeshes.length > 0) {
+            const f = d < 450 ? 1 : d < 900 ? 0.5 : 0.25
+            for (const e of s.forestMeshes) e.im.count = Math.ceil(e.n * f)
+          }
           if (!s.treeMesh && d < TREE_REACH && res.forestState.ready) addTrees(res, key, s, d > TREE_DETAIL)
           else if (s.treeMesh && d > TREE_REACH + 400) dropTrees(s)
           // The trees of a tile beyond TREE_DETAIL are the same trees with a fifth of the triangles (a tree there is a few pixels); changed back when the tile comes near.
@@ -305,13 +318,15 @@ export function DelhiBuildings() {
         }
       }
     }
-    // One tile is worked on at a time, a little each frame.
+    // The tiles are worked on a little each frame, in the time the frame can spare (about 7 ms): the more tiles are made per frame, the less empty ground.
+    const t0 = performance.now()
     for (const [key, s] of res.slots) {
       const [i, j] = key.split('_').map(Number)
       if (s.stage === 'buildings' && s.builder) {
-        s.builder.step(PER_FRAME)
+        s.builder.step(PER_FRAME * 3)
         if (s.builder.finished) {
-          const g = s.builder.geometry
+          const whole = s.builder.geometry
+          for (const g of whole.extra ? [whole, whole.extra] : [whole]) {
           for (const [m, mat] of [
             [g.facade, res.mats.facade],
             [g.glass, res.mats.glass],
@@ -346,11 +361,53 @@ export function DelhiBuildings() {
               }
             })
           }
+          if (g.pad.indices.length > 0) {
+            // Plain (not tiled) concrete under the houses, joined from one house to the next and to the roads' own concrete edges; under the roads themselves.
+            const pm = new Mesh(toGeometry(g.pad, true), res.mats.plain)
+            pm.renderOrder = -19.5
+            pm.position.set(i * TILE_SIZE, 0, j * TILE_SIZE)
+            pm.matrixAutoUpdate = false
+            pm.updateMatrix()
+            res.group.add(pm)
+            s.meshes.push(pm)
+            s.bMeshes.push(pm)
+          }
+          // The bigger buildings: the city models, on their mapped footprints.
+          if (g.city.length > 0) {
+            const lots = g.city
+            const need = new Set<number>()
+            for (let k = 0; k < lots.length; k += 8) need.add(cityPick(lots[k + 5], lots[k + 6]))
+            void Promise.all([...need].map((v) => loadParts(`../city/${CITY[v].id}`).then((parts) => [v, parts] as const))).then((all) => {
+              if (res.dead || !res.slots.has(key)) return
+              for (const [v, parts] of all) {
+                if (parts.length === 0) continue
+                const V = CITY[v]
+                const mats: Matrix4[] = []
+                const tint: number[] = []
+                for (let k = 0; k < lots.length; k += 8) {
+                  if (cityPick(lots[k + 5], lots[k + 6]) !== v) continue
+                  const yaw = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), lots[k + 2])
+                  mats.push(new Matrix4().compose(new Vector3(i * TILE_SIZE + lots[k], DELHI_GROUND_M, j * TILE_SIZE + lots[k + 1]), yaw, new Vector3(lots[k + 3] / V.w, Math.min(2.6, Math.max(0.4, lots[k + 5] / V.h)), lots[k + 4] / V.d)))
+                  tint.push(1.35 + 0.9 * lots[k + 7])
+                }
+                for (const im of instanceParts(parts, mats, false)) {
+                  const col = new Float32Array(tint.length * 3)
+                  tint.forEach((t, q) => { col[q * 3] = t; col[q * 3 + 1] = t * 0.97; col[q * 3 + 2] = t * 0.93 })
+                  im.instanceColor = new InstancedBufferAttribute(col, 3)
+                  res.group.add(im)
+                  s.meshes.push(im as unknown as Mesh)
+                  s.bMeshes.push(im as unknown as Mesh)
+                }
+              }
+            })
+          }
+          }
           s.builder = undefined
           s.stage = s.rebuilding ? 'ready' : 'ground'
           s.rebuilding = false
         }
-        break
+        if (performance.now() - t0 > 7) break
+        continue
       }
       if (s.stage === 'ground') {
         if (s.gnd) {
@@ -360,12 +417,13 @@ export function DelhiBuildings() {
             [out.concrete, res.mats.concrete],
             [out.asphalt, res.mats.asphalt],
             [out.plain, res.mats.plain],
+            [out.pave, res.mats.plain],
           ] as const) {
             if (m.indices.length === 0) continue
             const mesh = new Mesh(toGeometry(m, true), mat)
             // The layers of the ground are painted over the terrain in a fixed order (grass, concrete, asphalt, markings) with no depth test among them:
             // they lie only millimetres apart, which the depth buffer cannot tell apart at a low angle and a distance (it showed as flicker).
-            mesh.renderOrder = res.mats.grass === mat ? -20 : res.mats.concrete === mat ? -19 : res.mats.asphalt === mat ? -18 : -17
+            mesh.renderOrder = m === out.pave ? -19.5 : res.mats.grass === mat ? -20 : res.mats.concrete === mat ? -19 : res.mats.asphalt === mat ? -18 : -17
             mesh.receiveShadow = true
             mesh.position.set(i * TILE_SIZE, 0, j * TILE_SIZE)
             mesh.matrixAutoUpdate = false
@@ -423,11 +481,33 @@ export function DelhiBuildings() {
           }
           s.trees = out.trees
           s.forest = out.forest
+          // The forest seen from afar: a green dot for each tree (they become trees when the tile comes near).
+          if (out.forest.length > 0) {
+            const nf = out.forest.length / 4
+            const fp = new Float32Array(nf * 3), fc = new Float32Array(nf * 3)
+            for (let q = 0; q < nf; q++) {
+              const size = out.forest[q * 4 + 2], seed = out.forest[q * 4 + 3]
+              fp.set([out.forest[q * 4], DELHI_GROUND_M + 5 * size, out.forest[q * 4 + 1]], q * 3)
+              const g = 0.5 + 0.5 * ((seed * 7) % 1)
+              fc.set([0.012 + 0.008 * g, 0.045 + 0.02 * g, 0.01 + 0.006 * g], q * 3)
+            }
+            const fg = new BufferGeometry()
+            fg.setAttribute('position', new Float32BufferAttribute(fp, 3))
+            fg.setAttribute('color', new Float32BufferAttribute(fc, 3))
+            const fpts = new Points(fg, res.forestDotMat)
+            fpts.position.set(i * TILE_SIZE, 0, j * TILE_SIZE)
+            fpts.userData.far = true
+            fpts.visible = false
+            res.group.add(fpts)
+            s.meshes.push(fpts as unknown as Mesh)
+            s.forestPts = fpts
+          }
           s.gnd = null
         }
         s.bld = null
         s.stage = 'ready'
-        break
+        if (performance.now() - t0 > 7) break
+        continue
       }
     }
   })
@@ -455,6 +535,7 @@ const MODULE_SCALE = 7.5 / 4.3
 const _m = new Matrix4()
 const _s = new Vector3()
 const _c = new Color()
+const _fwd = new Vector3()
 
 /** The trees of a tile: one instanced mesh of each of the two kinds (two draw calls for all of them). */
 function addTrees(res: { group: Group; treeGeos: BufferGeometry[]; treeGeosLow: BufferGeometry[]; treeMat: MeshLambertMaterial; forestParts: Part[][] }, key: string, s: Slot, low: boolean): void {
@@ -503,6 +584,7 @@ function addTrees(res: { group: Group; treeGeos: BufferGeometry[]; treeGeosLow: 
         im.frustumCulled = true
         im.computeBoundingSphere()
         holder.add(im)
+        s.forestMeshes.push({ im, n: list.length })
       }
     })
   }
