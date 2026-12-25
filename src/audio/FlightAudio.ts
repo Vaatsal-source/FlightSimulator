@@ -4,6 +4,7 @@
  * touchdown, ring passes and crashes. Driven once per frame by update().
  */
 
+import { useGameStore } from '../state/gameStore'
 import { fxBus } from '../state/fxBus'
 import { getAudioContext } from './context'
 import { SoundEventDetector, groundGain, sampleLevels, soundLevels, type AudioFrame, type SoundEvent } from './soundModel'
@@ -433,7 +434,9 @@ export class FlightAudio {
     // With the recorded engine loaded, the synthesised jet steps back (a trace of the whine stays); the piston trainer keeps its own.
     const recorded = g.power !== null
     const sm = sampleLevels(frame)
-    const live = frame.frozen ? 0 : 1
+    // From the cockpit the engines are heard through the cabin and the glass: a good deal fainter than from outside.
+    const inside = useGameStore.getState().cameraMode === 'cockpit' ? 0.3 : 1
+    const live = (frame.frozen ? 0 : 1) * inside
     if (g.ground) g.ground.gain.gain.setTargetAtTime(groundGain(frame) * live, t, 0.5)
     if (g.power) {
       // On the ground the ground recording carries the engine; the airborne loop joins as the aircraft speeds up and takes over in the air.

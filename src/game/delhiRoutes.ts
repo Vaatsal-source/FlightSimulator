@@ -115,6 +115,8 @@ export interface DelhiRouteInputs {
   length?: number
   /** Which stand (default: one at random among those with room). */
   stand?: number
+  /** Choose a new random stand instead of the one chosen last (the start of a gate departure); every other plan of the run uses the same stand. */
+  reroll?: boolean
 }
 
 const CAB_REACH = 2.7
@@ -141,8 +143,13 @@ function clearance(k: number, noseReach: number): number {
 }
 
 /** A stand with room for the aircraft: its wings clear of the taxiway beside the stand. A big aircraft on a small stand stood across the taxiway. */
+let lastPick: { key: string; stand: number } | null = null
+
 function pickStand(i: DelhiRouteInputs): number {
   if (i.stand !== undefined) return i.stand
+  // The spawn, the route and the ground crew each plan the route: they must all agree on the stand.
+  const key = `${i.noseReach.toFixed(2)}|${(i.wingspan ?? 36).toFixed(2)}`
+  if (!i.reroll && lastPick?.key === key) return lastPick.stand
   const need = (i.wingspan ?? 36) / 2 + 12
   const ok: number[] = []
   let widest = 0
@@ -152,7 +159,9 @@ function pickStand(i: DelhiRouteInputs): number {
     if (c >= need) ok.push(k)
     if (c > widest) { widest = c; widestAt = k }
   }
-  return ok.length > 0 ? ok[Math.floor(Math.random() * ok.length)] : widestAt
+  const stand = ok.length > 0 ? ok[Math.floor(Math.random() * ok.length)] : widestAt
+  lastPick = { key, stand }
+  return stand
 }
 
 function standGeometry(i: DelhiRouteInputs) {

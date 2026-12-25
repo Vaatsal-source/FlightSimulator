@@ -36,6 +36,7 @@ import { GateVehicles } from './airport/GateVehicles'
 import { EngineHeat } from './effects/EngineHeat'
 import { DelhiBuildings } from './delhi/DelhiBuildings'
 import { DelhiAirport } from './delhi/DelhiAirport'
+import { DelhiBuses } from './delhi/DelhiBuses'
 import { WORLD_ID } from '../config/worldId'
 import { TaxiRoute } from './airport/TaxiRoute'
 import { CameraRig } from './camera/CameraRig'
@@ -121,6 +122,7 @@ function WorldContent({
       <EngineHeat renderState={renderState} />
       {WORLD_ID === 'delhi' && <DelhiBuildings />}
       {WORLD_ID === 'delhi' && <DelhiAirport />}
+      {WORLD_ID === 'delhi' && <DelhiBuses />}
       <CloudLayers profile={profile} timeOfDay={timeOfDay} weather={weather} />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
       {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}

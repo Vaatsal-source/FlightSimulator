@@ -8,7 +8,7 @@
 
 import { Color, LinearMipmapLinearFilter, MeshLambertMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector4 } from 'three'
 import { AIRPORTS } from '../../config/airports'
-import { IS_MAIN_WORLD } from '../../config/worldId'
+import { IS_MAIN_WORLD, WORLD_ID } from '../../config/worldId'
 import { TILE, VALLEY } from './tileTerrain'
 import { getNoiseTexture, NOISE_GLSL } from '../environment/noiseTexture'
 
@@ -110,8 +110,14 @@ const FRAGMENT_COLOR = /* glsl */ `
 #endif
 
   // Grassland: lush / dry patches, forest floor under the woods, alpine meadow up high.
+#ifdef TERRAIN_SMOOTH
+  vec3 col = mix(uGrass, uGrassLush, 0.5);
+#else
   vec3 col = mix(uGrass, uGrassLush, smoothstep(0.3, 0.8, mid));
+#endif
+#ifndef TERRAIN_SMOOTH
   col = mix(col, uDryGrass, clamp(dry * (0.35 + 0.9 * macro) - 0.1, 0.0, 0.85));
+#endif
   float alpine = smoothstep(650.0, 1050.0, h + 180.0 * (macro - 0.5));
   col = mix(col, uForest, forest * 0.85 * (1.0 - alpine) * (1.0 - smoothstep(0.14, 0.26, slope)));
   col = mix(col, uAlpine, alpine);
@@ -232,8 +238,12 @@ const FRAGMENT_COLOR = /* glsl */ `
   }
 
   // Close-up detail: blotches at a few metres, grain below a metre.
+#ifdef TERRAIN_SMOOTH
+  col *= mix(1.0, 0.96 + 0.08 * d1, nearFade * 0.5);
+#else
   col *= mix(1.0, 0.8 + 0.4 * d1, nearFade * 0.9);
   col *= mix(1.0, 0.88 + 0.24 * d2, fineFade);
+#endif
   col *= 0.92 + 0.16 * macro;
   // Grass grain at every range: a speckle whose cells stay about 2-3 pixels wide, stepping up by octaves with
   // distance (like mipmaps for noise) and crossfading between steps, so it neither swims nor turns to blur.
@@ -248,6 +258,7 @@ const FRAGMENT_COLOR = /* glsl */ `
     }
   }
   // The grain fades to nothing at 3.5 km, so beyond that (most of the screen from altitude) it is not computed at all.
+#ifndef TERRAIN_SMOOTH
   if (dist < 3500.0) {
     float px = max(dist * 0.0018 * 2.5, 0.2);
     float lv = log2(px / 0.2);
@@ -260,12 +271,13 @@ const FRAGMENT_COLOR = /* glsl */ `
     col *= 1.0 + amp * speck;
   }
 #endif
+#endif
   diffuseColor.rgb *= col;
 }
 `
 
 const FRAGMENT_NORMAL = /* glsl */ `
-#if !defined(TERRAIN_LITE) && !defined(TERRAIN_MID)
+#if !defined(TERRAIN_LITE) && !defined(TERRAIN_MID) && !defined(TERRAIN_SMOOTH)
 // Fine relief: a tilt of the normal from the detail noise, so the ground catches low sun instead of reading flat.
 {
   float bf = 1.0 - smoothstep(40.0, 900.0, length(vTerrainPos - cameraPosition));
@@ -290,7 +302,7 @@ const FRAGMENT_NORMAL = /* glsl */ `
 /** Shared terrain material; dispose it when the terrain unmounts. */
 export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', solidSea = false): MeshLambertMaterial {
   const lite = detail === 'lite'
-  const defines = (lite ? '#define TERRAIN_LITE\n' : detail === 'mid' ? '#define TERRAIN_MID\n' : '') + (solidSea ? '#define TERRAIN_SOLID_SEA\n' : '')
+  const defines = (lite ? '#define TERRAIN_LITE\n' : detail === 'mid' ? '#define TERRAIN_MID\n' : '') + (solidSea ? '#define TERRAIN_SOLID_SEA\n' : '') + (WORLD_ID === 'delhi' ? '#define TERRAIN_SMOOTH\n' : '')
   // Lambert, not PBR: the ground is matte, and this skips the specular terms for every pixel of the screen it covers.
   const material = new MeshLambertMaterial({ color: 0xffffff })
   const uniforms: Record<string, { value: Color }> = {}
@@ -345,6 +357,6 @@ ${VERTEX_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_COLOR}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAGMENT_NORMAL}`)
   }
-  material.customProgramCacheKey = () => `flysim-terrain-v14-${detail}${solidSea ? '-s' : ''}`
+  material.customProgramCacheKey = () => `flysim-terrain-v16-${detail}${solidSea ? '-s' : ''}${WORLD_ID === 'delhi' ? '-d' : ''}`
   return material
 }

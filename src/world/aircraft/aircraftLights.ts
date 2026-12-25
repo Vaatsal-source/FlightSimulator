@@ -70,16 +70,16 @@ export function createAircraftLights(id: AircraftId): AircraftLights | null {
   for (const p of [lw, rw]) add('strobe', p.x, p.y + 0.25, p.z + 0.3, 1.6)
   add('strobe', tail.x, tail.y + 1.2, tail.z + 0.6, 1.6)
   const bz = -L * 0.05
-  add('beacon', 0, top + 0.1, bz, 1.2)
-  add('beacon', 0, belly - 0.05, bz, 1.2)
+  add('beacon', 0, top + 0.1, bz, 0.6)
+  add('beacon', 0, belly - 0.05, bz, 0.6)
   for (const s of [-1, 1]) {
-    add('landing', s * W * 0.095, belly + 0.15, -L * 0.03, 2.4)
+    add('landing', s * W * 0.095, belly + 0.15, -L * 0.03, 1.2)
     add('wing', s * W * 0.07, belly + 1.0, L * 0.01, 0.5)
     add('logo', s * W * 0.16, tail.y + 0.4, tail.z - 5, 0.6)
   }
-  add('taxi', 0, g.gear.nose.y + 1.6, g.gear.nose.z + 0.8, 1.6)
+  add('taxi', 0, g.gear.nose.y + 1.6, g.gear.nose.z + 0.8, 0.8)
   // The beacon's flash on the airframe and the ground about it (red), seen from the flight deck as a pulse on the wing and the apron.
-  const flash = new PointLight(0xff2a1a, 0, 60, 1.6)
+  const flash = new PointLight(0xff2a1a, 0, 30, 1.8)
   flash.position.set(0, top + 0.6, bz)
   group.add(flash)
   const beam = new SpotLight(0xfff1d8, 0, 650, 0.5, 0.7, 1.1)
@@ -106,8 +106,8 @@ export function createAircraftLights(id: AircraftId): AircraftLights | null {
         switch (l.kind) {
           case 'nav': on = powered; break
           case 'strobe': on = powered && moving && strobe; k = 1.4; break
-          case 'beacon': on = beacon; break
-          case 'landing': on = powered && low && (!rs.onGround || n1 > 0.5); k = 1.5; break
+          case 'beacon': on = beacon; k = 1 - 0.4 * night; break
+          case 'landing': on = powered && low && (!rs.onGround || n1 > 0.5); k = 1.0; break
           case 'taxi': on = powered && rs.onGround && n1 > 0.05; break
           case 'logo': on = powered && night > 0.3; break
           case 'wing': on = powered && night > 0.3 && !rs.onGround; break
@@ -118,8 +118,9 @@ export function createAircraftLights(id: AircraftId): AircraftLights | null {
         const s = l.size * k * (l.kind === 'nav' ? 1 : day)
         l.sprite.scale.setScalar(s)
       }
-      beam.intensity = night > 0.3 && powered && low && (!rs.onGround ? true : n1 > 0.05) ? 6000 * night : 0
-      flash.intensity = beacon ? 260 : 0
+      beam.intensity = night > 0.3 && powered && low && (!rs.onGround ? true : n1 > 0.05) ? 1500 * night : 0
+      // A faint pulse: fainter still at night, when the dark makes it stand out.
+      flash.intensity = beacon ? 45 * (1 - 0.5 * night) : 0
       for (const l of lamps) if (l.kind === 'beacon' && cockpit) l.sprite.visible = false
     },
     dispose() {

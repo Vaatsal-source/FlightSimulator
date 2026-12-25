@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { Matrix4, Vector3, BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
+import { Box3, Matrix4, Vector3, BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { DepartureProcedure } from '../../game/departureProcedure'
 import { useProcedure } from '../../state/procedureStore'
@@ -130,6 +130,10 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
       if (!live || !m) return
       const tug = m.clone(true)
       tug.rotation.y = Math.PI // its front towards the aircraft
+      tug.scale.setScalar(1.7) // an airliner tug is a big machine
+      // Its front face at the origin (the tug group's), so the group can be put exactly at the nose wheel.
+      const box = new Box3().setFromObject(new Group().add(tug))
+      tug.position.z -= box.max.z
       res.tugMesh.visible = false
       res.tug.add(tug)
     })
@@ -228,11 +232,13 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     }
     if (tug) {
       const rs = renderState
-      const gear = getAircraft(rs.aircraftId).geometry.gear
+      const info = getAircraft(rs.aircraftId).geometry
+      const k = visualScaleFor(info.wingspan)
+      const gear = { nose: { y: info.gear.nose.y * k, z: info.gear.nose.z * k } }
       _q.set(rs.orientation.x, rs.orientation.y, rs.orientation.z, rs.orientation.w)
       const yaw = Math.atan2(2 * (_q.w * _q.y + _q.x * _q.z), 1 - 2 * (_q.y * _q.y + _q.x * _q.x))
       // Offsets in the aircraft's frame (x right, z aft): the connected tug sits 3.4 m ahead of the nose wheel.
-      const connectZ = gear.nose.z - 3.4
+      const connectZ = gear.nose.z - 0.5 // the tug's front rests against the nose wheel
       let x = 0
       let z = connectZ
       let turn = 0

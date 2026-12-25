@@ -508,6 +508,7 @@ export class AircraftPhysics implements FlightModel {
     p.roll = 0
     p.yaw = 0
     p.throttle = throttle
+    this.leverLag = throttle
     p.flaps = leverFlaps
     p.brakes = 0
     p.trim = trim
@@ -771,7 +772,10 @@ export class AircraftPhysics implements FlightModel {
       this.reverserPos = moveTowards(this.reverserPos, want ? 1 : 0, dt / rv.deployTime)
     }
 
-    const target = eng.running ? this.spoolTarget(c.throttle, c.reverse) : 0
+    // An airliner's engines answer the lever late: the power it asks for builds up (and dies away) over some seconds.
+    if (rv) this.leverLag = moveTowards(this.leverLag, c.throttle, (c.throttle > this.leverLag ? 0.3 : 0.4) * dt)
+    else this.leverLag = c.throttle
+    const target = eng.running ? this.spoolTarget(this.leverLag, c.reverse) : 0
     const sp = eng.spool
     if (target > sp) {
       const rate = j.spoolUpBase + j.spoolUpGain * sp
@@ -793,6 +797,12 @@ export class AircraftPhysics implements FlightModel {
     }
     this.updateEngineSpeeds(forwardSpeed, false)
   }
+
+  /** The heading kept on the ground while there is no rudder input (rad), or null. */
+  private holdHeading: number | null = null
+
+  /** The throttle as the engines have it: it follows the lever with a delay (airliners). */
+  private leverLag = 0
 
   /** rpm and n1 from the spool (or windmilling when stopped). */
   private updateEngineSpeeds(forwardSpeed: number, immediate: boolean): void {
@@ -1312,7 +1322,8 @@ export class AircraftPhysics implements FlightModel {
     const heading = Math.atan2(fwdW.x, -fwdW.z)
     const speed = Math.sqrt(s.velocity.x * s.velocity.x + s.velocity.z * s.velocity.z)
     const fade = clamp(speed / gc.steerFadeSpeed, 0, 1)
-    const steerMax = gc.steerMaxLowSpeed + (gc.steerMaxHighSpeed - gc.steerMaxLowSpeed) * fade
+    // The nose wheel turns a long way only when standing or creeping: at taxi speed a gentle angle, at speed a degree or two (a key held down swung the aircraft from side to side).
+    const steerMax = (gc.steerMaxHighSpeed + (gc.steerMaxLowSpeed - gc.steerMaxHighSpeed) * (1 - fade) * (1 - fade)) / (1 + speed * 0.25)
     const rudderFrac = cfg.surfaces.rudderMax > 0 ? s.surfaces.rudder / cfg.surfaces.rudderMax : 0
     const steer = rudderFrac * steerMax
 
@@ -1403,6 +1414,16 @@ export class AircraftPhysics implements FlightModel {
     }
 
     const tb = rotateVecInverse(q, TW, this.tmpA)
+    // Keeping the runway: with the feet off the pedals the aircraft holds the heading it was rolling on (the nose-wheel steering and the rudder of a real airliner
+    // do that on the take-off run; without it a crosswind turned the aircraft into the wind and off the runway). Any rudder input hands the heading back to the pilot.
+    const onGear = this.gearContact.some((c) => c)
+    if (onGear && speed > 3 && Math.abs(s.controls.yaw) < 0.05 && this.tugSpeed === 0) {
+      if (this.holdHeading === null) this.holdHeading = heading
+      let err = this.holdHeading - heading
+      err = Math.atan2(Math.sin(err), Math.cos(err))
+      const accel = clamp(-1.6 * err - 2.5 * s.angularVelocity.y, -0.2, 0.2)
+      tb.y += accel * cfg.inertia.y * Math.min(1, speed / 10)
+    } else this.holdHeading = null
     this.gearPitchMoment = tb.x
     this.torque.x += tb.x
     this.torque.y += tb.y

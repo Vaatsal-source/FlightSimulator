@@ -1,4 +1,5 @@
 import {
+  Vector2,
   CanvasTexture,
   LinearMipmapLinearFilter,
   MeshStandardMaterial,
@@ -200,11 +201,19 @@ function glowTexture(kind: 'window' | 'glass'): CanvasTexture {
   g.fillStyle = '#000'
   g.fillRect(0, 0, S, S)
   if (kind === 'glass') {
-    g.fillStyle = '#a9c6f0'
-    g.fillRect(24, 0, S - 24, S - 20)
-    g.fillStyle = '#000'
-    g.fillRect(0, S * 0.5 - 5, S, 10)
-    g.fillRect(S * 0.5 - 4, 0, 8, S)
+    // The panes of the curtain wall (15 x 10): each lit or dark, warm or cool, from a fixed pattern.
+    const pw = S / 15, ph = S / 10
+    for (let j = 0; j < 10; j++) {
+      for (let i = 0; i < 15; i++) {
+        const h = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453
+        const r = h - Math.floor(h)
+        if (r < 0.12) continue
+        g.fillStyle = r < 0.5 ? '#ffe2a8' : r < 0.8 ? '#dcecff' : '#ffd08a'
+        g.globalAlpha = 0.55 + 0.45 * r
+        g.fillRect(i * pw + 2, j * ph + 2, pw - 4, ph - 4)
+      }
+    }
+    g.globalAlpha = 1
   } else {
     g.fillStyle = '#ffc872'
     g.fillRect(150, 96, 212, 240)
@@ -221,6 +230,8 @@ function glowTexture(kind: 'window' | 'glass'): CanvasTexture {
 function lightWindows(m: MeshStandardMaterial, kind: 'window' | 'glass'): void {
   m.emissiveMap = glowTexture(kind)
   m.emissive.setScalar(0)
+  // The glass wall's panes are already lit or dark in the picture.
+  if (kind === 'glass') return
   const prev = m.onBeforeCompile
   m.onBeforeCompile = (shader, renderer) => {
     prev?.call(m, shader, renderer)
@@ -236,7 +247,9 @@ export function createDelhiMaterials(): DelhiMaterials {
   const side = 2 // DoubleSide: the outlines of OpenStreetMap are not all wound the same way
   const facade = std({ map: wallTexture('facade_c', 'facade'), roughness: 0.85, metalness: 0, flatShading: true, side })
   const brick = std({ map: wallTexture('brick_c', 'brick'), roughness: 0.9, metalness: 0, flatShading: true, side })
-  const glass = std({ map: wallTexture('', 'glass'), roughness: 0.22, metalness: 0.45, flatShading: true, side })
+  // The glass of the terminals and towers: a curtain wall of 15 x 10 panes with its own normal and roughness maps (ambientCG Facade001), one tile to 90 x 60 m.
+  const glass = std({ map: image('glassf_c', true), normalMap: image('glassf_n', false), normalScale: new Vector2(1, 1), roughnessMap: image('glassf_r', false), roughness: 1, metalness: 0.25, envMapIntensity: 0.9, flatShading: true, side })
+  glass.color.setRGB(0.85, 1.05, 1.4)
   const tiles = std({ map: image('roof_c', true), roughness: 0.75, metalness: 0, flatShading: true, side })
   const flat = std({ map: image('concrete_c', true), roughness: 0.9, metalness: 0, flatShading: true, side })
   // (No normal maps on the ground: at a distance they only make the surface crawl.)
@@ -254,6 +267,18 @@ export function createDelhiMaterials(): DelhiMaterials {
       )
     }
     m.customProgramCacheKey = () => 'delhiSmoothRoof'
+  }
+  // The grass and the roads: the photograph's fine grain is mostly taken out (a blend with a blurred copy of itself, four levels down), so the ground is smooth.
+  for (const [m, lod, keep] of [[grass, 9, 0.04], [asphalt, 7, 0.12]] as const) {
+    const prev = m.onBeforeCompile
+    m.onBeforeCompile = (shader, renderer) => {
+      prev?.call(m, shader, renderer)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>\n#ifdef USE_MAP\ndiffuseColor.rgb = mix(textureLod(map, vMapUv, ${lod}.0).rgb * diffuseColor.rgb / max(texture2D(map, vMapUv).rgb, vec3(0.001)), diffuseColor.rgb, ${keep});\n#endif`,
+      )
+    }
+    m.customProgramCacheKey = () => `delhiSmoothGround${lod}`
   }
   // The photographs are taken in flat light: a little brighter under the game's sun.
   for (const [m, k] of [[grass, 1.45], [concrete, 1.15], [asphalt, 1.55], [flat, 1.5], [tiles, 1.45], [facade, 1.45], [brick, 1.35]] as const) m.color.setScalar(k)

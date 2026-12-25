@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, type BufferGeometry, type Material, type Object3D } from 'three'
+import { Box3, InstancedMesh, Matrix4, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 /** The glTF models of the Delhi map (public/models/delhi/, made by scripts/prepare-delhi-models.mjs), loaded once each and drawn by instancing. */
@@ -44,4 +44,18 @@ export function instanceParts(parts: Part[], placements: Matrix4[], shadows = tr
     im.frustumCulled = false
     return im
   })
+}
+
+/** Moves a model so that its footprint is centred on the origin and its base is on the ground (y = 0): multiply the placement by this. Also gives its size. */
+export function footOf(parts: Part[]): { foot: Matrix4; size: Vector3 } {
+  const box = new Box3()
+  const b = new Box3()
+  for (const p of parts) {
+    p.geometry.computeBoundingBox()
+    if (!p.geometry.boundingBox) continue
+    b.copy(p.geometry.boundingBox).applyMatrix4(p.local)
+    box.union(b)
+  }
+  const c = box.getCenter(new Vector3())
+  return { foot: new Matrix4().makeTranslation(-c.x, -box.min.y, -c.z), size: box.getSize(new Vector3()) }
 }

@@ -55,3 +55,7 @@ public/models/kenney_*/
 
 # Source models of the airport (154 MB: FBX, 3ds Max, Blender); the game uses the converted copies in public/models/delhi/
 public/models/Airport+Model/
+
+# Unused source model packs dropped into public/ (the game uses the reduced copies in public/models/delhi/)
+public/models/airport_lounge/
+public/models/low_poly_tree_scene*.glb

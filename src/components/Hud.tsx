@@ -221,6 +221,12 @@ export function Hud() {
               <span>N1</span>
               <span data-testid="hud-n1">{Math.round(t.n1 * 100)}%</span>
             </div>
+          ) : null}
+          {isJet ? (
+            <div className="hud-row">
+              <span>N2</span>
+              <span data-testid="hud-n2">{Math.round(t.n2 * 100)}%</span>
+            </div>
           ) : (
             <div className="hud-row">
               <span>RPM</span>

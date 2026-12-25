@@ -141,7 +141,7 @@ describe('commercial flight pages', () => {
     click('Back')
     expect(state().screen).toBe('commercialAirport')
     click('Back')
-    expect(state().screen).toBe('flyHub')
+    expect(state().screen).toBe('mainMenu')
   })
 })
 

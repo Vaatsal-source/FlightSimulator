@@ -107,9 +107,9 @@ function departureEnd(place: FlightPlace): RunwayEnd {
 }
 
 /** Parking stand and the full route for a gate departure from `place`. */
-export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320'): TaxiRoute {
+export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320', reroll = false): TaxiRoute {
   // Indira Gandhi International has its real stands and taxiways (see delhiRoutes.ts), not the layout the game's own airports share.
-  if (place.airportId === 'vidp') return planDelhiDeparture(delhiInputs(place, aircraftId))
+  if (place.airportId === 'vidp') return planDelhiDeparture({ ...delhiInputs(place, aircraftId), reroll })
   const end = departureEnd(place)
   const airport = end.airport
   const layout = airportLayout(airport)
@@ -231,7 +231,7 @@ export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320
 
 /** The spawn for a gate departure: parked on the stand, engines off, brakes set by the session. */
 export function gateStandSpawn(place: FlightPlace, aircraftId: AircraftId): SpawnState {
-  const route = planTaxiRoute(place, aircraftId)
+  const route = planTaxiRoute(place, aircraftId, true)
   return {
     position: { x: route.stand.x, y: getAirport(route.airportId).elevation, z: route.stand.z },
     headingDeg: route.stand.headingDeg,
@@ -324,6 +324,8 @@ export interface GroundView {
   cleared: boolean
   /** The turnaround at the stand (bridge, doors, fuel, passengers, loadsheet); null for aircraft without one. */
   services: ServicesView | null
+  /** The next runway the taxi route crosses (not the one for the take-off), and the distance to it along the route (m); null when there is none. */
+  crossing?: { name: string; distance: number } | null
   /** The tug at the nose wheel: coming up to it, pushing, or leaving; null when there is none. */
   tug: { stage: 'connecting' | 'pushing' | 'disconnecting'; progress: number } | null
 }
@@ -549,6 +551,31 @@ export class GroundOps {
     this.view_ = { ...this.view_, warning: text }
   }
 
+  /** The runways the route crosses on its way to the hold: the point (segment and offset) where each is entered. */
+  private crossings: { seg: number; s: number; name: string }[] | null = null
+
+  private findCrossings(): { seg: number; s: number; name: string }[] {
+    if (this.crossings) return this.crossings
+    const route = this.route
+    const out: { seg: number; s: number; name: string }[] = []
+    const rws = airportRunways(getAirport(route.airportId)).filter((r) => r !== route.end.runway && r.index !== route.end.runway.index)
+    const seen = new Set<number>()
+    for (let sg = 0; sg < route.holdIndex; sg++) {
+      const a = route.points[sg], b = route.points[sg + 1]
+      const len = Math.hypot(b.x - a.x, b.z - a.z)
+      for (let s = 0; s < len; s += 15) {
+        const x = a.x + ((b.x - a.x) * s) / len, z = a.z + ((b.z - a.z) * s) / len
+        for (const r of rws) {
+          if (seen.has(r.index) || !inRect(r.rect, x, z, 0)) continue
+          seen.add(r.index)
+          out.push({ seg: sg, s, name: endsOf(r).map((e) => e.designator).join('/') })
+        }
+      }
+    }
+    this.crossings = out
+    return out
+  }
+
   private build(i: GroundInputs | null): GroundView {
     const route = this.route
     const taxiing = this._phase === 'taxi' || this._phase === 'holdShort'
@@ -562,9 +589,26 @@ export class GroundOps {
         nextIndex: this.nextIndex,
       }
     }
+    let crossing: GroundView['crossing'] = null
+    if (i && taxiing && this.sawEngines) {
+      const pts = route.points
+      for (const c of this.findCrossings()) {
+        if (c.seg + 1 < this.nextIndex) continue
+        let d: number
+        if (c.seg < this.nextIndex) d = Math.max(0, c.s - Math.hypot(i.x - pts[c.seg].x, i.z - pts[c.seg].z)) // on that stretch already
+        else {
+          d = Math.hypot(pts[this.nextIndex].x - i.x, pts[this.nextIndex].z - i.z)
+          for (let k = this.nextIndex; k < c.seg; k++) d += Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].z - pts[k].z)
+          d += c.s
+        }
+        crossing = { name: c.name, distance: d }
+        break
+      }
+    }
     const phase = this._phase
     return {
       phase,
+      crossing,
       atc: this.atc,
       warning: this.warning,
       cleared: this.cleared,

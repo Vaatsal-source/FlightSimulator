@@ -1,3 +1,5 @@
+import { WORLD_ID } from '../../config/worldId'
+import { visualScaleFor } from '../../config/delhiScale'
 import { useAir } from '../environment/airContext'
 import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -24,9 +26,9 @@ const CHASE_LOOK_K = 6
 /** Look-ahead point distance, as a multiple of the chase distance. */
 const CHASE_LOOK_AHEAD_K = 1.2
 /** Free-orbit zoom limits as multiples of the aircraft length. */
-const ORBIT_MIN_K = 0.6
-const ORBIT_MAX_K = 6
-const ORBIT_START_K = 3
+const ORBIT_MIN_K = 0.5
+const ORBIT_MAX_K = 2.2
+const ORBIT_START_K = 1.2
 const FAR_PLANE = 60000
 /** The view widens with speed (degrees at full speed), which is most of what makes a fast aircraft feel fast. */
 const SPEED_FOV: Record<CameraMode, number> = { chase: 6, cockpit: 9, free: 0, engine: 0, wing: 0 }
@@ -202,10 +204,13 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     // The chase camera sits closer to the aircraft than the catalogue's distance (which was set for a wide view).
     // A dogfight keeps the original, farther chase view (to see the enemy), everything else the closer one.
     const closer = (useMultiplayerStore.getState().mode === 'dogfight' && useMultiplayerStore.getState().status !== 'idle') ? 1 : CHASE_CLOSER
-    const chaseDistance = info.camera.chaseDistance * closer
-    const chaseHeight = info.camera.chaseHeight * closer
+    // In New Delhi the aircraft is drawn smaller (delhiScale.ts): the chase camera comes in with it.
+    const drawn = WORLD_ID === 'delhi' ? visualScaleFor(info.geometry.wingspan) : 1
+    const chaseDistance = info.camera.chaseDistance * closer * drawn
+    const chaseHeight = info.camera.chaseHeight * closer * drawn
     // A glider's wings are much longer than its body: size the orbit by whichever is bigger.
-    const size = Math.max(length, info.geometry.wingspan * 0.8)
+    // (In New Delhi the aircraft is drawn smaller, and the free view with it: it starts as close as the chase view.)
+    const size = Math.max(length, info.geometry.wingspan * 0.8) * drawn
     limits.current.min = ORBIT_MIN_K * size
     limits.current.max = ORBIT_MAX_K * size
 
@@ -369,6 +374,17 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
       camera.position.z += (Math.random() - 0.5) * k
       if (!rs.crashed && mode === 'cockpit') camera.rotateZ((Math.random() - 0.5) * 0.2 * r.shake)
       r.shake *= Math.exp(-2.8 * dt)
+    }
+    // Rolling on the ground (taxiing, and the take-off run): a small rumble from the tyres and the runway joints, stronger with speed.
+    if (!rs.crashed && !rs.frozen && rs.onGround && (mode === 'cockpit' || mode === 'engine' || mode === 'wing') && rs.airspeed > 25) {
+      // Nothing at all while standing or taxiing (under about 50 kt); it builds up only on the take-off run and the landing roll.
+      const k = Math.min(1, (rs.airspeed - 25) / 50)
+      const tt = performance.now() / 1000
+      const kk = k * k * (0.4 + 0.6 * k) // almost nothing at taxi speed, a good deal on the take-off run
+      const amp = 0.007 * kk
+      camera.position.y += amp * (Math.sin(tt * 71) * 0.6 + Math.sin(tt * 113 + 1.3) * 0.4)
+      camera.position.x += amp * 0.5 * Math.sin(tt * 59 + 0.7)
+      camera.rotateZ(0.0016 * kk * Math.sin(tt * 47))
     }
     // A gust shakes the view against the deck. A modelled flight deck is a few decimetres from the eye, so the same shake would make all of it
     // tremble: there the aircraft's own motion is all the shake it gets.

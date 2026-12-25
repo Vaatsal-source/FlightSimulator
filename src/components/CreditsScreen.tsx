@@ -95,6 +95,9 @@ const SECTIONS: Section[] = [
     credits: [
       { what: 'Airport kit, free sample: small terminal (Terminal_10)', by: 'Jawaadalah (CGTrader)', licence: 'free sample, for evaluation', link: 'https://www.cgtrader.com/designers/jawaadalah', note: 'The sample is provided for evaluation: buy the full pack, or get the author\'s permission, before a public release.' },
       { what: 'Baggage tractor and cart (reduced), ground power unit, belt loader', by: 'supplied with the project (authors and licences not recorded)', licence: 'unknown', note: 'Reduced and resized (scripts/prepare-delhi-models.mjs).' },
+      { what: 'Facade001 (the glass curtain wall of the terminals: colour, normal and roughness maps)', by: 'ambientCG', licence: 'CC0 1.0', link: 'https://ambientcg.com/', note: 'Resized to 1024 px and converted to WebP.' },
+      { what: 'Terminal front (a glass frontage with a lounge behind it); boundary wall; light pole; antique glass pane (its surface baked into a normal map)', by: 'supplied with the project (authors and licences not recorded)', licence: 'unknown', note: 'Reduced and resized (scripts/prepare-delhi-extras.mjs). Check the licences before a public release.' },
+      { what: 'Forest trees (cut from "low poly tree scene free", reduced to a few hundred triangles each)', by: 'supplied with the project (author and licence not recorded)', licence: 'unknown', note: 'Reduced and resized (scripts/prepare-delhi-trees.mjs). Check the licence before a public release.' },
       { what: 'Air traffic control tower; passenger boarding bridge (jetway)', by: 'supplied with the project (authors and licences not recorded)', licence: 'unknown', note: 'Textures resized to 1024 px (scripts/prepare-delhi-models.mjs). Check the licences before a public release.' },
     ],
   },

@@ -39,9 +39,12 @@ export interface KitPlacement {
 }
 
 /** The kit's terminal piece is 26 m long, 7.5 m high and 12.5 m deep (4.8 m behind its origin, 7.7 m in front of it). */
-export const KIT_LENGTH = 26
+/** Size of one tile of the glass curtain wall's picture (m). */
+const GLASS_W = 90
+const GLASS_H = 60
+export const KIT_LENGTH = 28.5
 export const KIT_HEIGHT = 7.5
-export const KIT_BACK = 4.8
+export const KIT_BACK = 4.6
 
 /** Wall colours by kind of building (0 other, 1 homes, 2 offices and shops, 3 industry, 4 terminals and public buildings), before the variation. */
 const WALL: readonly (readonly [number, number, number])[] = [
@@ -171,6 +174,8 @@ export class TileBuilder {
     private readonly mark?: (x0: number, z0: number, x1: number, z1: number) => void,
     /** Far tiles: each building a plain box (its smallest enclosing rectangle), to keep the distance cheap. */
     private readonly low = false,
+    /** Buildings that are not built (their centre and kind): the homes and shops that stand where the airport is. */
+    private readonly skip?: (x: number, z: number, kind: number) => boolean,
   ) {
     this.view = new DataView(data)
     this.count = this.view.getUint32(0, true)
@@ -204,6 +209,11 @@ export class TileBuilder {
       for (let i = 0; i < nv; i++) {
         pts.push(v.getInt16(this.o, true) / 10, v.getInt16(this.o + 2, true) / 10)
         this.o += 4
+      }
+      if (this.skip) {
+        let cx = 0, cz = 0
+        for (let i = 0; i < nv; i++) { cx += pts[i * 2]; cz += pts[i * 2 + 1] }
+        if (this.skip(cx / nv, cz / nv, kind)) continue
       }
       if (this.low) {
         const box = obbOf(pts, nv)
@@ -248,7 +258,9 @@ export class TileBuilder {
     // A terminal's walls: the kit's terminal piece, repeated along the outline and stacked for the lowest storeys; above them leans an inclined glass wall.
     const kitWalls = !this.low && kind === 4 && area > 600
     const storeysAll = Math.max(1, Math.min(6, Math.round((top - base) / KIT_HEIGHT)))
-    const kitStoreys = storeysAll > 1 ? Math.min(2, storeysAll - 1) : 1
+    // The ground storey is an opaque wall; the one above it (when the terminal has one) is the lounge behind its glass front; then the leaning glass.
+    const loungeStoreys = storeysAll >= 2 ? 1 : 0
+    const kitStoreys = 1 + loungeStoreys
     if (kitWalls) {
       const s = shoelace > 0 ? 1 : -1
       for (let i = 0; i < nv; i++) {
@@ -258,13 +270,13 @@ export class TileBuilder {
         if (len < 8) continue
         const n = Math.max(1, Math.round(len / KIT_LENGTH))
         // The piece's depth runs inwards from the outline: its local +z points into the building when the outline is counter-clockwise (turned about when not).
-        const yaw = Math.atan2(-ez, ex) + (s > 0 ? 0 : Math.PI)
+        const yaw = Math.atan2(-ez, ex) + (s > 0 ? Math.PI : 0)
         for (let k = 0; k < n; k++) {
           const t = (k + 0.5) / n
           const mx = pts[i * 2] + ex * t, mz = pts[i * 2 + 1] + ez * t
           // The origin is 4.8 m in from the face of the piece.
           const inx = (-ez / len) * s, inz = (ex / len) * s
-          for (let st = 0; st < kitStoreys; st++) this.models.push({ x: mx + inx * KIT_BACK, z: mz + inz * KIT_BACK, y: this.ground + base + st * KIT_HEIGHT, yaw, stretch: len / n / KIT_LENGTH })
+          for (let st = 1; st <= loungeStoreys; st++) this.models.push({ x: mx + inx * KIT_BACK, z: mz + inz * KIT_BACK, y: this.ground + base + st * KIT_HEIGHT, yaw, stretch: (len / n / KIT_LENGTH) * 1.04 })
         }
       }
     }
@@ -294,10 +306,11 @@ export class TileBuilder {
       const len = Math.hypot(x1 - x0, z1 - z0)
       // The big glass bays of a terminal are twice the size of a house's windows.
       const bay = kind === 4 ? BAY * 2.4 : BAY
-      const u0 = run / bay
-      const u1 = (run + len) / bay
+      const gl = w === this.glass
+      const u0 = run / (gl ? GLASS_W : bay)
+      const u1 = (run + len) / (gl ? GLASS_W : bay)
       run += len
-      const hv = (eave - y0) / (kind === 4 ? FLOOR * 2.4 : FLOOR)
+      const hv = (eave - y0) / (w === this.glass ? GLASS_H : kind === 4 ? FLOOR * 2.4 : FLOOR)
       const flip = shoelace > 0
       const a = w.v(x0, y0, z0, wr * 0.8, wg * 0.8, wb * 0.8, u0, 0)
       const b = w.v(x1, y0, z1, wr * 0.8, wg * 0.8, wb * 0.8, u1, 0)
@@ -307,6 +320,42 @@ export class TileBuilder {
       else w.idx.push(a, b, c, b, d, c)
     }
 
+    // The opaque wall of the ground storey: plain pale concrete, a little behind the lounge's face.
+    if (kitWalls) {
+      const yw = y0 + KIT_HEIGHT
+      const sgn = shoelace > 0 ? 1 : -1
+      for (let i = 0; i < nv; i++) {
+        const j = (i + 1) % nv
+        const ex = pts[j * 2] - pts[i * 2], ez = pts[j * 2 + 1] - pts[i * 2 + 1]
+        const len = Math.hypot(ex, ez)
+        if (len < 0.5) continue
+        const ux = ex / len, uz = ez / len
+        const nx = -uz * sgn * 0.15, nz = ux * sgn * 0.15
+        const x0 = pts[i * 2] + nx - ux * 0.2, z0 = pts[i * 2 + 1] + nz - uz * 0.2
+        const x1 = pts[j * 2] + nx + ux * 0.2, z1 = pts[j * 2 + 1] + nz + uz * 0.2
+        const f = this.flat
+        const a = f.v(x0, y0, z0, 2.0, 1.95, 1.85, x0 / 12, y0 / 12)
+        const b = f.v(x1, y0, z1, 2.0, 1.95, 1.85, x1 / 12, y0 / 12)
+        const c = f.v(x0, yw, z0, 2.3, 2.25, 2.15, x0 / 12, yw / 12)
+        const d = f.v(x1, yw, z1, 2.3, 2.25, 2.15, x1 / 12, yw / 12)
+        f.idx.push(a, b, c, b, d, c)
+      }
+    }
+    // The floor of the level under the glass: a dark carpet, so the lounge has a floor to stand on.
+    if (kitWalls && eave - (y0 + kitStoreys * KIT_HEIGHT) > 3) {
+      const yf = y0 + kitStoreys * KIT_HEIGHT + 0.05
+      const fb = this.flat.pos.length / 3
+      for (let i = 0; i < nv; i++) this.flat.v(pts[i * 2], yf, pts[i * 2 + 1], 0.2, 0.24, 0.32, pts[i * 2] / 4, pts[i * 2 + 1] / 4)
+      this.contour.length = 0
+      for (let i = 0; i < nv; i++) this.contour.push(new Vector2(pts[i * 2], pts[i * 2 + 1]))
+      let fcs: number[][] = []
+      try {
+        fcs = ShapeUtils.triangulateShape(this.contour, [])
+      } catch {
+        fcs = []
+      }
+      for (const [p, q, s] of fcs) this.flat.idx.push(fb + p, fb + q, fb + s)
+    }
     // The inclined glass above the kit's storeys: it leans outwards as it rises, a tan-framed curtain wall of big panes.
     if (kitWalls && eave - (y0 + kitStoreys * KIT_HEIGHT) > 3) {
       const yk = y0 + kitStoreys * KIT_HEIGHT
@@ -336,10 +385,9 @@ export class TileBuilder {
         const len = Math.hypot(x1 - x0, z1 - z0)
         if (len < 0.5) continue
         const [o0x, o0z] = off(i), [o1x, o1z] = off(j)
-        const bay = BAY * 2.4
-        const u0 = gr / bay, u1 = (gr + len) / bay
+        const u0 = gr / GLASS_W, u1 = (gr + len) / GLASS_W
         gr += len
-        const hv = Math.hypot(rise, lean) / (FLOOR * 2.4)
+        const hv = Math.hypot(rise, lean) / GLASS_H
         const a = this.glass.v(x0, yk, z0, 0.9, 0.97, 1, u0, 0)
         const b = this.glass.v(x1, yk, z1, 0.9, 0.97, 1, u1, 0)
         const c = this.glass.v(x0 + o0x, eave, z0 + o0z, 1, 1, 1, u0, hv)
@@ -476,4 +524,51 @@ export function buildTile(data: ArrayBuffer, ground: number, mark?: (x0: number,
   const b = new TileBuilder(data, ground, mark, low)
   b.step(Number.MAX_SAFE_INTEGER)
   return b.geometry
+}
+
+/**
+ * Beyond the edge of the mapped region the city goes on: a tile of plain suburb made up on the spot (the same format as the mapped tiles, so the same
+ * builder makes it): blocks of houses and some low offices on a grid of 48 m lots with a street between every few. Always the same for a tile.
+ */
+export function proceduralTile(i: number, j: number): ArrayBuffer {
+  const LOT = 48
+  const N = Math.floor(TILE_SIZE / LOT)
+  const hash = (n: number): number => {
+    let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0
+    h ^= h >>> 15
+    h = Math.imul(h, 2246822519) >>> 0
+    h ^= h >>> 13
+    return (h >>> 0) / 4294967296
+  }
+  const list: number[][] = []
+  for (let a = 0; a < N; a++) {
+    for (let b = 0; b < N; b++) {
+      if (a % 5 === 4 || b % 5 === 4) continue
+      const r = (k: number): number => hash(((i * 73856093) ^ (j * 19349663)) + a * 1009 + b * 9176 + k * 31)
+      if (r(0) > 0.72) continue
+      const w = 22 + r(1) * 16, d = 22 + r(2) * 16
+      const x0 = a * LOT + (LOT - w) / 2 + (r(3) - 0.5) * 4, z0 = b * LOT + (LOT - d) / 2 + (r(4) - 0.5) * 4
+      const office = r(5) > 0.9
+      const top = office ? 14 + r(6) * 30 : 6 + r(6) * 12
+      list.push([x0, z0, x0 + w, z0 + d, top, office ? 2 : 1, Math.floor(r(7) * 255)])
+    }
+  }
+  const buf = new ArrayBuffer(4 + list.length * (8 + 16))
+  const v = new DataView(buf)
+  v.setUint32(0, list.length, true)
+  let o = 4
+  for (const [x0, z0, x1, z1, top, kind, seed] of list) {
+    v.setUint16(o, 4, true)
+    v.setUint16(o + 2, Math.round(top * 10), true)
+    v.setUint16(o + 4, 0, true)
+    v.setUint8(o + 6, kind)
+    v.setUint8(o + 7, seed)
+    o += 8
+    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
+      v.setInt16(o, Math.round(x * 10), true)
+      v.setInt16(o + 2, Math.round(z * 10), true)
+      o += 4
+    }
+  }
+  return buf
 }

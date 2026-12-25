@@ -54,6 +54,8 @@ export interface TelemetrySnapshot {
   mach: number
   /** Fan / propeller speed fraction 0..~1.05 (jets show this as N1 %). */
   n1: number
+  /** Engine two's fan speed fraction (the second N1 gauge). */
+  n2: number
   afterburner: boolean
   /** Gear extension 0 (up) .. 1 (down); lever position separately. */
   gearPosition: number
@@ -135,6 +137,7 @@ export const INITIAL_TELEMETRY: Readonly<TelemetrySnapshot> = deepFreeze({
   aircraftId: 'trainer',
   mach: 0,
   n1: 0,
+  n2: 0,
   afterburner: false,
   gearPosition: 1,
   gearLever: 1,

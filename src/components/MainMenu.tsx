@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useGameStore } from '../state/gameStore'
 import { AuthChip } from './AuthPanel'
 import { switchWorld } from '../state/worldSwitch'
-import { IS_MAIN_WORLD } from '../config/worldId'
+import { IS_MAIN_WORLD, WORLD_ID } from '../config/worldId'
 
 /** Where the landing page was scrolled to when it was left, so that coming back to it (Back to menu) lands on the same band. */
-let lastScroll = 0
+let lastScroll = Number(globalThis.sessionStorage?.getItem('skybound.menuScroll') ?? 0) || 0 // (kept across a switch of the map, which reloads the page)
 import { TIMES_OF_DAY, WEATHERS, WEATHER_LABEL, type Weather } from '../world/types'
 import './MainMenu.css'
 
@@ -79,7 +79,7 @@ function Feature({ s, flip }: { s: Section; flip: boolean }) {
 
 /** The landing page: a hero with the play button, then one band for each part of the game, each over its own photograph. */
 export function MainMenu() {
-  const goToFlyHub = useGameStore((s) => s.goToFlyHub)
+  const goToCommercialAirport = useGameStore((s) => s.goToCommercialAirport)
   const goToKeybindings = useGameStore((s) => s.goToKeybindings)
   const goToSettings = useGameStore((s) => s.goToSettings)
   const goToManual = useGameStore((s) => s.goToManual)
@@ -95,8 +95,18 @@ export function MainMenu() {
     const el = root.current
     if (!el) return
     if (typeof el.scrollTo === 'function') el.scrollTo({ top: lastScroll, behavior: 'instant' })
-    return () => {
+    const save = (): void => {
       lastScroll = el.scrollTop
+      try {
+        globalThis.sessionStorage?.setItem('skybound.menuScroll', String(lastScroll))
+      } catch {
+        /* storage unavailable: the module variable still serves within the page */
+      }
+    }
+    el.addEventListener('scroll', save, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', save)
+      save()
     }
   }, [])
 
@@ -130,8 +140,9 @@ export function MainMenu() {
       focus: 'center 60%',
       title: 'Fly the aircraft the way it is flown.',
       text: 'Airliners with a working flight deck, fighters, transports and light aircraft. Land at real runways, taxi to the gate, and fly with the first officer, the ground controller and the cabin crew on the radio.',
-      actions: [{ label: 'Fly', run: goToFlyHub, primary: true }],
-      tip: 'Commercial flights, free flight and the flight school.',
+      // Straight to the choice of the airport (the Delhi map is loaded first when the page is on the other world).
+      actions: [{ label: 'Fly', run: () => (WORLD_ID === 'delhi' ? goToCommercialAirport() : switchWorld('delhi', 'commercialAirport')), primary: true }],
+      tip: 'Choose the airport, then the aircraft and how you start.',
     },
     {
       id: 'career',

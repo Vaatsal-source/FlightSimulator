@@ -6,7 +6,7 @@ import { visualScaleFor } from '../../config/delhiScale'
 import { VIDP_BOUNDARY, VIDP_BRIDGES, VIDP_PARKING } from '../../config/delhiTaxi'
 import { useGroundStore } from '../../state/groundStore'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { instanceParts, loadParts } from './kitModels'
+import { footOf, instanceParts, loadParts } from './kitModels'
 import { instantiateTraffic, loadTrafficTemplate } from '../traffic/trafficAssets'
 import { TRAFFIC_MODELS, type TrafficModelSpec } from '../traffic/trafficModels'
 
@@ -135,7 +135,7 @@ export function DelhiAirport() {
       m.instanceMatrix.needsUpdate = true
       group.add(m)
     }
-    return { gates: [] as number[], vehicles: false, vehiclePos: [] as { x: number; z: number }[], vehicleInst: [] as InstancedMesh[], wallGeo, wallMat, wallMap, applyOwn: null as (() => void) | null, jet: null as InstancedMesh[] | null, boxes: [corridor, leg, cab], group, unit, mats: [bridgeMat, legMat], planes: [] as { holder: Group; x: number; z: number; cx: number; cz: number }[], built: false, dead: false, clock: 0 }
+    return { wall, gates: [] as number[], vehicles: false, vehiclePos: [] as { x: number; z: number }[], wallLod: [] as { near: InstancedMesh[]; far: InstancedMesh; x: number; z: number }[], trucks: [] as { obj: Object3D; x: number; z: number }[], vehicleInst: [] as InstancedMesh[], vehicleMats: new Map<InstancedMesh, Matrix4[]>(), vehT: 0, ownStands: new Set<number>(), wallGeo, wallMat, wallMap, applyOwn: null as (() => void) | null, jet: null as InstancedMesh[] | null, jetMats: null as Matrix4[][] | null, boxMats: null as Matrix4[][] | null, lodT: 0, ownBridge: -1, boxes: [corridor, leg, cab], group, unit, mats: [bridgeMat, legMat], planes: [] as { holder: Group; x: number; z: number; cx: number; cz: number }[], built: false, dead: false, clock: 0 }
   }, [])
 
   // The aircraft at the stands: made when the camera first comes near the airport.
@@ -180,11 +180,30 @@ export function DelhiAirport() {
                   truck.scale.setScalar(0.45)
                 }
                 holder.add(truck)
+                res.trucks.push({ obj: truck, x: holder.position.x, z: holder.position.z })
               })
             }
           }
         })
       })
+    }
+    // The jet bridges: the modelled ones near the camera, plain boxes beyond (a hundred modelled bridges were a third of the frame's triangles).
+    res.lodT += delta
+    if (res.jet && res.jetMats && res.boxMats && res.lodT > 0.8) {
+      res.lodT = 0
+      let nn = 0, nf = 0
+      VIDP_BRIDGES.forEach(([rx, rz], i) => {
+        if (i === res.ownBridge) return
+        if (Math.hypot(rx - camera.position.x, rz - camera.position.z) < 1000) {
+          res.jet!.forEach((im, k) => im.setMatrixAt(nn, res.jetMats![k][i]))
+          nn++
+        } else {
+          res.boxes.forEach((b, k) => b.setMatrixAt(nf, res.boxMats![k][i]))
+          nf++
+        }
+      })
+      for (const im of res.jet) { im.count = nn; im.instanceMatrix.needsUpdate = true }
+      for (const b of res.boxes) { b.count = nf; b.instanceMatrix.needsUpdate = true; b.visible = true }
     }
     // Once the aircraft are placed: a ground power unit at each nose, a baggage tractor with its cart behind and a belt loader at the rear hold.
     if (res.built && !res.vehicles) {
@@ -209,9 +228,28 @@ export function DelhiAirport() {
           for (const im of instanceParts(parts, list)) {
             res.group.add(im)
             res.vehicleInst.push(im)
+            // The placements are kept: only the equipment of the stands near the camera is drawn (see below).
+            const mats: Matrix4[] = []
+            for (let k = 0; k < list.length; k++) { const mm = new Matrix4(); im.getMatrixAt(k, mm); mats.push(mm) }
+            res.vehicleMats.set(im, mats)
           }
+          res.vehT = 1e9
           res.applyOwn?.()
         })
+      }
+    }
+    // The ground equipment (a tractor alone is 40,000 triangles): drawn only at the stands within 500 m of the camera, and not at the player's own stand.
+    res.vehT += delta
+    if (res.vehT > 0.8 && res.vehicleMats.size > 0) {
+      res.vehT = 0
+      for (const [im, mats] of res.vehicleMats) {
+        let n = 0
+        res.vehiclePos.forEach((p, k) => {
+          if (res.ownStands.has(k) || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 700) return
+          im.setMatrixAt(n++, mats[k])
+        })
+        im.count = n
+        im.instanceMatrix.needsUpdate = true
       }
     }
     res.clock += delta
@@ -224,6 +262,13 @@ export function DelhiAirport() {
         const own = mine !== null && (Math.hypot(p.x - mine.x, p.z - mine.z) < 58 || Math.hypot(p.cx - mine.x, p.cz - mine.z) < 55)
         p.holder.visible = !own && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < DRAW_RANGE
       }
+      // The catering and fuel trucks are 200,000 triangles each: drawn within 900 m of the camera (beyond, a truck is a few pixels).
+      for (const w of res.wallLod) {
+        const isNear = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 1600
+        for (const im of w.near) im.visible = isNear
+        w.far.visible = !isNear
+      }
+      for (const tr of res.trucks) tr.obj.visible = Math.hypot(tr.x - camera.position.x, tr.z - camera.position.z) < 900
     }
   })
 
@@ -248,21 +293,27 @@ export function DelhiAirport() {
         return im
       })
       const t = new Matrix4()
+      res.jetMats = meshes.map(() => [])
       VIDP_BRIDGES.forEach(([rx, rz, ex, ez], i) => {
         const len = Math.hypot(ex - rx, ez - rz)
         const s = Math.max(0.8, Math.min(2.4, (len + 2.5) / 24.5))
         const dx = (rx - ex) / len, dz = (rz - ez) / len
         t.compose(_p.set(ex + dx * 2.5 * s, DELHI_GROUND_M, ez + dz * 2.5 * s), _q.setFromAxisAngle(_up, Math.atan2(dx, dz)), _s.set(1, 1, s))
-        meshes.forEach((m, k) => inst[k].setMatrixAt(i, new Matrix4().multiplyMatrices(t, m.matrixWorld)))
+        meshes.forEach((m, k) => {
+          const w = new Matrix4().multiplyMatrices(t, m.matrixWorld)
+          res.jetMats![k].push(w)
+          inst[k].setMatrixAt(i, w)
+        })
       })
+      // The plain boxes' placements, kept: the bridges far from the camera are drawn as boxes (see below).
+      res.boxMats = res.boxes.map((b) => VIDP_BRIDGES.map((_, i) => { const mm = new Matrix4(); b.getMatrixAt(i, mm); return mm }))
       for (const im of inst) {
         im.instanceMatrix.needsUpdate = true
         res.group.add(im)
       }
       res.jet = inst
       res.applyOwn?.()
-      // The plain boxes are no longer needed.
-      for (const b of res.boxes) b.visible = false
+      res.lodT = 1e9 // choose the near and far bridges at once
     }).catch(() => undefined)
     void loader.loadAsync(`${base}tower.glb`).then((g) => {
       if (res.dead) return
@@ -277,6 +328,69 @@ export function DelhiAirport() {
   }, [res])
 
   // The bridge of the player's own stand is the game's (it moves to the door); the mapped one there is taken away.
+  // The boundary wall (the author's wall model, one section after another along the fence).
+  useEffect(() => {
+    let alive = true
+    const CHUNK = 400
+    void loadParts('wall').then((parts) => {
+      if (!alive || parts.length === 0) return
+      const { foot, size } = footOf(parts)
+      const longZ = size.z >= size.x
+      const L = longZ ? size.z : size.x
+      const sy = 3.4 / size.y
+      const chunks = new Map<string, Matrix4[]>()
+      const farChunks = new Map<string, Matrix4[]>()
+      for (let i = 0; i < VIDP_BOUNDARY.length; i++) {
+        const [ax, az] = VIDP_BOUNDARY[i]
+        const [bx, bz] = VIDP_BOUNDARY[(i + 1) % VIDP_BOUNDARY.length]
+        const len = Math.hypot(bx - ax, bz - az)
+        if (len < 0.5) continue
+        const n = Math.max(1, Math.round(len / L))
+        const ux = (bx - ax) / len, uz = (bz - az) / len
+        const yaw = longZ ? Math.atan2(ux, uz) : Math.atan2(-uz, ux)
+        const q = new Quaternion().setFromAxisAngle(_up, yaw)
+        const sl = len / n / L
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n
+          const x = ax + (bx - ax) * t, z = az + (bz - az) * t
+          const m = new Matrix4().compose(new Vector3(x, DELHI_GROUND_M, z), q, longZ ? new Vector3(1.1, sy, sl) : new Vector3(sl, sy, 1.1)).multiply(foot)
+          const key = `${Math.floor(x / CHUNK)}_${Math.floor(z / CHUNK)}`
+          const list = chunks.get(key) ?? []
+          list.push(m)
+          chunks.set(key, list)
+          const fl = farChunks.get(key) ?? []
+          fl.push(new Matrix4().compose(new Vector3(x, DELHI_GROUND_M + 1.7, z), new Quaternion().setFromAxisAngle(_up, Math.atan2(ux, uz)), new Vector3(0.6, 3.4, len / n)))
+          farChunks.set(key, fl)
+        }
+      }
+      // Far from the camera a section of wall is a plain box (a section of the model is 1,700 triangles, and there are a thousand of them).
+      const boxGeo = new BoxGeometry(1, 1, 1)
+      const boxMat = new MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.92 })
+      for (const [key, list] of chunks) {
+        const near: InstancedMesh[] = []
+        for (const im of instanceParts(parts, list)) {
+          im.frustumCulled = true
+          im.computeBoundingSphere()
+          res.group.add(im)
+          near.push(im)
+        }
+        const fm = farChunks.get(key) ?? []
+        const far = new InstancedMesh(boxGeo, boxMat, fm.length)
+        fm.forEach((m, k) => far.setMatrixAt(k, m))
+        far.frustumCulled = true
+        far.computeBoundingSphere()
+        far.visible = false
+        res.group.add(far)
+        const c = far.boundingSphere?.center
+        res.wallLod.push({ near, far, x: c?.x ?? 0, z: c?.z ?? 0 })
+      }
+      res.wall.visible = false
+    })
+    return () => {
+      alive = false
+    }
+  }, [res])
+
   useEffect(() => {
     const apply = (): void => {
       if (!route) return
@@ -286,17 +400,16 @@ export function DelhiAirport() {
       }
       const k = VIDP_BRIDGES.findIndex(([rx, rz]) => Math.hypot(rx - route.bridge.base.x, rz - route.bridge.base.z) < 15)
       if (k < 0) return
-      for (const im of res.jet) {
-        im.setMatrixAt(k, new Matrix4().makeScale(0, 0, 0))
-        im.instanceMatrix.needsUpdate = true
-      }
+      res.ownBridge = k
+      res.lodT = 1e9
     }
     // The ground equipment of the stands within reach of the player's aircraft goes too.
     if (route) {
+      res.ownStands.clear()
       res.vehiclePos.forEach((p, k) => {
-        if (Math.hypot(p.x - route.stand.x, p.z - route.stand.z) < 75) for (const im of res.vehicleInst) im.setMatrixAt(k, new Matrix4().makeScale(0, 0, 0))
+        if (Math.hypot(p.x - route.stand.x, p.z - route.stand.z) < 75) res.ownStands.add(k)
       })
-      for (const im of res.vehicleInst) im.instanceMatrix.needsUpdate = true
+      res.vehT = 1e9
     }
     res.applyOwn = apply
     apply()

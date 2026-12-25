@@ -1,3 +1,4 @@
+import { useApproach } from '../state/approachStore'
 import { getAircraft } from '../config/aircraftCatalog'
 import { useAutopilotStore } from '../state/autopilotStore'
 import { useGameStore } from '../state/gameStore'
@@ -18,7 +19,9 @@ export function LandingGuide() {
   const units = useGameStore((s) => s.settings.units)
   const ap = useAutopilotStore((s) => s.ap)
   const a = t.nav.approach
-  if (!a || t.onGround || t.crashed || a.distance > 9000 || a.distance < 150 || t.heightAboveGround > 900) return null
+  // Only once the pilot has asked for the landing.
+  const requested = useApproach((s) => s.requested)
+  if (!requested || !a || t.onGround || t.crashed || a.distance > 9000 || a.distance < 150 || t.heightAboveGround > 900) return null
 
   // The elevation angle of the aircraft over the PAPI units (about the aim point, 300 m beyond the threshold).
   const d = Math.max(200, a.distance + 300)

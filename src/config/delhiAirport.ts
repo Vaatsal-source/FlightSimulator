@@ -9,26 +9,26 @@ export const VIDP_RUNWAYS: readonly RunwayDef[] = [
   {
     "headingDeg": 103.6,
     "length": 4425,
-    "width": 60
+    "width": 45
   },
   {
     "headingDeg": 103.6,
     "length": 4407,
-    "width": 45,
+    "width": 38,
     "along": 156,
     "across": -379
   },
   {
     "headingDeg": 104.6,
     "length": 3811,
-    "width": 45,
+    "width": 38,
     "along": 1008,
     "across": -2570
   },
   {
     "headingDeg": 91.5,
     "length": 2814,
-    "width": 45,
+    "width": 38,
     "along": 701,
     "across": -3330
   }

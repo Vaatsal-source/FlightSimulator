@@ -193,7 +193,7 @@ function frameMap(base: OrientedRect, rw: OrientedRect): FrameMap {
   const square = rel % 90 === 0
   return {
     point,
-    quad: (q) => (square ? { ...q, ...point(q.x, q.z), width: swap ? q.length : q.width, length: swap ? q.width : q.length } : { ...q, ...point(q.x, q.z), rot: (-rel * Math.PI) / 180 }),
+    quad: (q) => (square ? (swap && q.rot ? { ...q, ...point(q.x, q.z), width: 0, length: 0 } : { ...q, ...point(q.x, q.z), width: swap ? q.length : q.width, length: swap ? q.width : q.length }) : { ...q, ...point(q.x, q.z), rot: (q.rot ?? 0) - (rel * Math.PI) / 180 }),
     rotY: (-rel * Math.PI) / 180,
   }
 }
@@ -277,10 +277,10 @@ function buildRunwayLights(rw: Runway, lights: LightPlacement[], papi: PapiPlan[
     const amber = Math.min(along + L / 2, L / 2 - along) < 600
     for (const side of [-1, 1]) lights.push({ x: side * (W / 2 + 1.2), z: -along, y: 0.3, color: amber ? 'amber' : 'white' })
   }
-  // The centreline lights every 15 m: white, alternating red and white over the next 600 m and all red over the last 300 m.
-  for (let along = -L / 2 + 15; along < L / 2; along += 15) {
+  // The centreline lights every 30 m: white, all red over the last 300 m (a plain pattern, readable from the cockpit).
+  for (let along = -L / 2 + 30; along < L / 2; along += 30) {
     const toEnd = Math.min(along + L / 2, L / 2 - along)
-    const color: LightColor = toEnd < 300 ? 'red' : toEnd < 900 && Math.round(along / 15) % 2 === 0 ? 'red' : 'white'
+    const color: LightColor = toEnd < 300 ? 'red' : 'white'
     lights.push({ x: 0, z: -along, y: 0.12, color })
   }
   const count = Math.round(W / 3) + 1
@@ -291,8 +291,12 @@ function buildRunwayLights(rw: Runway, lights: LightPlacement[], papi: PapiPlan[
     for (let i = 0; i < count; i++) {
       const x = -W / 2 + (i * W) / (count - 1)
       lights.push({ x, z: -(thr.along - u * 1.0), y: 0.3, color: 'green' })
-      if (i % 2 === 0) lights.push({ x, z: -(thr.along - u * 4.0), y: 0.3, color: 'red' })
     }
+    // The approach lights: three rows of white lights going out from the threshold along the extended centreline, with two cross bars.
+    for (let d = 30; d <= 420; d += 30) {
+      for (const x of [-3, 0, 3]) lights.push({ x, z: -(thr.along - u * d), y: 0.3, color: 'white' })
+    }
+    for (const d of [150, 300]) for (let x = -15; x <= 15; x += 3) if (Math.abs(x) > 3) lights.push({ x, z: -(thr.along - u * d), y: 0.3, color: 'white' })
     // PAPI: 4 units on the left of the landing direction, abeam the aim point
     const leftSign = -u
     const plights = [0, 1, 2, 3].map((k) => ({ x: leftSign * (W / 2 + 14 + k * 9), z: -aim.along }))

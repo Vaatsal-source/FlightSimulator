@@ -431,7 +431,8 @@ export class DepartureProcedure implements Procedure {
   }
 
   private complete(s: StepDef, out: Effect[]): void {
-    if (s.done) out.push({ kind: 'say', line: s.done })
+    // The first officer's switch-by-switch call-outs are not spoken; the ground crew, the cabin and the controller are.
+    if (s.done && s.done.who !== 'fo') out.push({ kind: 'say', line: s.done })
     const cabin = CABIN[s.n]
     if (cabin) out.push({ kind: 'say', line: { who: 'cab', text: cabin } })
     this.index++

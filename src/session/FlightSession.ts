@@ -1570,7 +1570,9 @@ export class FlightSession {
       if (!route) return void (this.tug = null)
       const h = (s.headingDeg * Math.PI) / 180
       const from = { x: s.position.x - Math.sin(h) * PUSH_DISTANCE, z: s.position.z + Math.cos(h) * PUSH_DISTANCE }
-      this.pushback = new Pushback(pushbackTarget(s.headingDeg, from, route.points[2]))
+      // Leave the stand towards the first waypoint that is a good way off (the first one may be beside the pushed-back spot, which says nothing of the direction).
+      const ahead = route.points.slice(2).find((p) => Math.hypot(p.x - from.x, p.z - from.z) > 40) ?? route.points[2]
+      this.pushback = new Pushback(pushbackTarget(s.headingDeg, from, ahead))
       this.parkingBrake = false
       tug.stage = 'pushing'
       tug.t = 0
@@ -1809,6 +1811,7 @@ export class FlightSession {
       aircraftId: this.aircraftId,
       mach: s.mach,
       n1: s.engine.n1,
+      n2: s.engine.n1,
       afterburner: s.engine.afterburner,
       gearPosition: s.gearPosition,
       gearLever: s.controls.gear,

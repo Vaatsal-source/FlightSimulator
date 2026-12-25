@@ -49,7 +49,7 @@ export function runwayCall(airportId: string, designator: string): string {
 
 /** Step 1: the airport the flight takes off from. Choosing one, the controller gives a runway at random. */
 export function CommercialAirport() {
-  const goToFlyHub = useGameStore((s) => s.goToFlyHub)
+  const goToMainMenu = useGameStore((s) => s.goToMainMenu)
   const goNext = useGameStore((s) => s.goToCommercialAircraft)
   const airportId = useGameStore((s) => s.airportId)
   const runwayEnd = useGameStore((s) => s.runwayEnd)
@@ -66,7 +66,7 @@ export function CommercialAirport() {
 
   return (
     <div className="screen screen-scroll theme-warm fly-hub">
-      <Header title="Where from?" sub="Choose the airport you take off from" back="Back" onBack={goToFlyHub} />
+      <Header title="Where from?" sub="Choose the airport you take off from" back="Back" onBack={goToMainMenu} />
       <StepBar at="commercialAirport" />
       <div className="airport-cards" role="radiogroup" aria-label="Airport">
         {airports.map((a) => (

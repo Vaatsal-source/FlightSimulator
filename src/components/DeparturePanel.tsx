@@ -39,6 +39,19 @@ export function DepartureDriver() {
   const haveKind = useProcedure((s) => s.proc?.kind ?? null)
   const atc = useTelemetry().ground?.atc ?? ''
   const lastAtc = useRef('')
+  // Before a runway is crossed on the taxi: the crew asks, the controller clears the crossing, the first officer checks it is clear.
+  const crossing = useTelemetry().ground?.crossing ?? null
+  const crossed = useRef(new Set<string>())
+  const crossFlight = useRef(-1)
+  const flightNow = useGameStore((s) => s.flightId)
+  useEffect(() => {
+    if (crossFlight.current !== flightNow) { crossFlight.current = flightNow; crossed.current.clear() }
+    if (!crossing || crossing.distance > 170 || crossed.current.has(crossing.name)) return
+    crossed.current.add(crossing.name)
+    say('me', `Ground, request to cross runway ${crossing.name}.`)
+    say('atc', `Cross runway ${crossing.name}. Report vacated.`)
+    say('fo', `Cleared to cross runway ${crossing.name}. Runway is clear on both sides.`)
+  }, [crossing, flightNow])
 
   // The procedure of a flight is kept through everything on the ground (a taxi off the route, an engine shut down, the line-up, the bridge going back): it is dropped
   // only with the flight, or when the aircraft is in the air, and it is started again whenever there is none while one applies (so that a procedure lost
