@@ -50,6 +50,8 @@ const REDRAW_MS = 100
 
 let cache: Promise<Object3D | null> | null = null
 
+export const preloadGripenModel = (): Promise<unknown> => load()
+
 function load(): Promise<Object3D | null> {
   cache ??= new GLTFLoader()
     .loadAsync(`${import.meta.env.BASE_URL}models/aircraft/cockpit-fighter.glb`)

@@ -1,13 +1,15 @@
 import { AIRPORTS } from '../config/airports'
-import { WORLD_ID } from '../config/worldId'
 import { DELHI_MAP_SIZE, delhiMapUrl } from './delhiMap'
 import { airportRunways, headingVector, longestRunway } from '../game/airportGeometry'
 import { createRemotePose, type RemotePose } from '../net/remotePoses'
 import { remotePoses, useMultiplayerStore } from '../state/multiplayerStore'
 import { useTelemetry } from '../state/telemetry'
+import { IS_CITY_WORLD } from '../config/cityWorld'
+import { useLongHaul } from '../state/longHaulStore'
+import { routeNow } from '../game/longHaul'
 
 /** How far the minimap sees (m): the island's 20 km, or the 6.5 km of the Delhi map, whose picture is the OpenStreetMap map. */
-export const MINIMAP_RANGE = WORLD_ID === 'delhi' ? 6500 : 20000
+export const MINIMAP_RANGE = IS_CITY_WORLD ? 6500 : 20000
 const R = 70 // px radius in a 140 viewBox
 
 /** One reusable pose per remote pilot (the map re-renders with telemetry, ~30 Hz). */
@@ -18,6 +20,9 @@ export function Minimap() {
   const t = useTelemetry()
   const roster = useMultiplayerStore((s) => s.roster)
   const myId = useMultiplayerStore((s) => s.myId)
+  const lh = useLongHaul()
+  // The way to a long-haul destination, relative to the nose.
+  const steer = lh.plan && !lh.arrival ? ((routeNow(lh.plan, lh.flownM).course - t.headingDeg) * Math.PI) / 180 : null
   const h = (t.headingDeg * Math.PI) / 180
   const fx = Math.sin(h)
   const fz = -Math.cos(h)
@@ -60,7 +65,7 @@ export function Minimap() {
       </defs>
       <circle r={R} className="mm-bg" />
       <g clipPath="url(#minimap-clip)">
-        {WORLD_ID === 'delhi' && (
+        {IS_CITY_WORLD && (
           // The map, turned so that the aircraft's heading is up: the world's x and z mapped to the screen like toScreen does.
           <g transform={`matrix(${k * rx} ${-k * fx} ${k * rz} ${-k * fz} ${-k * (rx * t.position.x + rz * t.position.z)} ${k * (fx * t.position.x + fz * t.position.z)})`}>
             <image href={delhiMapUrl()} x={-DELHI_MAP_SIZE / 2} y={-DELHI_MAP_SIZE / 2} width={DELHI_MAP_SIZE} height={DELHI_MAP_SIZE} preserveAspectRatio="none" />
@@ -84,6 +89,7 @@ export function Minimap() {
             </g>
           )
         })}
+        {steer !== null && <line x2={Math.sin(steer) * R} y2={-Math.cos(steer) * R} stroke="#d6219c" strokeWidth={2.5} data-testid="minimap-route" />}
         {others.map((o) => (
           <circle
             key={o.id}

@@ -6,12 +6,16 @@ import { say } from '../audio/crewVoice'
 import { useGameStore, type Screen } from '../state/gameStore'
 import { formatRunwayLength, formatTime } from './format'
 import { Hangar } from './Hangar'
+import { useLongHaul } from '../state/longHaulStore'
+import { switchWorld } from '../state/worldSwitch'
+import { CITY_AIRPORTS, greatCircleM, fuelCheck, formatKm, otherCityAirport, planLongHaul } from '../game/longHaul'
 
 /** The pages of a commercial flight, in order: where from (and the runway the controller gives), in what, and how. */
 const STEPS: { screen: Screen; label: string }[] = [
   { screen: 'commercialAirport', label: '1  Airport' },
-  { screen: 'commercialAircraft', label: '2  Aircraft' },
-  { screen: 'modeSelect', label: '3  Mode' },
+  { screen: 'commercialDestination', label: '2  Destination' },
+  { screen: 'commercialAircraft', label: '3  Aircraft' },
+  { screen: 'modeSelect', label: '4  Mode' },
 ]
 
 function StepBar({ at }: { at: Screen }) {
@@ -50,14 +54,19 @@ export function runwayCall(airportId: string, designator: string): string {
 /** Step 1: the airport the flight takes off from. Choosing one, the controller gives a runway at random. */
 export function CommercialAirport() {
   const goToMainMenu = useGameStore((s) => s.goToMainMenu)
-  const goNext = useGameStore((s) => s.goToCommercialAircraft)
+  const goNext = useGameStore((s) => s.goToCommercialDestination)
   const airportId = useGameStore((s) => s.airportId)
   const runwayEnd = useGameStore((s) => s.runwayEnd)
   const selectAirport = useGameStore((s) => s.selectAirport)
   const units = useGameStore((s) => s.settings.units)
   const airports = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 
+  // The other city's airport is another map: choosing it reloads the game there (the pilot's settings and career carry over).
+  const here = CITY_AIRPORTS.find((a) => airports.some((x) => x.id === a.id))
+  const elsewhere = here ? CITY_AIRPORTS.filter((a) => a.id !== here.id) : []
+
   const choose = (id: string) => {
+    useLongHaul.getState().choose(null)
     const ends = runwayEnds(getAirport(id))
     const end = ends[Math.floor(Math.random() * ends.length)]
     selectAirport(id, end.designator)
@@ -78,6 +87,16 @@ export function CommercialAirport() {
             </span>
           </button>
         ))}
+        {here &&
+          elsewhere.map((a) => (
+            <button key={a.id} type="button" className="airport-card" aria-label={`${a.code} ${a.name}, ${a.country}`} onClick={() => switchWorld(a.world, 'commercialAirport')}>
+              <span className="airport-code">{a.code}</span>
+              <b>{a.name}</b>
+              <span className="meta">
+                {a.country} · another map, {formatKm(greatCircleM(here, a))} away · opens the {a.world === 'barcelona' ? 'Barcelona' : 'Delhi'} map
+              </span>
+            </button>
+          ))}
       </div>
       <div className="step-actions">
         {runwayEnd && airports.some((a) => a.id === airportId) ? (
@@ -91,6 +110,50 @@ export function CommercialAirport() {
       </div>
       <div className="step-actions">
         <button type="button" className="btn primary" disabled={!runwayEnd || !airports.some((a) => a.id === airportId)} onClick={goNext}>
+          Choose the destination
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Step 2: the airport the flight lands at: one of this map's (an ordinary flight) or the other city's (a long-haul flight there). */
+export function CommercialDestination() {
+  const back = useGameStore((s) => s.goToCommercialAirport)
+  const next = useGameStore((s) => s.goToCommercialAircraft)
+  const airportId = useGameStore((s) => s.airportId)
+  const units = useGameStore((s) => s.settings.units)
+  const plan = useLongHaul((s) => s.plan)
+  const airports = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
+  const from = getAirport(airportId)
+  const other = otherCityAirport(airportId)
+  const longHaul = planLongHaul(airportId, 'airline')
+  return (
+    <div className="screen screen-scroll theme-warm fly-hub">
+      <Header title="Where to?" sub={`From ${from.code} ${from.name}: choose the airport you land at`} back="Back" onBack={back} />
+      <StepBar at="commercialDestination" />
+      <div className="airport-cards" role="radiogroup" aria-label="Destination">
+        {airports.map((a) => (
+          <button key={a.id} type="button" role="radio" aria-checked={!plan && a.id === airportId} aria-label={`${a.code} ${a.name}`} className="airport-card" onClick={() => useLongHaul.getState().choose(null)}>
+            <span className="airport-code">{a.code}</span>
+            <b>{a.name}</b>
+            <span className="meta">
+              {AIRPORT_CLASS_LABEL[a.class]} · {a.runways.length} runway{a.runways.length === 1 ? '' : 's'} · longest {formatRunwayLength(longestRunway(a), units)} · fly where you like
+            </span>
+          </button>
+        ))}
+        {other && longHaul && (
+          <button type="button" role="radio" aria-checked={!!plan} aria-label={`${other.code} ${other.name}, ${other.country}`} className="airport-card" onClick={() => useLongHaul.getState().choose(longHaul)}>
+            <span className="airport-code">{other.code}</span>
+            <b>{other.name}</b>
+            <span className="meta">
+              {other.country} · long haul, {formatKm(longHaul.distanceM)} · time acceleration or skip, lands on the {other.world === 'barcelona' ? 'Barcelona' : 'Delhi'} map
+            </span>
+          </button>
+        )}
+      </div>
+      <div className="step-actions">
+        <button type="button" className="btn primary" onClick={next}>
           Choose the aircraft
         </button>
       </div>
@@ -98,10 +161,11 @@ export function CommercialAirport() {
   )
 }
 
-/** Step 2: the aircraft. */
+/** Step 3: the aircraft. */
 export function CommercialAircraft() {
-  const back = useGameStore((s) => s.goToCommercialAirport)
+  const back = useGameStore((s) => s.goToCommercialDestination)
   const next = useGameStore((s) => s.goToModeSelect)
+  const lhPlan = useLongHaul((s) => s.plan)
   const airportId = useGameStore((s) => s.airportId)
   const runwayEnd = useGameStore((s) => s.runwayEnd)
   const aircraftId = useGameStore((s) => s.aircraftId)
@@ -121,6 +185,11 @@ export function CommercialAircraft() {
             {airport.code}'s longest runway is {formatRunwayLength(longest, units)}; the {aircraft.name} needs {formatRunwayLength(needed, units)}.
           </p>
         )}
+        {lhPlan && !fuelCheck(aircraftId, lhPlan.distanceM).ok && (
+          <p className="runway-warning" role="alert">
+            The {aircraft.name} cannot fly {formatKm(lhPlan.distanceM)} to {lhPlan.toId.toUpperCase()}: choose the A350 or the Global 8000.
+          </p>
+        )}
         <button type="button" className="btn primary" onClick={next}>
           Choose the mode
         </button>
@@ -137,12 +206,13 @@ export function CommercialModes() {
   const airportId = useGameStore((s) => s.airportId)
   const runwayEnd = useGameStore((s) => s.runwayEnd)
   const aircraftId = useGameStore((s) => s.aircraftId)
+  const lhPlan = useLongHaul((s) => s.plan)
   const airport = getAirport(airportId)
   const gate = GAME_MODES.find((m) => m.id === 'gate')!
   const best = bestScores.gate
   return (
     <div className="screen screen-scroll theme-warm fly-hub">
-      <Header title="How do you start?" sub={`${airport.code} runway ${runwayEnd} · ${getAircraft(aircraftId).name}`} back="Back" onBack={back} />
+      <Header title="How do you start?" sub={`${airport.code} runway ${runwayEnd} · ${getAircraft(aircraftId).name}${lhPlan ? ` · to ${lhPlan.toId.toUpperCase()}, ${formatKm(lhPlan.distanceM)}` : ''}`} back="Back" onBack={back} />
       <StepBar at="modeSelect" />
       <div className="fly-cards">
         <article className="fly-card" aria-label={gate.name}>
@@ -161,7 +231,7 @@ export function CommercialModes() {
             {best !== undefined ? ` · Best ${Math.round(best)}` : ''}
           </p>
           {modeOffered('gate', aircraftId) ? (
-            <button type="button" className="fly-go" aria-label={`Start ${gate.name}`} onClick={() => startFlight('gate')}>
+            <button type="button" className="fly-go" aria-label={`Start ${gate.name}`} onClick={() => { useLongHaul.getState().setArrival(null); startFlight('gate') }}>
               Start
             </button>
           ) : (
@@ -178,7 +248,7 @@ export function CommercialModes() {
             <li>No objectives, no time limit</li>
             <li>The flight ends only if you crash or quit</li>
           </ul>
-          <button type="button" className="fly-go" aria-label="Start Quick Departure" onClick={() => startFlight('freeFlight')}>
+          <button type="button" className="fly-go" aria-label="Start Quick Departure" onClick={() => { useLongHaul.getState().setArrival(null); startFlight('freeFlight') }}>
             Start
           </button>
         </article>

@@ -67,8 +67,8 @@ export function CloudLayers({ profile, timeOfDay, weather }: { profile: QualityP
     const reach = Math.min(46000, profile.fogFar * 1.65)
     const geometry = new PlaneGeometry(reach * 2, reach * 2)
     geometry.rotateX(-Math.PI / 2)
-    const meshes = CLOUD_BANDS.flatMap((band, index) => {
-      const slices = index === 2 || !profile.shadows ? [0] : [-0.42, 0.42]
+    const meshes = CLOUD_BANDS.flatMap((band) => {
+      const slices = !profile.shadows ? [0] : [-0.42, 0.42]
       return slices.map((slice) => {
         const material = new ShaderMaterial({
           vertexShader, fragmentShader, side: DoubleSide, transparent: true, depthWrite: false,

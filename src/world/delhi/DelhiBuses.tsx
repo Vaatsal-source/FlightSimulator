@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { Group } from 'three'
-import { DELHI_GROUND_M } from '../../config/delhiAirport'
-import { VIDP_STANDS, VIDP_TAXI_EDGES, VIDP_TAXI_NODES } from '../../config/delhiTaxi'
+import { DELHI_GROUND_M } from '../../config/cityAirport'
+import { VIDP_STANDS, VIDP_TAXI_EDGES, VIDP_TAXI_NODES } from '../../config/cityTaxi'
 import { load } from '../airport/propModels'
 
 /**

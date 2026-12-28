@@ -15,7 +15,7 @@ import { AutopilotPanel } from './AutopilotPanel'
 import { SocialToast } from './Social'
 import { GliderVario } from './GliderVario'
 import { useTerrainLoad } from '../state/terrainLoad'
-import { IS_MAIN_WORLD, IS_WAR_WORLD, WORLD_ID } from '../config/worldId'
+import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
 import { switchWorld } from '../state/worldSwitch'
 import { watchArenaExit } from '../state/arenaExit'
 import { isMilitary } from '../config/aircraftCatalog'
@@ -23,7 +23,7 @@ import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
 import { FlightSchool } from './FlightSchool'
 import { PageBackdrop } from './PageBackdrop'
-import { CommercialAircraft, CommercialAirport, CommercialModes } from './CommercialFlow'
+import { CommercialAircraft, CommercialDestination, CommercialAirport, CommercialModes } from './CommercialFlow'
 import { Hangar } from './Hangar'
 import { HowItWorks } from './HowItWorks'
 import { Hud } from './Hud'
@@ -50,6 +50,7 @@ import { exitToDogfightMenu, useMultiplayerStore } from '../state/multiplayerSto
 import { WorldMap } from './WorldMap'
 import './GameUI.css'
 import './Pages.css'
+import { IS_CITY_WORLD } from '../config/cityWorld'
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -115,7 +116,7 @@ function FlyHub() {
           blurb="Real Delhi: Indira Gandhi International Airport and the city round it, in 3D. Pick the airport, the aircraft and how you start."
           points={['Airliners and business jets', 'Gate departure, cold and dark, or a quick departure on the runway', 'The controller gives you the runway']}
           go="Choose the airport"
-          onGo={() => (WORLD_ID === 'delhi' ? goToCommercialAirport() : switchWorld('delhi', 'commercialAirport'))}
+          onGo={() => (IS_CITY_WORLD ? goToCommercialAirport() : switchWorld('delhi', 'commercialAirport'))}
         />
         <FlyCard
           label="Career"
@@ -395,6 +396,15 @@ function SettingsFields() {
             onChange={(quality) => updateSettings({ quality })}
           />
         </Field>
+        <Field label="Shadows">
+          <Segmented
+            label="Shadows"
+            value={settings.shadows ? 'on' : 'off'}
+            options={['off', 'on'] as const}
+            onChange={(v) => updateSettings({ shadows: v === 'on' })}
+          />
+          <span className="note">Off: faster on laptop graphics. Low graphics quality has no shadows either way.</span>
+        </Field>
         <Field label="Units">
           <Segmented
             label="Units"
@@ -651,6 +661,9 @@ function ControlsPanel() {
 }
 
 /** All DOM UI. Renders from store state; HUD and instruments subscribe to telemetry themselves. */
+import { FlightLoading } from './FlightLoading'
+import { LongHaulPanel } from './LongHaulPanel'
+
 export function GameUI() {
   // In a dogfight arena, leaving it (the multiplayer hub, the main menu...) returns the page to the main world and its plain address.
   useEffect(() => watchArenaExit(), [])
@@ -683,6 +696,7 @@ export function GameUI() {
       {screen === 'mainMenu' && <MainMenu />}
       {screen === 'flyHub' && <FlyHub />}
       {screen === 'commercialAirport' && <CommercialAirport />}
+      {screen === 'commercialDestination' && <CommercialDestination />}
       {screen === 'commercialAircraft' && <CommercialAircraft />}
       {screen === 'modeSelect' && (IS_WAR_WORLD ? <WarModeSelect /> : <CommercialModes />)}
       {screen === 'flightSchool' && <FlightSchool />}
@@ -696,6 +710,8 @@ export function GameUI() {
       {screen === 'flight' && (
         <>
           <SpeedVignette />
+          <LongHaulPanel />
+          <FlightLoading />
           {weather === 'thunderstorm' && <LightningFlash />}
           {showHud && <Hud />}
           {showHud && !inDogfight && !inMission && !onlineSky && <AutopilotUnlessAtStand />}

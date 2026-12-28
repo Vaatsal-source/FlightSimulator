@@ -1,10 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, RepeatWrapping, SRGBColorSpace, TextureLoader, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three'
-import { DELHI_GROUND_M } from '../../config/delhiAirport'
+import { DELHI_GROUND_M, VIDP_CENTER } from '../../config/cityAirport'
+import { IS_BARCELONA } from '../../config/cityWorld'
 import { visualScaleFor } from '../../config/delhiScale'
-import { VIDP_BOUNDARY, VIDP_BRIDGES, VIDP_PARKING } from '../../config/delhiTaxi'
+import { VIDP_BOUNDARY, VIDP_BRIDGES, VIDP_PARKING } from '../../config/cityTaxi'
 import { useGroundStore } from '../../state/groundStore'
+import { useTimeOfDay } from '../../state/clockStore'
+import { wallLamps } from './apronLights'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { footOf, instanceParts, loadParts } from './kitModels'
 import { instantiateTraffic, loadTrafficTemplate } from '../traffic/trafficAssets'
@@ -18,9 +21,9 @@ import { TRAFFIC_MODELS, type TrafficModelSpec } from '../traffic/trafficModels'
 const DEG = Math.PI / 180
 const BUILD_RANGE = 7000
 const DRAW_RANGE = 2600
-const CENTRE = { x: -900, z: 300 }
-/** The two air traffic control towers of the airport (OpenStreetMap: "Delhi IGI tower"). */
-const TOWERS = [
+const CENTRE = IS_BARCELONA ? { x: VIDP_CENTER.x, z: VIDP_CENTER.z } : { x: -900, z: 300 }
+/** The two air traffic control towers of Delhi's airport (OpenStreetMap: "Delhi IGI tower"); Barcelona's is in its photographic model. */
+const TOWERS = IS_BARCELONA ? [] : [
   { x: -745, z: 6 },
   { x: -562, z: -225 },
 ]
@@ -130,6 +133,7 @@ export function DelhiAirport() {
     const wall = new Mesh(wallGeo, wallMat)
     wall.castShadow = true
     wall.receiveShadow = true
+    wall.visible = !IS_BARCELONA
     group.add(wall)
     for (const m of [corridor, leg, cab]) {
       m.instanceMatrix.needsUpdate = true
@@ -332,6 +336,7 @@ export function DelhiAirport() {
   useEffect(() => {
     let alive = true
     const CHUNK = 400
+    if (IS_BARCELONA) return () => undefined
     void loadParts('wall').then((parts) => {
       if (!alive || parts.length === 0) return
       const { foot, size } = footOf(parts)
@@ -427,6 +432,27 @@ export function DelhiAirport() {
     [res],
   )
 
-  return <primitive object={res.group} />
+  // The lamps on the terminal walls: on at night, faint at dusk.
+  const lamps = useMemo(wallLamps, [])
+  const timeOfDay = useTimeOfDay()
+  useEffect(() => {
+    lamps.material.opacity = timeOfDay === 'night' ? 1 : timeOfDay === 'evening' ? 0.4 : 0
+    lamps.visible = lamps.material.opacity > 0
+  }, [lamps, timeOfDay])
+  useEffect(
+    () => () => {
+      lamps.geometry.dispose()
+      lamps.material.map?.dispose()
+      lamps.material.dispose()
+    },
+    [lamps],
+  )
+
+  return (
+    <>
+      <primitive object={res.group} />
+      <primitive object={lamps} />
+    </>
+  )
 }
 

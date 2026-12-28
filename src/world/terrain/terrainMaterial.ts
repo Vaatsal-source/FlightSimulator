@@ -8,9 +8,10 @@
 
 import { Color, LinearMipmapLinearFilter, MeshLambertMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector4 } from 'three'
 import { AIRPORTS } from '../../config/airports'
-import { IS_MAIN_WORLD, WORLD_ID } from '../../config/worldId'
+import { IS_MAIN_WORLD } from '../../config/worldId'
 import { TILE, VALLEY } from './tileTerrain'
 import { getNoiseTexture, NOISE_GLSL } from '../environment/noiseTexture'
+import { IS_BARCELONA, IS_CITY_WORLD, CITY_DIR } from '../../config/cityWorld'
 
 const PALETTE = {
   uSeabedDeep: 0x2d5a5c,
@@ -228,6 +229,10 @@ const FRAGMENT_COLOR = /* glsl */ `
 
   // Beaches and shallow sea floor.
   float beach = 1.0 - smoothstep(1.6, 3.8 + 2.0 * mid, h);
+#ifdef TERRAIN_SMOOTH
+  // The city worlds lie low and flat (Barcelona at 4 m): no sand on the land, only at the water.
+  beach = 1.0 - smoothstep(0.6, 2.6, h);
+#endif
   col = mix(col, uSand, beach * (1.0 - smoothstep(0.35, 0.6, slope)));
   if (h < 0.0) {
     col = mix(uSand, uSeabed, smoothstep(0.0, -6.0, h));
@@ -286,6 +291,10 @@ const FRAGMENT_COLOR = /* glsl */ `
     vec2 aq = (wp - uAerialBox.xy) / uAerialBox.zw;
     if (aq.x > 0.0 && aq.x < 1.0 && aq.y > 0.0 && aq.y < 1.0) col = texture2D(uAerialTex, aq).rgb;
   }
+#ifdef TERRAIN_BARCELONA
+  // Not on the airport (the box round its boundary): there the picture's coarse pale roofs and aprons showed as white blotches and stripes on the grass.
+  if (wp.x > -2400.0 && wp.x < 2350.0 && wp.y > -1900.0 && wp.y < 2050.0 && vTerrainPos.y > 2.5) col = vec3(0.075, 0.17, 0.035) * (0.92 + 0.16 * tNoise(wp * 0.03));
+#endif
 #endif
   diffuseColor.rgb *= col;
 }
@@ -320,7 +329,7 @@ export const nightUniform = { value: 0 }
 /** Shared terrain material; dispose it when the terrain unmounts. */
 export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', solidSea = false): MeshLambertMaterial {
   const lite = detail === 'lite'
-  const defines = (lite ? '#define TERRAIN_LITE\n' : detail === 'mid' ? '#define TERRAIN_MID\n' : '') + (solidSea ? '#define TERRAIN_SOLID_SEA\n' : '') + (WORLD_ID === 'delhi' ? '#define TERRAIN_SMOOTH\n' : '')
+  const defines = (lite ? '#define TERRAIN_LITE\n' : detail === 'mid' ? '#define TERRAIN_MID\n' : '') + (solidSea ? '#define TERRAIN_SOLID_SEA\n' : '') + (IS_CITY_WORLD ? '#define TERRAIN_SMOOTH\n' : '') + (IS_BARCELONA ? '#define TERRAIN_BARCELONA\n' : '')
   // Lambert, not PBR: the ground is matte, and this skips the specular terms for every pixel of the screen it covers.
   const material = new MeshLambertMaterial({ color: 0xffffff })
   const uniforms: Record<string, { value: Color }> = {}
@@ -356,8 +365,8 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
       tex.value = t
       on.value = 1
     })
-  if (WORLD_ID === 'delhi') {
-    new TextureLoader().load(`${import.meta.env.BASE_URL}delhi/aerial-9.webp`, (t) => {
+  if (IS_CITY_WORLD) {
+    new TextureLoader().load(`${import.meta.env.BASE_URL}${CITY_DIR}/aerial-9.webp`, (t) => {
       if (disposed) return t.dispose()
       // Row 0 of the picture is the north-west corner (the smallest z): it is read top-down, not flipped.
       t.flipY = false
@@ -369,7 +378,7 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
       tile.uAerialOn.value = 1
     })
     // The city's lights, for the night.
-    new TextureLoader().load(`${import.meta.env.BASE_URL}delhi/aerial-lights-1.webp`, (t) => {
+    new TextureLoader().load(`${import.meta.env.BASE_URL}${CITY_DIR}/aerial-lights-1.webp`, (t) => {
       if (disposed) return t.dispose()
       t.flipY = false
       t.colorSpace = SRGBColorSpace
@@ -407,11 +416,16 @@ ${VERTEX_PARS}`)
 #ifdef TERRAIN_SMOOTH
   if (uNightK > 0.01 && uAerialOn > 0.5) {
     vec2 lq = (vTerrainPos.xz - uAerialBox.xy) / uAerialBox.zw;
-    if (lq.x > 0.0 && lq.x < 1.0 && lq.y > 0.0 && lq.y < 1.0) totalEmissiveRadiance += texture2D(uLightsTex, lq).rgb * uNightK;
+    bool onAirport = false;
+#ifdef TERRAIN_BARCELONA
+    // (The painted light of the terminals' footprints showed as orange patches on the apron.)
+    onAirport = vTerrainPos.x > -2400.0 && vTerrainPos.x < 2350.0 && vTerrainPos.z > -1900.0 && vTerrainPos.z < 2050.0;
+#endif
+    if (!onAirport && lq.x > 0.0 && lq.x < 1.0 && lq.y > 0.0 && lq.y < 1.0) totalEmissiveRadiance += texture2D(uLightsTex, lq).rgb * uNightK;
   }
 #endif`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAGMENT_NORMAL}`)
   }
-  material.customProgramCacheKey = () => `flysim-terrain-v22-${detail}${solidSea ? '-s' : ''}${WORLD_ID === 'delhi' ? '-d' : ''}`
+  material.customProgramCacheKey = () => `flysim-terrain-v22-${detail}${solidSea ? '-s' : ''}${IS_CITY_WORLD ? '-d' + CITY_DIR : ''}`
   return material
 }

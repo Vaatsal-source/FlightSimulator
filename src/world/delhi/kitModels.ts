@@ -1,4 +1,5 @@
 import { Box3, InstancedMesh, Matrix4, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
+import { matte } from '../matte'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 /** The glTF models of the Delhi map (public/models/delhi/, made by scripts/prepare-delhi-models.mjs), loaded once each and drawn by instancing. */
@@ -21,7 +22,7 @@ export function loadParts(name: string): Promise<Part[]> {
         const parts: Part[] = []
         g.scene.traverse((o: Object3D) => {
           const m = o as unknown as { isMesh?: boolean; geometry: BufferGeometry; material: Material | Material[]; matrixWorld: Matrix4 }
-          if (m.isMesh) parts.push({ geometry: m.geometry, material: m.material, local: m.matrixWorld.clone() })
+          if (m.isMesh) parts.push({ geometry: m.geometry, material: Array.isArray(m.material) ? m.material.map(matte) : matte(m.material), local: m.matrixWorld.clone() })
         })
         return parts
       })

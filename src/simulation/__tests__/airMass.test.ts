@@ -6,8 +6,8 @@ import { airSpawn, DT, groundSpawn, makePhysics } from './helpers'
 const terrain = createFlatTerrain(0)
 const wind = { x: 9, z: 0, speed: 9, fromDeg: 270 }
 
-it('crosses three separated layers and emerges above the rain', () => {
-  expect(CLOUD_BANDS.map(band => band.height - band.depth)).toEqual([3000, 6000, 10000])
+it('crosses the cloud layer and emerges above the rain', () => {
+  expect(CLOUD_BANDS.map(band => band.height - band.depth)).toEqual([3050])
   const air = new AirMass()
   air.weather = 'thunderstorm'
   air.reset()

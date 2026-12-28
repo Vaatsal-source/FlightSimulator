@@ -23,6 +23,7 @@ import type { ServicesView } from './gateServices'
 import type { FlightPlace } from './spawns'
 import { visualScaleFor } from '../config/delhiScale'
 import { planDelhiDeparture, type DelhiRouteInputs } from './delhiRoutes'
+import { CITY_AIRPORT_ID } from '../config/cityWorld'
 
 export interface Pt {
   x: number
@@ -109,7 +110,7 @@ function departureEnd(place: FlightPlace): RunwayEnd {
 /** Parking stand and the full route for a gate departure from `place`. */
 export function planTaxiRoute(place: FlightPlace, aircraftId: AircraftId = 'a320', reroll = false): TaxiRoute {
   // Indira Gandhi International has its real stands and taxiways (see delhiRoutes.ts), not the layout the game's own airports share.
-  if (place.airportId === 'vidp') return planDelhiDeparture({ ...delhiInputs(place, aircraftId), reroll })
+  if (place.airportId === CITY_AIRPORT_ID) return planDelhiDeparture({ ...delhiInputs(place, aircraftId), reroll })
   const end = departureEnd(place)
   const airport = end.airport
   const layout = airportLayout(airport)
@@ -464,7 +465,7 @@ export class GroundOps {
           this.warning = 'Traffic ahead: slow down and keep your distance.'
         } else if (i.groundSpeed > TAXI_SPEED_LIMIT) this.warning = 'Slow down: taxi speed is 15 knots at most.'
         else if (distanceToRoute(route.points, here, this.nextIndex) > OFF_ROUTE && !inRect(rect, i.x, i.z, 20)) {
-          this.warning = 'Off the taxiway: return to the green lights.'
+          this.warning = 'Off the taxiway: return to the yellow lights.'
         }
         if (inRect(rect, i.x, i.z, 0) && !this.cleared) {
           this.warning = 'Runway incursion: hold short until cleared.'

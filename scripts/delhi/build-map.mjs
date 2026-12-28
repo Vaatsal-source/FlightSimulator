@@ -8,12 +8,13 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CITY } from './cities.mjs'
 import { createRequire } from 'node:module'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp')
-const IN = join(ROOT, 'assets-src', 'delhi', 'osm')
-const ORIGIN = { lat: 28.5562, lon: 77.1 }
+const IN = join(ROOT, 'assets-src', CITY.dir, 'osm')
+const ORIGIN = CITY.origin
 const M_LAT = 110574
 const M_LON = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180)
 const HALF = 12000
@@ -68,5 +69,5 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}
   .map((l) => l.join(''))
   .join('')}</svg>`
 console.log('svg', Math.round(svg.length / 1e6) + ' MB', 'buildings', nb)
-await sharp(Buffer.from(svg), { limitInputPixels: false }).webp({ quality: 82 }).toFile(join(ROOT, 'public', 'delhi', 'map.webp'))
+await sharp(Buffer.from(svg), { limitInputPixels: false }).webp({ quality: 82 }).toFile(join(ROOT, 'public', CITY.dir, 'map.webp'))
 console.log('done')

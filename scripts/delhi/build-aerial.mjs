@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const DIR = join(ROOT, 'public', 'delhi')
+import { CITY } from './cities.mjs'
+const DIR = join(ROOT, 'public', CITY.dir)
 const index = JSON.parse(readFileSync(join(DIR, 'index.json'), 'utf8'))
 const X0 = -11000, Z0 = -10000, W_M = 22000, H_M = 20000, PX = 4
 const W = W_M / PX, H = H_M / PX
@@ -22,11 +23,11 @@ let tgt = img
 const ab = (p) => { const b = readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }
 const hash = (n) => { let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296 }
 // The airport's boundary: inside it there is only lawn (and the terminals), whatever the map has there.
-const BOUNDARY = JSON.parse(/VIDP_BOUNDARY[^=]*=\s*(\[\[[\s\S]*?\]\])\n/.exec(readFileSync(join(ROOT, 'src', 'config', 'delhiTaxi.ts'), 'utf8'))[1])
-const TAXI = readFileSync(join(ROOT, 'src', 'config', 'delhiTaxi.ts'), 'utf8')
+const BOUNDARY = JSON.parse(/VIDP_BOUNDARY[^=]*=\s*(\[\[[\s\S]*?\]\])\n/.exec(readFileSync(join(ROOT, 'src', 'config', CITY.prefix + 'Taxi.ts'), 'utf8'))[1])
+const TAXI = readFileSync(join(ROOT, 'src', 'config', CITY.prefix + 'Taxi.ts'), 'utf8')
 const arr = (name) => JSON.parse(new RegExp(`${name}[^=]*=\\s*(\\[[\\s\\S]*?\\])\\n`).exec(TAXI)[1])
 const NODES = arr('VIDP_TAXI_NODES'), EDGES = arr('VIDP_TAXI_EDGES'), PARKING = arr('VIDP_PARKING')
-const AIRPORT_TS = readFileSync(join(ROOT, 'src', 'config', 'delhiAirport.ts'), 'utf8')
+const AIRPORT_TS = readFileSync(join(ROOT, 'src', 'config', CITY.prefix + 'Airport.ts'), 'utf8')
 const RUNWAYS = JSON.parse(/VIDP_RUNWAYS[^=]*=\s*(\[[\s\S]*?\n\])/.exec(AIRPORT_TS)[1])
 const CEN = { x: -1223, z: 1519 }
 const runwayRects = RUNWAYS.map((r) => { const h = (r.headingDeg * Math.PI) / 180; const d = { x: Math.sin(h), z: -Math.cos(h) }; const p0 = (RUNWAYS[0].headingDeg * Math.PI) / 180; const d0 = { x: Math.sin(p0), z: -Math.cos(p0) }; const rt = { x: -d0.z, z: d0.x }; return { cx: CEN.x + d0.x * (r.along ?? 0) + rt.x * (r.across ?? 0), cz: CEN.z + d0.z * (r.along ?? 0) + rt.z * (r.across ?? 0), d, L: r.length, W: r.width } })
@@ -34,7 +35,7 @@ const nearRunway = (x, z, m) => runwayRects.some((r) => { const dx = x - r.cx, d
 const nearTaxi = (x, z, d) => { for (let e = 0; e < EDGES.length; e += 2) { const a = EDGES[e] * 2, b = EDGES[e + 1] * 2; const abx = NODES[b] - NODES[a], abz = NODES[b + 1] - NODES[a + 1]; const t = Math.max(0, Math.min(1, ((x - NODES[a]) * abx + (z - NODES[a + 1]) * abz) / (abx * abx + abz * abz || 1))); if (Math.hypot(x - NODES[a] - abx * t, z - NODES[a + 1] - abz * t) < d) return true } for (const [px, pz] of PARKING) if (Math.hypot(px - x, pz - z) < d) return true; return false }
 const inPolygon = (x, z) => { let c = false; for (let i = 0, j = BOUNDARY.length - 1; i < BOUNDARY.length; j = i++) { const [xi, zi] = BOUNDARY[i], [xj, zj] = BOUNDARY[j]; if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c } return c }
 // The game's own airport zone (src/world/delhi/airportZone.ts): the aerial picture shows nothing there that the 3D city leaves out.
-globalThis.__FLYSIM_WORLD__ = 'delhi'
+globalThis.__FLYSIM_WORLD__ = CITY.id
 const { runwayZone } = await import('../../src/world/delhi/airportZone.ts')
 const inAirportZone = (x, z) => runwayZone(x, z)
 const centre = (pts, ox, oz) => { let x = 0, z = 0; const n = pts.length / 2; for (let i = 0; i < n; i++) { x += pts[i * 2]; z += pts[i * 2 + 1] } return [ox + x / n, oz + z / n] }
@@ -79,15 +80,28 @@ function line(pts, ox, oz, rgb, half) {
 const ROOFS = [[181, 87, 58], [164, 69, 47], [200, 105, 63], [112, 117, 124], [169, 165, 156], [214, 205, 188], [122, 82, 56], [226, 220, 206], [90, 120, 150], [181, 87, 58]]
 // Land the map has no landcover for (large parts of the countryside) is woodland and fields too, not bare ground.
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = woodland(x, y); const o = (y * W + x) * 3; img[o] = c[0]; img[o + 1] = c[1]; img[o + 2] = c[2] }
+// Barcelona: the Mediterranean (and its beach), from the baked coast grid.
+if (CITY.id === 'barcelona') {
+  const { seaDistance } = await import('../../src/config/barcelonaSeaField.ts')
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = seaDistance(X0 + x * PX, Z0 + y * PX)
+    if (d > 45) continue
+    const o = (y * W + x) * 3
+    let c
+    if (d > 0) c = [214, 196, 150] // the beach
+    else { const t = Math.min(1, -d / 2500); c = [28 - 14 * t, 105 - 55 * t, 118 - 52 * t] }
+    img[o] = c[0]; img[o + 1] = c[1]; img[o + 2] = c[2]
+  }
+}
 // The airport zone first: green lawn over its boundary, its runways and a margin round its taxiways.
-const { VIDP_BOUNDARY: BND, VIDP_TAXI_NODES: TN, VIDP_TAXI_EDGES: TE } = await import('../../src/config/delhiTaxi.ts')
+const { VIDP_BOUNDARY: BND, VIDP_TAXI_NODES: TN, VIDP_TAXI_EDGES: TE } = await import('../../src/config/cityTaxi.ts')
 const { AIRPORT_HULL } = await import('../../src/world/delhi/airportZone.ts')
 const { airportRunways } = await import('../../src/game/airportGeometry.ts')
 const { getAirport } = await import('../../src/config/airports.ts')
 const lawn = (x, y) => { const v = (hash(x * 31 + y * 17) - 0.5) * 14; return [LAWN[0] + v, LAWN[1] + v, LAWN[2] + v * 0.6] }
 fill(BND.flat(), 0, 0, lawn)
 fill(AIRPORT_HULL.flat(), 0, 0, lawn)
-for (const r of airportRunways(getAirport('vidp'))) {
+for (const r of airportRunways(getAirport(CITY.code === 'LEBL' ? 'lebl' : 'vidp'))) {
   const h = (r.rect.headingDeg * Math.PI) / 180, d = [Math.sin(h), -Math.cos(h)], n = [-d[1], d[0]]
   const hl = r.rect.length / 2 + 140, hw = r.rect.width / 2 + 140
   fill([[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([a, b]) => [r.rect.cx + d[0] * hl * a + n[0] * hw * b, r.rect.cz + d[1] * hl * a + n[1] * hw * b]), 0, 0, lawn)

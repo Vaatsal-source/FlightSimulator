@@ -59,3 +59,11 @@ public/models/Airport+Model/
 # Unused source model packs dropped into public/ (the game uses the reduced copies in public/models/delhi/)
 public/models/airport_lounge/
 public/models/low_poly_tree_scene*.glb
+# Model downloads the game does not load (one is over GitHub's 100 MB limit; the tug is read from its copy in assets-src/)
+public/models/hk_international_airport_s116001829307062a0.glb
+public/models/airport_pushback_tug.glb
+# Original photographs of the loading screens (the game loads the resized copies in public/loading/)
+public/pexels-*.jpg
+
+# The Barcelona airport model as exported (2.8 GB of OBJ and TGA); the game uses the reduced copy in public/models/barcelona/ (scripts/barcelona/convert-obj.mjs)
+public/models/Barcelona+International+Airport+Spain_3ds+Max+2017_OBJ/

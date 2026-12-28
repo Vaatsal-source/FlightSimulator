@@ -40,7 +40,7 @@ const SECTIONS: Section[] = [
       { what: 'MiG-29', by: 'Carlos.Maciel', licence: CC_BY, link: CC_BY_URL },
       { what: 'F-16', by: 'Pan_Ar4ik', licence: CC_BY, link: CC_BY_URL },
       { what: 'F-117 and Mirage 2000-5F', by: 'Jeyhun1985', licence: CC_BY, link: CC_BY_URL },
-      { what: 'Pushback tug (gate departure)', by: 'flightmaster177', licence: CC_BY, link: CC_BY_URL, note: 'Thinned; textures resized.' },
+      { what: 'Pushback tug (gate departure)', by: 'Pilot_WL', licence: 'CC BY-NC 4.0', link: 'https://sketchfab.com/3d-models/airport-pushback-tug-d165180208494a90a604d3811c94a1a6', note: 'Meshes joined. Non-commercial.' },
       { what: 'Catering truck (gate departure)', by: 'spot1studios', licence: CC_BY, link: CC_BY_URL, note: 'Textures resized.' },
       { what: 'Fuel truck (gate departure)', by: 'Belmihoub', licence: CC_BY, link: CC_BY_URL, note: 'Thinned; textures resized.' },
       { what: 'A320 Cockpit 2 (the flight deck of every airliner)', by: 'davidmarton1987', licence: CC_BY, link: 'https://sketchfab.com/3d-models/a320-cockpit-2-5fb0c671a91042c1a9d8f2cf3e2df021', note: 'Only the flight deck is used; textures resized.' },

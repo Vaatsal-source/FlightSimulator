@@ -6,10 +6,10 @@ import { FlightAudio } from '../audio/FlightAudio'
 import { QUALITY_PROFILES } from '../config/quality'
 import { WIND_SETTINGS } from '../game/wind'
 import { liftSunFor } from '../simulation/lift'
+import { useTimeOfDay } from '../state/clockStore'
 import { isBound } from '../input/bindings'
 import { KeyboardControls } from '../input/keyboard'
 import { useGameStore } from '../state/gameStore'
-import { WORLD_ID } from '../config/worldId'
 import { inMultiplayer, sendRespawn, useMultiplayerStore } from '../state/multiplayerStore'
 import { FlightWorld } from '../world/FlightWorld'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
@@ -19,6 +19,7 @@ import { isSoftwareRenderer } from './gpuInfo'
 import { setPerfScale } from './perfStats'
 import { PerfOverlay, PerfProbe } from './PerfOverlay'
 import { SimulationDriver } from './SimulationDriver'
+import { IS_CITY_WORLD } from '../config/cityWorld'
 
 /** How much finer than the display the picture may be drawn (the governor steps it down when the frame rate suffers). */
 /** The cockpit view's fixed render scale (pixels per CSS pixel) on any quality above low. */
@@ -49,6 +50,9 @@ export function FlightCanvas() {
   // low or there is no GPU) so that the panel and its screens stay sharp and the frame time does not wander with the resolution.
   const [software, setSoftware] = useState(false)
   const cockpitDpr = software || quality === 'low' || resolution === 'native' ? maxDpr : Math.max(maxDpr, COCKPIT_SUPERSAMPLE)
+  // The city maps outside the cockpit are drawn at the screen's own pixels (antialiased), not supersampled: supersampling was up to four times the
+  // pixels to shade, more than a laptop's graphics can at a playable rate.
+  const cityDpr = cameraMode === 'cockpit' ? cockpitDpr : Math.min(device, maxDpr)
   // Still slow at the lowest resolution: step the quality tier down (high, medium, low), at most once in 20 s.
   const lastLowered = useRef(0)
   const lowerQuality = useCallback(() => {
@@ -76,7 +80,7 @@ export function FlightCanvas() {
 
   // One ground for physics and rendering at every quality level.
   const terrain = getTerrainSampler()
-  const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
+  const timeOfDay = useTimeOfDay()
   const weather = useGameStore((s) => s.settings.weather)
   // The aircraft is fixed while the canvas is mounted (it can only change from the menus).
   const [session] = useState(
@@ -198,7 +202,7 @@ export function FlightCanvas() {
       <Canvas
         // three 0.186 removed PCFSoftShadowMap; R3F's default `shadows` would warn and fall back.
         shadows="percentage"
-        dpr={maxDpr}
+        dpr={IS_CITY_WORLD ? cityDpr : maxDpr}
         onCreated={({ gl }) => {
           const soft = isSoftwareRenderer(gl.getContext())
           setPerfScale(maxDpr, soft)
@@ -210,10 +214,10 @@ export function FlightCanvas() {
       >
         <SimulationDriver session={session} audio={audio} />
         <PerfProbe />
-        <ViewExposure cockpit={cameraMode === 'cockpit'} bright={WORLD_ID === 'delhi'} />
-        {cameraMode === 'cockpit' || WORLD_ID === 'delhi' ? (
+        <ViewExposure cockpit={cameraMode === 'cockpit'} bright={IS_CITY_WORLD} />
+        {cameraMode === 'cockpit' || IS_CITY_WORLD ? (
           // The Delhi map is drawn at one fixed, fine resolution in every view: a governor that thinned it under the load of the city made the whole picture grainy.
-          <FixedResolution dpr={cameraMode === 'cockpit' ? cockpitDpr : maxDpr} />
+          <FixedResolution dpr={cameraMode === 'cockpit' ? cockpitDpr : cityDpr} />
         ) : (
           <AdaptiveResolution max={maxDpr} software={software} mode={resolution} onStuck={lowerQuality} />
         )}

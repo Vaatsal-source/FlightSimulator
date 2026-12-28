@@ -1,3 +1,4 @@
+import { floodlit } from './apronLights'
 import {
   Vector2,
   CanvasTexture,
@@ -9,6 +10,7 @@ import {
   TextureLoader,
   type MeshStandardMaterialParameters,
 } from 'three'
+import { matte } from '../matte'
 
 /**
  * The materials of the New Delhi map: real photographic textures (public/tex/, resized from Poly Haven and ambientCG CC0 sets, see the Credits page) for the
@@ -201,15 +203,14 @@ function glowTexture(kind: 'window' | 'glass'): CanvasTexture {
   g.fillStyle = '#000'
   g.fillRect(0, 0, S, S)
   if (kind === 'glass') {
-    // The panes of the curtain wall (15 x 10): each lit or dark, warm or cool, from a fixed pattern.
+    // The panes of the curtain wall (15 x 10): every one lit, warm or cool, from a fixed pattern.
     const pw = S / 15, ph = S / 10
     for (let j = 0; j < 10; j++) {
       for (let i = 0; i < 15; i++) {
         const h = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453
         const r = h - Math.floor(h)
-        if (r < 0.12) continue
         g.fillStyle = r < 0.5 ? '#ffe2a8' : r < 0.8 ? '#dcecff' : '#ffd08a'
-        g.globalAlpha = 0.55 + 0.45 * r
+        g.globalAlpha = 0.8 + 0.2 * r
         g.fillRect(i * pw + 2, j * ph + 2, pw - 4, ph - 4)
       }
     }
@@ -281,7 +282,7 @@ export function createDelhiMaterials(): DelhiMaterials {
     m.customProgramCacheKey = () => `delhiSmoothGround${lod}`
   }
   // The photographs are taken in flat light: a little brighter under the game's sun.
-  for (const [m, k] of [[grass, 1.45], [concrete, 1.15], [asphalt, 1.55], [flat, 2.3], [tiles, 1.9], [facade, 1.45], [brick, 1.35]] as const) m.color.setScalar(k)
+  for (const [m, k] of [[grass, 1.45], [concrete, 0.75], [asphalt, 1.55], [flat, 2.3], [tiles, 1.9], [facade, 1.45], [brick, 1.35]] as const) m.color.setScalar(k)
   for (const m of [grass, concrete, asphalt, plain]) {
     m.depthTest = false
     m.depthWrite = false
@@ -289,9 +290,12 @@ export function createDelhiMaterials(): DelhiMaterials {
   lightWindows(facade, 'window')
   lightWindows(brick, 'window')
   lightWindows(glass, 'glass')
-  const all = [facade, brick, glass, tiles, flat, grass, concrete, asphalt, plain, tree]
+  // Plain lighting for everything matte (all but the glass): the same picture, much less work for each pixel.
+  const lit = { facade: matte(facade), brick: matte(brick), tiles: matte(tiles), flat: matte(flat), grass: matte(grass), concrete: matte(concrete), asphalt: matte(asphalt), plain: matte(plain), tree: matte(tree) }
+  const all = [...Object.values(lit), glass]
+  for (const m of [lit.concrete, lit.asphalt, lit.plain]) floodlit(m)
   return {
-    facade, glass, brick, tiles, flat, grass, concrete, asphalt, plain, tree,
+    ...lit, glass,
     dispose() {
       for (const m of all) {
         m.map?.dispose()

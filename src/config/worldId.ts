@@ -15,8 +15,8 @@
  * Everything that differs between them reads these constants.
  */
 
-export type WorldId = 'main' | 'war' | 'urban' | 'country' | 'naval' | 'domination' | 'domsea' | 'domcity' | 'delhi'
-export const WORLD_IDS: readonly WorldId[] = ['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity', 'delhi']
+export type WorldId = 'main' | 'war' | 'urban' | 'country' | 'naval' | 'domination' | 'domsea' | 'domcity' | 'delhi' | 'barcelona'
+export const WORLD_IDS: readonly WorldId[] = ['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity', 'delhi', 'barcelona']
 
 const g = globalThis as { __FLYSIM_WORLD__?: string; location?: { search?: string } }
 

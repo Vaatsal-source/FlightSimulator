@@ -139,6 +139,13 @@ const ALPHA_LEAD_FACTOR = 0.4
 const FBW_MIN_SPEED = 30
 
 const NEG_Z: Vec3 = Object.freeze({ x: 0, y: 0, z: -1 })
+/** Backing up while taxiing: the speed it holds (m/s), and the forward speed below which the reverse key does it. */
+const BACK_UP_SPEED = 3
+const BACK_UP_BELOW = 5
+/** Airliners turn this much more sharply at taxi speed; the extra is gone by the second speed (m/s), so the take-off and landing runs are as before. */
+const TAXI_TURN_BOOST = 1.4
+const TAXI_TURN_FADE: [number, number] = [15, 35]
+const TAXI_STEER_MAX = 55 * Math.PI / 180
 const UNIT_X: Vec3 = Object.freeze({ x: 1, y: 0, z: 0 })
 const UNIT_Y: Vec3 = Object.freeze({ x: 0, y: 1, z: 0 })
 
@@ -243,6 +250,10 @@ export class AircraftPhysics implements FlightModel {
   // Hidden system state (all cleared by reset()).
   /** Thrust-reverser door position 0 (stowed) .. 1 (deployed). */
   private reverserPos = 0
+  /** Taxiing backwards: the reverse key held on the ground, off the brakes, with the throttle closed and hardly any forward speed. */
+  private backingUp = false
+  /** The reverse key as given: types without reversers discard the command itself, but can still back up. */
+  private reverseHeld = false
   /** Time the afterburner has been selected with the engine ready (s). */
   private abTimer = 0
   /** Afterburner thrust fraction 0..1. */
@@ -352,7 +363,10 @@ export class AircraftPhysics implements FlightModel {
     // NaN gear keeps the gear down (the safe default).
     if (controls.gear !== undefined) p.gear = sanitize(controls.gear, 0, 1, 1)
     if (controls.speedbrake !== undefined) p.speedbrake = sanitize(controls.speedbrake, 0, 1)
-    if (controls.reverse !== undefined) p.reverse = sanitize(controls.reverse, 0, 1)
+    if (controls.reverse !== undefined) {
+      p.reverse = sanitize(controls.reverse, 0, 1)
+      this.reverseHeld = p.reverse > 0.05
+    }
   }
 
   // ----------------------------------------------------------------- reset
@@ -527,6 +541,8 @@ export class AircraftPhysics implements FlightModel {
 
     // Hidden system state.
     this.reverserPos = 0
+    this.reverseHeld = false
+    this.backingUp = false
     const ab = this.jet?.afterburner ?? null
     const abOn = ab !== null && running && throttle >= ab.detent
     this.abTimer = abOn && ab ? ab.lightUpDelay : 0
@@ -632,6 +648,8 @@ export class AircraftPhysics implements FlightModel {
     s.surfaces.flaps = moveTowards(s.surfaces.flaps, flapTarget * sf.flapMax, sf.flapRate * dt)
 
     // --- Engine.
+    const rolling = rotateVecInverse(s.orientation, s.velocity, this.tmpA)
+    this.backingUp = weightOnWheels && this.reverseHeld && c.brakes < 0.05 && c.throttle <= 0.1 && -rolling.z < BACK_UP_BELOW
     this.updateEngine(weightOnWheels, fwd)
 
     // --- Flight controls -> actuators.
@@ -768,7 +786,7 @@ export class AircraftPhysics implements FlightModel {
     // Thrust reversers: ground only, throttle near idle, engine running.
     const rv = j.reverser
     if (rv) {
-      const want = eng.running && weightOnWheels && c.reverse > 0.05 && c.throttle <= rv.maxThrottle
+      const want = !this.backingUp && eng.running && weightOnWheels && c.reverse > 0.05 && c.throttle <= rv.maxThrottle
       this.reverserPos = moveTowards(this.reverserPos, want ? 1 : 0, dt / rv.deployTime)
     }
 
@@ -1212,6 +1230,12 @@ export class AircraftPhysics implements FlightModel {
       const dep = rv ? this.reverserPos : 0
       thrust = rv ? gross * (1 - dep - dep * rv.efficiency) : gross
     }
+    if (this.backingUp) {
+      // Walking pace backwards, held there whatever the type; the idle thrust is taken up with it.
+      thrust = 0
+      const rolling = rotateVecInverse(s.orientation, s.velocity, this.tmpA)
+      fbz += cfg.mass * clamp((BACK_UP_SPEED - rolling.z) * 1.2, -1, 1)
+    }
     eng.thrust = thrust
     const tvAngle = s.thrustVector
     if (tvAngle !== 0 && cfg.thrustVector) {
@@ -1325,7 +1349,10 @@ export class AircraftPhysics implements FlightModel {
     // The nose wheel turns a long way only when standing or creeping: at taxi speed a gentle angle, at speed a degree or two (a key held down swung the aircraft from side to side).
     const steerMax = (gc.steerMaxHighSpeed + (gc.steerMaxLowSpeed - gc.steerMaxHighSpeed) * (1 - fade) * (1 - fade)) / (1 + speed * 0.25)
     const rudderFrac = cfg.surfaces.rudderMax > 0 ? s.surfaces.rudder / cfg.surfaces.rudderMax : 0
-    const steer = rudderFrac * steerMax
+    // (The types with reversers are the airliners, transports and business jets.)
+    const t = clamp((speed - TAXI_TURN_FADE[0]) / (TAXI_TURN_FADE[1] - TAXI_TURN_FADE[0]), 0, 1)
+    const boost = this.jet?.reverser ? 1 + TAXI_TURN_BOOST * (1 - t * t * (3 - 2 * t)) : 1
+    const steer = rudderFrac * Math.min(steerMax * boost, Math.max(steerMax, TAXI_STEER_MAX))
 
     for (let i = 0; i < this.gear.length; i++) {
       const gd = this.gear[i]

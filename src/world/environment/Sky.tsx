@@ -1,7 +1,7 @@
 import { useAir } from '../environment/airContext'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BackSide, Vector2, LinearFilter, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Texture, TextureLoader } from 'three'
+import { BackSide, Vector2, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry } from 'three'
 import type { TimeOfDay, Weather } from '../types'
 import { getNoiseTexture, NOISE_GLSL } from './noiseTexture'
 import { displayColor, environmentFor, SKY_RADIUS } from './constants'
@@ -31,9 +31,6 @@ uniform float uCirrus;
 uniform float uMist;
 uniform vec3 uMistColor;
 uniform vec2 uDrift;
-uniform sampler2D tPano;
-uniform float uPano;
-uniform float uPanoLight;
 uniform float uCover;
 uniform vec3 uCloudLit;
 uniform vec3 uCloudShade;
@@ -63,22 +60,10 @@ void main() {
   // Dawn and dusk: the pink belt of the Earth's shadow rising opposite the sun.
   vec2 sd2 = normalize(uSunDir.xz + 1e-4);
   float anti = max(-dot(normalize(d.xz + 1e-4), sd2), 0.0);
-  col = mix(col, vec3(0.74, 0.55, 0.68) * (0.55 + 0.4 * uPanoLight), sunLow * anti * exp(-up * 7.0) * smoothstep(-0.1, 0.35, uSunDir.y) * 0.35);
+  col = mix(col, vec3(0.74, 0.55, 0.68) * (0.55 + 0.4 * clamp(uSunDir.y * 0.95 + 0.3, 0.1, 1.0)), sunLow * anti * exp(-up * 7.0) * smoothstep(-0.1, 0.35, uSunDir.y) * 0.35);
   // Below the horizon it is exactly the fog colour, so where the sea ends (or is fogged out) there is no visible edge.
   col = mix(col, uHorizon, clamp(-d.y * 3.0, 0.0, 1.0));
 
-  // High above the clouds the real panorama's clouds take over (clouds above and below the horizon), faded in with altitude. Only the
-  // clouds are kept: the sky between them is our own, so the colours follow the time of day. Sunlit tops are white by day, the horizon
-  // colour at dusk and dawn, and dark at night.
-  if (uPano > 0.001) {
-    vec2 puv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.1415927 + 0.5);
-    vec3 pc = texture2D(tPano, puv).rgb;
-    float cloud = smoothstep(0.42, 0.85, pc.r);
-    float day = clamp(uSunDir.y * 1.6 + 0.25, 0.0, 1.0);
-    vec3 lit = mix(uHorizon * 1.05, vec3(1.0), day);
-    vec3 cloudCol = lit * (0.4 + 0.6 * pc.r) * mix(0.3, 1.0, uPanoLight);
-    col = mix(col, cloudCol, cloud * uPano);
-  }
   float s = max(dot(d, uSunDir), 0.0);
   float lowSun = 1.0 - clamp(uSunDir.y, 0.0, 1.0);
   // Wide warm glow hugging the horizon, tighter halo, then the disc.
@@ -88,7 +73,8 @@ void main() {
   float disc = smoothstep(0.99935, 0.99965, s) * smoothstep(-0.03, 0.02, d.y);
   col = mix(col, vec3(1.0, 0.98, 0.92), disc);
   // High cirrus: thin streaks, projected onto a plane overhead so they thin out towards the horizon.
-  if (uCirrus > 0.0 && d.y > 0.03) {
+  // Gone once the camera is over the cloud layer: the sky up there is clear.
+  if (uCirrus > 0.0 && d.y > 0.03 && cameraPosition.y < uCloudY) {
     vec2 p = d.xz / (d.y + 0.12) * vec2(1.4, 3.4) + (cameraPosition.xz - uDrift) * vec2(0.00012, 0.00028);
     float f = 0.55 * n2(p) + 0.3 * n2(p * 2.3 + 7.0) + 0.15 * n2(p * 5.1 + 3.0);
     float c = smoothstep(0.5, 0.82, f) * smoothstep(0.03, 0.3, d.y) * 0.6;
@@ -143,7 +129,6 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
   const air = useAir()
   const ref = useRef<Mesh>(null)
   const camera = useThree((s) => s.camera)
-  const panoReady = useRef(false)
 
   const resources = useMemo(() => {
     const geometry = new SphereGeometry(SKY_RADIUS, 32, 20)
@@ -160,13 +145,10 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
         uMistColor: { value: displayColor(look.cloudColor) },
         uDrift: { value: new Vector2() },
         uNoiseTex: { value: getNoiseTexture() },
-        tPano: { value: null as Texture | null },
-        uPano: { value: 0 },
-        uPanoLight: { value: 1 },
         uCover: { value: 0.3 },
         uCloudLit: { value: displayColor(look.cloudColor) },
         uCloudShade: { value: displayColor(look.cloudShade) },
-        uCloudY: { value: 2600 },
+        uCloudY: { value: 3050 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -192,8 +174,6 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     u.uCloudLit.value.copy(displayColor(look.cloudColor))
     u.uCloudShade.value.copy(displayColor(look.cloudShade)).multiplyScalar(0.9 + 0.2 * look.cloudShadeIntensity)
     u.uCirrus.value = detail !== 'lite' && weather !== 'fog' && weather !== 'thunderstorm' ? 1 : 0
-    // The panorama is a daytime photograph: dimmer at dusk, dark at night.
-    u.uPanoLight.value = Math.min(1, Math.max(0.1, 0.3 + 0.95 * look.sunDirection.y))
   }, [resources, timeOfDay, weather, detail])
 
   // The sky as light: a small copy of the dome is baked into an environment map, so that the aircraft's metal and glass, wet roads and the glass towers
@@ -218,26 +198,6 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     }
   }, [gl, scene, resources, timeOfDay, weather, detail])
 
-  // The above-the-clouds panorama (Sketchfab "Hdri Perfect Ski Panorama E", CC BY) loads after the first frame.
-  useEffect(() => {
-    let alive = true
-    const tex = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/panorama.webp`, (t) => {
-      if (!alive) {
-        t.dispose()
-        return
-      }
-      t.minFilter = LinearFilter
-      t.generateMipmaps = false
-      t.needsUpdate = true
-      resources.material.uniforms.tPano.value = t
-      panoReady.current = true
-    })
-    return () => {
-      alive = false
-      tex.dispose()
-    }
-  }, [resources])
-
   useEffect(
     () => () => {
       resources.geometry.dispose()
@@ -261,10 +221,6 @@ export function Sky({ timeOfDay, weather = 'clear', detail = 'full' }: { timeOfD
     u.uZenith.value.copy(base.zenith).lerp(clear.zenith, above)
     u.uMist.value = 1 - (1 - air.density) ** 3
     u.uDrift.value.set(air.dx * 1.65, air.dz * 1.65)
-    // Above about 3.5 km the panorama starts to show; by 6.5 km it adds a faint distant backdrop.
-    const alt = camera.position.y
-    const k = Math.min(1, Math.max(0, (alt - 3500) / 3000))
-    resources.material.uniforms.uPano.value = panoReady.current ? 0.18 * k * k * (3 - 2 * k) : 0
     if (ref.current) ref.current.position.copy(camera.position)
   })
 

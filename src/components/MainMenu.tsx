@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useGameStore } from '../state/gameStore'
 import { AuthChip } from './AuthPanel'
 import { switchWorld } from '../state/worldSwitch'
-import { IS_MAIN_WORLD, WORLD_ID } from '../config/worldId'
+import { IS_MAIN_WORLD } from '../config/worldId'
 
 /** Where the landing page was scrolled to when it was left, so that coming back to it (Back to menu) lands on the same band. */
 let lastScroll = Number(globalThis.sessionStorage?.getItem('skybound.menuScroll') ?? 0) || 0 // (kept across a switch of the map, which reloads the page)
 import { TIMES_OF_DAY, WEATHERS, WEATHER_LABEL, type Weather } from '../world/types'
 import './MainMenu.css'
+import { IS_CITY_WORLD } from '../config/cityWorld'
 
 /** The weather buttons of the landing page are small: the long names are shortened. */
 const WEATHER_SHORT: Record<Weather, string> = { ...WEATHER_LABEL, partlyCloudy: 'Partly cloudy', thunderstorm: 'Storm' }
@@ -141,7 +142,7 @@ export function MainMenu() {
       title: 'Fly the aircraft the way it is flown.',
       text: 'Airliners with a working flight deck, fighters, transports and light aircraft. Land at real runways, taxi to the gate, and fly with the first officer, the ground controller and the cabin crew on the radio.',
       // Straight to the choice of the airport (the Delhi map is loaded first when the page is on the other world).
-      actions: [{ label: 'Fly', run: () => (WORLD_ID === 'delhi' ? goToCommercialAirport() : switchWorld('delhi', 'commercialAirport')), primary: true }],
+      actions: [{ label: 'Fly', run: () => (IS_CITY_WORLD ? goToCommercialAirport() : switchWorld('delhi', 'commercialAirport')), primary: true }],
       tip: 'Choose the airport, then the aircraft and how you start.',
     },
     {

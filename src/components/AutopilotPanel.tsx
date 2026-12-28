@@ -9,7 +9,7 @@ import { formatDistance } from './format'
 
 /**
  * The autopilot's buttons: auto take-off (8), fly to an airport (7), landing assist (0) and autoland (9), with what it is doing. The
- * same keys work without the panel. It is a small box under the airspeed readout and only shown with the HUD.
+ * same keys work without the panel. It is a bar along the bottom (like the long-haul one) and only shown with the HUD.
  */
 /** A click on a button must not leave it focused: Space (the brakes) would press it again. */
 const keepFocus = (e: React.MouseEvent) => e.preventDefault()

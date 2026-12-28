@@ -188,7 +188,8 @@ export function GroundOpsPanel() {
   const guided = useProcedure((s) => s.enabled && s.proc !== null)
   const units = useGameStore((s) => s.settings.units)
   const g = t.ground
-  if (!g || g.phase === 'airborne' || guided) return null
+  // (Nothing on final and on the landing roll: the landing coach and the runway are what matter then.)
+  if (!g || g.phase === 'airborne' || g.phase === 'final' || g.phase === 'rollout' || guided) return null
   const arriving = ['final', 'rollout', 'vacating', 'taxiIn', 'parking', 'parked'].includes(g.phase)
   const done = g.checklist.filter((c) => c.done).length
   const atStand = (g.phase === 'coldDark' || g.phase === 'parked') && g.services !== null
@@ -198,9 +199,11 @@ export function GroundOpsPanel() {
         <span className="go-phase" data-phase={g.phase}>
           {PHASE_LABEL[g.phase]}
         </span>
-        <span className="go-count">
-          {done}/{g.checklist.length}
-        </span>
+        {!arriving && (
+          <span className="go-count">
+            {done}/{g.checklist.length}
+          </span>
+        )}
         {g.phase === 'coldDark' && g.services !== null && hasBoeingCockpit(t.aircraftId) && (
           <button type="button" onClick={() => useProcedure.getState().setEnabled(true)} title="Do the departure on the flight deck, step by step, with the crew's voices">
             Guided
@@ -240,18 +243,20 @@ export function GroundOpsPanel() {
           </svg>
           <div>
             <strong>{formatDistance(g.taxi.distanceToHold, units)}</strong> {arriving ? 'to the gate' : 'to the hold-short line'}
-            <div className="go-sub">Follow the green lights</div>
+            <div className="go-sub">Follow the yellow lights</div>
           </div>
         </div>
       )}
 
-      <ul className="go-list">
-        {g.checklist.map((c) => (
-          <li key={c.id} className={c.done ? 'done' : ''}>
-            <span aria-hidden="true">{c.done ? '✓' : '○'}</span> {c.label}
-          </li>
-        ))}
-      </ul>
+      {!arriving && (
+        <ul className="go-list">
+          {g.checklist.map((c) => (
+            <li key={c.id} className={c.done ? 'done' : ''}>
+              <span aria-hidden="true">{c.done ? '✓' : '○'}</span> {c.label}
+            </li>
+          ))}
+        </ul>
+      )}
       <footer className="go-keys">
         <kbd>T</kbd> pushback <kbd>K</kbd> parking brake <kbd>X</kbd> flaps {t.parkingBrake ? <em>PARKING BRAKE SET</em> : null}
       </footer>

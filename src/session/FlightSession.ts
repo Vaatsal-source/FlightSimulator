@@ -63,6 +63,12 @@ import { StrikeRange } from '../game/strike'
 import { setStrikeShots, useStrikeStore } from '../state/strikeStore'
 import { pushDroppedLoad, useDropStore } from '../state/dropStore'
 import { emitCombat } from '../state/combatFx'
+import { useLoading } from '../state/loadTracker'
+import { useLongHaul, saveArrival } from '../state/longHaulStore'
+import { useClock, currentTimeOfDay } from '../state/clockStore'
+import { CRUISE_MS, UTC_OFFSET } from '../game/dayClock'
+import { HANDOVER_AT_M, DESCENT_AT_M, CRUISE_AGL_M, alongCourse, routeNow, skipBurnKg, reserveKg } from '../game/longHaul'
+import { switchWorld } from '../state/worldSwitch'
 
 const TELEMETRY_INTERVAL = 1 / 30
 /** Real seconds between the flight being decided and the results screen (a crash is left time to play out first). */
@@ -237,7 +243,7 @@ export class FlightSession {
       spawn: this.spawnAt(this.mode, this.place),
       aircraft: this.aircraftId,
     })
-    this.timestep = new FixedTimestep({ dt: this.physics.fixedDt })
+    this.timestep = new FixedTimestep({ dt: this.physics.fixedDt, maxFrameDt: 1.7, maxSubSteps: Math.ceil(1.7 / this.physics.fixedDt) })
     this.challenge = createChallenge(this.mode, this.ringView, this.place, this.aircraftId, this.jobWithPerks())
     const s = this.physics.state
     this.renderState = {
@@ -416,7 +422,10 @@ export class FlightSession {
       useGroundStore.getState().setRoute(route)
     } else if (mode === 'arrival') {
       const route = planArrivalRoute(place, this.aircraftId)
-      const full = defaultLoading(this.aircraftId)
+      const base = defaultLoading(this.aircraftId)
+      const inc = useLongHaul.getState().arrival
+      // A long-haul arrival comes with the fuel that was left and the passengers it carried.
+      const full = base && inc ? { ...base, fuelKg: Math.max(inc.fuelKg, reserveKg(this.aircraftId)), pax: inc.pax } : base
       // Arrives loaded; the passengers come off at the gate.
       this.services = full ? new ServicesClass(this.aircraftId, full, 'retracted', { target: { pax: 0 }, switchesOn: true }) : null
       this.groundOps = new ArrivalOps(route, this.services !== null)
@@ -449,6 +458,12 @@ export class FlightSession {
     this.loading = this.services ? null : defaultLoading(this.aircraftId)
     this.burnAccum = 0
     this.outOfFuel = false
+    this.lhFlown = 0
+    this.lhHandedOver = false
+    useLongHaul.getState().setFlown(0)
+    // A long-haul arrival carries on from the time it left the other map with.
+    this.clockH = (mode === 'arrival' ? useLongHaul.getState().arrival?.elapsedH : undefined) ?? 0
+    useClock.setState({ elapsedH: this.clockH })
     this.applyLoad()
     this.renderState.teleportId++
     this.syncRenderState(1)
@@ -463,9 +478,15 @@ export class FlightSession {
 
   /** Called once per rendered frame. While frozen (paused, results) nothing advances. */
   frame(frameDt: number, frozen: boolean): void {
+    // Nothing flies while the loading screen is up.
+    frozen ||= useLoading.getState().loading
     this.renderState.frozen = frozen
     if (frozen) return
-    const alpha = this.timestep.advance(frameDt, this.stepOnce)
+    // Long-haul time acceleration: only high up in the cruise, never on the ground or low down.
+    const lh = useLongHaul.getState()
+    const s0 = this.physics.state
+    const rate = lh.plan && (this.mode === 'gate' || this.mode === 'freeFlight') && !lh.arrival && !s0.onGround && s0.heightAboveGround > CRUISE_AGL_M ? lh.rate : 1
+    const alpha = this.timestep.advance(Math.min(frameDt, 0.1) * rate, this.stepOnce)
     if (this.physics.state.crashed) {
       this.wreck ??= this.startWreck()
       this.wreck.step(Math.min(frameDt, 0.1))
@@ -502,7 +523,7 @@ export class FlightSession {
         }
         return best
       },
-      night: () => useGameStore.getState().settings.timeOfDay === 'night',
+      night: () => currentTimeOfDay() === 'night',
       badWeather: () => ['overcast', 'rain', 'fog', 'thunderstorm'].includes(useGameStore.getState().settings.weather),
       onWater: (x, z) => this.terrain.surfaceAt(x, z) === 'water',
     })
@@ -613,10 +634,22 @@ export class FlightSession {
         aircraft: this.aircraftId,
         score: result.score,
         success: result.outcome === 'success',
-        night: useGameStore.getState().settings.timeOfDay === 'night',
+        night: currentTimeOfDay() === 'night',
       })
     }
     if (this.mode === 'job' && result.outcome === 'success') this.recorder.markJobDone()
+    // The landing that ends a long-haul flight pays as a mission: the scheduled service as an airline flight, the charter as a VIP charter.
+    const arrived = useLongHaul.getState().arrival
+    if (arrived && !plan && result.outcome === 'success') {
+      useCareerStore.getState().mission({
+        kind: arrived.plan.kind === 'airline' ? 'airlinePassenger' : 'vipCharter',
+        id: arrived.plan.id,
+        title: arrived.plan.title,
+        aircraft: this.aircraftId,
+        score: result.score,
+        success: true,
+      })
+    }
   }
 
   /** Give up a free-flight task (the results screen follows; nothing is lost). */
@@ -1129,6 +1162,8 @@ export class FlightSession {
       if (this.physics.state.simTime > this.launchAssistUntil || controls.pitch < -PILOT_OVERRIDE) this.launchAssistUntil = null
       else controls.pitch = Math.max(controls.pitch, LAUNCH_PITCH)
     }
+    this.longHaulTick(dt)
+    this.clockTick(dt)
     this.recorder.update(this.physics.state, dt)
     this.watchGatePositioning()
     this.watchGateArrival()
@@ -1630,6 +1665,67 @@ export class FlightSession {
         this.burnFuel(this.burnAccum)
         this.burnAccum = 0
       }
+    }
+  }
+
+  /** Hours of flying (and skipping) since take-off. */
+  private clockH = 0
+
+  /** Hours the clock has moved: the time flown, plus on a long haul the change of time zone made so far. */
+  private elapsedH(): number {
+    const { plan, arrival } = useLongHaul.getState()
+    if (!plan || arrival || (this.mode !== 'gate' && this.mode !== 'freeFlight')) return this.clockH
+    return this.clockH + (UTC_OFFSET[plan.toWorld] - UTC_OFFSET[plan.fromWorld]) * Math.min(1, this.lhFlown / plan.distanceM)
+  }
+
+  private clockTick(dt: number): void {
+    // Online everyone shares one sky: its time stays as chosen.
+    if (this.multiplayerStart) return
+    this.clockH += dt / 3600
+    const h = this.elapsedH()
+    // (In steps of about half a minute: nothing needs it finer.)
+    if (Math.abs(h - useClock.getState().elapsedH) > 0.008) useClock.setState({ elapsedH: h })
+  }
+
+  private lhFlown = 0
+  private lhHandedOver = false
+
+  /** Counts the distance of a long-haul flight along the great circle, honours a skip, keeps the aircraft near the origin and hands over to the destination's world. */
+  private longHaulTick(dt: number): void {
+    const lh = useLongHaul.getState()
+    const plan = lh.plan
+    const s = this.physics.state
+    if (!plan || (this.mode !== 'gate' && this.mode !== 'freeFlight') || lh.arrival || this.lhHandedOver || s.crashed || s.onGround) return
+    // Only the way made towards the destination counts.
+    this.lhFlown = Math.max(0, this.lhFlown + alongCourse(s.velocity.x, s.velocity.z, routeNow(plan, this.lhFlown).course) * dt)
+    if (Math.abs(this.lhFlown - lh.flownM) > 400) lh.setFlown(this.lhFlown)
+    if (lh.skip) {
+      const target = plan.distanceM - (lh.skip === 'descent' ? DESCENT_AT_M : HANDOVER_AT_M)
+      if (target > this.lhFlown) {
+        // The skipped stretch costs the fuel of flying it at the present speed and thrust.
+        const have = (this.services ? this.services.currentLoading : this.loading)?.fuelKg ?? 0
+        this.burnFuel(skipBurnKg(this.aircraftId, target - this.lhFlown, have))
+        this.clockH += (target - this.lhFlown) / CRUISE_MS / 3600
+        this.lhFlown = target
+        useClock.setState({ elapsedH: this.elapsedH() })
+      }
+      lh.clearSkip()
+    }
+    // Floating origin: the aircraft is brought back near (0, 0) in whole 100 km steps.
+    const STEP = 100_000
+    const sx = Math.round(s.position.x / STEP) * STEP
+    const sz = Math.round(s.position.z / STEP) * STEP
+    if (Math.abs(s.position.x) > 60_000 || Math.abs(s.position.z) > 60_000) {
+      for (const st of [s, this.physics.previousState]) {
+        st.position.x -= sx
+        st.position.z -= sz
+      }
+    }
+    if (plan.distanceM - this.lhFlown <= HANDOVER_AT_M) {
+      this.lhHandedOver = true
+      const l = this.services ? this.services.currentLoading : this.loading
+      saveArrival({ plan, aircraftId: this.aircraftId, fuelKg: l?.fuelKg ?? 0, pax: l?.pax ?? 0, flownM: this.lhFlown, elapsedH: this.elapsedH() })
+      switchWorld(plan.toWorld, 'longHaulArrival')
     }
   }
 

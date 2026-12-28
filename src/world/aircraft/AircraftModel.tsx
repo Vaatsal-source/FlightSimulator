@@ -8,7 +8,7 @@ import type { AircraftRenderState } from '../../simulation/types'
 import { createAircraftRig } from './index'
 import type { AircraftRig } from './rigTypes'
 import { fxBus } from '../../state/fxBus'
-import { useGameStore } from '../../state/gameStore'
+import { currentTimeOfDay } from '../../state/clockStore'
 import { createAircraftLights, type AircraftLights } from './aircraftLights'
 
 interface Current {
@@ -65,7 +65,7 @@ export function AircraftModel({
       current.current = c
     }
     c.rig.update(rs, rs.crashed ? 'chase' : cameraMode, dt)
-    const tod = useGameStore.getState().settings.timeOfDay
+    const tod = currentTimeOfDay()
     const nightNow = tod === 'night' ? 1 : tod === 'evening' ? 0.6 : 0
     if (c.lights === undefined) {
       c.lights = createAircraftLights(rs.aircraftId)

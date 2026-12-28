@@ -29,12 +29,12 @@ const on = (id: HotspotId): Target => ({ id, on: true })
 const off = (id: HotspotId): Target => ({ id, on: false })
 
 export const ARRIVAL_STEPS: readonly ArrivalStep[] = [
-  { n: 1, phase: 1, title: 'Vacate the runway', text: 'Slow down and leave the runway at the green lights.', targets: [], done: { who: 'fo', text: 'Runway vacated. Contact Ground.' } },
+  { n: 1, phase: 1, title: 'Vacate the runway', text: 'Slow down and leave the runway at the yellow lights.', targets: [], done: { who: 'fo', text: 'Runway vacated. Contact Ground.' } },
   { n: 2, phase: 1, title: 'Spoilers and flaps', text: 'Press the SPEED BRAKE lever to disarm the spoilers and the FLAPS lever to bring the flaps up.', targets: [off('spdbrk'), off('flaps')], done: { who: 'fo', text: 'Spoilers disarmed, flaps up.' } },
   { n: 3, phase: 1, title: 'Taxi light', text: 'Press the NOSE switch for the taxi light.', targets: [on('taxilight')], done: { who: 'fo', text: 'Taxi light on.' } },
   { n: 4, phase: 1, title: 'Start the APU', text: 'Press APU MASTER SW and then APU START: the APU will supply the aircraft at the gate.', targets: [on('apumaster'), on('apustart')], done: { who: 'fo', text: 'A P U start initiated.' } },
   { n: 5, phase: 1, title: 'Wait for the APU', text: 'The APU is starting up. Wait for it to be available.', targets: [], done: { who: 'fo', text: 'A P U available.' } },
-  { n: 6, phase: 2, title: 'Taxi to the gate', text: 'Follow the green lights at 15 knots or less, and stop on the line with the nose square to the terminal.', targets: [], done: { who: 'so', text: 'Stand in sight. Marshaller has the stop signal.' } },
+  { n: 6, phase: 2, title: 'Taxi to the gate', text: 'Follow the yellow lights at 15 knots or less, and stop on the line with the nose square to the terminal.', targets: [], done: { who: 'so', text: 'Stand in sight. Marshaller has the stop signal.' } },
   { n: 7, phase: 2, title: 'Parking brake', text: 'Stopped on the line: press PARK BRK to set the parking brake.', targets: [on('parkbrk')], done: { who: 'fo', text: 'Parking brake set.' } },
   { n: 8, phase: 2, title: 'Shut the engines down', text: 'Press ENG 2 MASTER and ENG 1 MASTER to shut the engines down.', targets: [off('eng2'), off('eng1')], done: { who: 'fo', text: 'Both engines shut down.' } },
   { n: 9, phase: 3, title: 'Wait for the stand', text: 'The aircraft is being checked on the stand.', targets: [], done: { who: 'so', text: 'Chocks are in. The aircraft is parked.' } },

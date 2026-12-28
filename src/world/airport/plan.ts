@@ -9,6 +9,7 @@
  */
 
 import type { AirportDef } from '../../config/airports'
+import { CITY_AIRPORT_ID } from '../../config/cityWorld'
 import { buildAirportDetail, GATE_PITCH, type AirportDetail } from './airportDetail'
 import {
   airportFrame,
@@ -422,7 +423,7 @@ export function buildAirportPlan(a: AirportDef): AirportPlan {
   }
   // Indira Gandhi International (VIDP) has its real taxiways, aprons and terminals (drawn from OpenStreetMap by the Delhi ground tiles and buildings): here only
   // its runways, their markings and lights are built.
-  const real = a.id === 'vidp'
+  const real = a.id === CITY_AIRPORT_ID
   const pavement: PavementPatch[] = real ? lay.runways.map((r) => pav('runway', r, Y_RUNWAY, [0.13, 0.13, 0.14])) : [
     pav('apron', lay.apron, Y_APRON, [0.3, 0.3, 0.31]),
     pav('taxiway', lay.taxiway, Y_TAXI, [0.2, 0.2, 0.21]),

@@ -1,8 +1,9 @@
 /** Where the gate-departure taxi lights go (pure, so the geometry can be tested). */
 
+import { headingVector } from '../../game/airportGeometry'
 import type { TaxiRoute as Route } from '../../game/groundOps'
 
-/** Spacing of the green centreline lights (m). */
+/** Spacing of the yellow centreline lights (m). */
 export const SPACING = 14
 export const STOP_BAR_HALF_WIDTH = 16
 export const STOP_BAR_SPACING = 3.5
@@ -39,11 +40,24 @@ export function roundedPath(points: readonly { x: number; z: number }[], radius 
   return out
 }
 
-/** Positions of the centreline lights along the route, from the stand to the line-up point. */
+/** An arrival's lights begin this far past the landing threshold (m), on the centreline, and lead to the exit. */
+const TOUCHDOWN_M = 300
+
+/** The route's points, on an arrival led in along the runway: the exit alone is too far off to be seen from the touchdown. */
+function litPoints(route: Route): { x: number; z: number }[] {
+  if (route.kind !== 'arrival') return route.points
+  const { threshold: t, headingDeg } = route.end
+  const d = headingVector(headingDeg)
+  const exit = route.points[0]
+  if ((exit.x - t.x) * d.x + (exit.z - t.z) * d.z <= TOUCHDOWN_M) return route.points
+  return [{ x: t.x + d.x * TOUCHDOWN_M, z: t.z + d.z * TOUCHDOWN_M }, ...route.points]
+}
+
+/** Positions of the centreline lights along the route, from the stand to the line-up point (arrival: runway to stand). */
 export function centrelineLights(route: Route): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = []
   let carry = 0
-  const path = roundedPath(route.points)
+  const path = roundedPath(litPoints(route))
   for (let i = 0; i < path.length - 1; i++) {
     const a = path[i]
     const b = path[i + 1]

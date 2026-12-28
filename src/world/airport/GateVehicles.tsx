@@ -14,6 +14,7 @@ import { vehicleGeometry } from './vehicleGeometry'
 import { useGameStore } from '../../state/gameStore'
 import { instanceParts, loadParts } from '../delhi/kitModels'
 import { visualScaleFor } from '../../config/delhiScale'
+import { CITY_AIRPORT_ID } from '../../config/cityWorld'
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 const _q = new Quaternion()
@@ -100,7 +101,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
   // At Delhi's stands: a ground power unit at the nose, a baggage tractor with its cart and a belt loader at the rear hold, round the player's aircraft.
   const aircraftId = useGameStore((s) => s.aircraftId)
   useEffect(() => {
-    if (!res || !route || route.airportId !== 'vidp') return
+    if (!res || !route || route.airportId !== CITY_AIRPORT_ID) return
     let live = true
     const g = getAircraft(aircraftId).geometry
     const len = g.length * visualScaleFor(g.wingspan)
@@ -129,11 +130,11 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
     void loadModel('tug').then((m) => {
       if (!live || !m) return
       const tug = m.clone(true)
-      tug.rotation.y = Math.PI // its front towards the aircraft
-      tug.scale.setScalar(1.7) // an airliner tug is a big machine
-      // Its front face at the origin (the tug group's), so the group can be put exactly at the nose wheel.
+      // A towbarless tug, drawn the length of the one before it (5.6 m, like the scaled-down aircraft of the city map): the fork (its +z end) goes towards the aircraft and takes the nose wheel.
+      tug.scale.setScalar(0.61)
       const box = new Box3().setFromObject(new Group().add(tug))
-      tug.position.z -= box.max.z
+      // The group's origin is 0.5 m ahead of the nose wheel, so the fork reaches 0.55 m past the wheel.
+      tug.position.z -= box.max.z - 1.05
       res.tugMesh.visible = false
       res.tug.add(tug)
     })
@@ -234,7 +235,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
       const rs = renderState
       const info = getAircraft(rs.aircraftId).geometry
       const k = visualScaleFor(info.wingspan)
-      const gear = { nose: { y: info.gear.nose.y * k, z: info.gear.nose.z * k } }
+      const gear = { nose: { z: info.gear.nose.z * k } }
       _q.set(rs.orientation.x, rs.orientation.y, rs.orientation.z, rs.orientation.w)
       const yaw = Math.atan2(2 * (_q.w * _q.y + _q.x * _q.z), 1 - 2 * (_q.y * _q.y + _q.x * _q.x))
       // Offsets in the aircraft's frame (x right, z aft): the connected tug sits 3.4 m ahead of the nose wheel.
@@ -256,7 +257,7 @@ export function GateVehicles({ renderState }: { renderState: AircraftRenderState
       const c = Math.cos(yaw)
       const s = Math.sin(yaw)
       // Rotating (x, z) about the vertical by the aircraft's yaw.
-      res.tug.position.set(rs.position.x + x * c + z * s, rs.position.y + gear.nose.y, rs.position.z - x * s + z * c)
+      res.tug.position.set(rs.position.x + x * c + z * s, ground0, rs.position.z - x * s + z * c)
       res.tug.rotation.y = yaw + turn
     }
   })

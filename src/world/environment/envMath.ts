@@ -7,7 +7,7 @@ export const CLOUD_MIN_ALT = CLOUD_BANDS[0].height - CLOUD_BANDS[0].depth
 export const CLOUD_MAX_ALT = CLOUD_BANDS[0].height + CLOUD_BANDS[0].depth
 
 /** Largest vertical half-extent of a puff plus its offset from the cloud centre. */
-const PUFF_VERTICAL_MARGIN = 230
+const PUFF_VERTICAL_MARGIN = 130
 
 export const PUFFS_PER_CLOUD = 7
 
@@ -51,10 +51,10 @@ export function generateClouds(count: number, seed: number = WORLD.seed ^ 0xc10d
     const size = 0.8 + rnd() * 1.0
     const puffs: Puff[] = []
     for (let p = 0; p < PUFFS_PER_CLOUD; p++) {
-      const r = (90 + rnd() * 120) * size
+      const r = (60 + rnd() * 60) * size
       puffs.push({
         x: cx + (rnd() * 2 - 1) * 260 * size,
-        y: cy + (rnd() - 0.4) * 50 * size * 0.6,
+        y: cy + (rnd() - 0.4) * 30 * size * 0.6,
         z: cz + (rnd() * 2 - 1) * 190 * size,
         rx: r * 1.3,
         ry: r * 0.5,

@@ -94,6 +94,8 @@ describe('commercial flight pages', () => {
     // The controller gives a runway at once.
     expect(screen.getByRole('status').textContent).toMatch(/Ground: runway \d\d[LRC]? for your departure/)
     expect(state().runwayEnd).not.toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the destination' }))
+    expect(state().screen).toBe('commercialDestination')
     fireEvent.click(screen.getByRole('button', { name: 'Choose the aircraft' }))
     expect(state().screen).toBe('commercialAircraft')
     // The hangar is grouped by type, and the airliners are on this page.
@@ -138,6 +140,8 @@ describe('commercial flight pages', () => {
     render(<GameUI />)
     click('Back')
     expect(state().screen).toBe('commercialAircraft')
+    click('Back')
+    expect(state().screen).toBe('commercialDestination')
     click('Back')
     expect(state().screen).toBe('commercialAirport')
     click('Back')

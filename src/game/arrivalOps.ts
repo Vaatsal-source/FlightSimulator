@@ -11,6 +11,7 @@ import { airportLayout, airportRunways, headingVector, inRect, toLocal } from '.
 import { delhiInputs, planTaxiRoute, type GroundInputs, type GroundView, type Pt, type TaxiRoute, routeDistance } from './groundOps'
 import { planDelhiArrival } from './delhiRoutes'
 import type { FlightPlace } from './spawns'
+import { CITY_AIRPORT_ID } from '../config/cityWorld'
 
 const RAD = Math.PI / 180
 
@@ -32,7 +33,7 @@ function headingOf(dx: number, dz: number): number {
  * and nose-first onto the stand. The stand and the bridge are the departure's.
  */
 export function planArrivalRoute(place: FlightPlace, aircraftId: AircraftId = 'a320'): TaxiRoute {
-  if (place.airportId === 'vidp') return planDelhiArrival(delhiInputs(place, aircraftId))
+  if (place.airportId === CITY_AIRPORT_ID) return planDelhiArrival(delhiInputs(place, aircraftId))
   const dep = planTaxiRoute(place, aircraftId)
   const airport = getAirport(dep.airportId)
   const layout = airportLayout(airport)
@@ -136,13 +137,13 @@ export class ArrivalOps {
     if (this._phase === 'final' && i.onGround) {
       this._phase = 'rollout'
       this.touched = true
-      this.atc = `${this.code()} Tower: slow down and vacate at the green lights, then contact Ground.`
+      this.atc = `${this.code()} Tower: slow down and vacate at the yellow lights, then contact Ground.`
     }
     const onRunway = inRect(rect, i.x, i.z, 0)
     if (this._phase === 'rollout' && i.groundSpeed < 25) this._phase = 'vacating'
     if ((this._phase === 'vacating' || this._phase === 'rollout') && i.onGround && !onRunway && i.groundSpeed < 25) {
       this._phase = 'taxiIn'
-      this.atc = `${this.code()} Ground: taxi to the gate and stop on the line, keep under 15 knots. Follow the green lights.`
+      this.atc = `${this.code()} Ground: taxi to the gate and stop on the line, keep under 15 knots. Follow the yellow lights.`
     }
     if (this._phase === 'taxiIn' || this._phase === 'parking') {
       // Progress follows the nearest stretch of the route, so cutting a corner (or taxiing straight to the stand) does not leave the guidance behind.
@@ -172,7 +173,7 @@ export class ArrivalOps {
         } else if (toStand < PARK_RADIUS && i.groundSpeed < 0.5 && headingOff >= PARK_HEADING) {
           this.warning = 'Not square to the stand: you can move again to straighten up.'
         } else if (toStand >= PARK_RADIUS && i.groundSpeed < 0.5) {
-          this.warning = `You are ${Math.round(toStand)} m from the stand: release the brake, taxi on along the green lights and stop on the stand with the nose square to the terminal.`
+          this.warning = `You are ${Math.round(toStand)} m from the stand: release the brake, taxi on along the yellow lights and stop on the stand with the nose square to the terminal.`
         }
       }
     }

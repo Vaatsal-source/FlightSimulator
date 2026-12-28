@@ -1,4 +1,3 @@
-import { WORLD_ID } from '../../config/worldId'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import {
@@ -24,6 +23,7 @@ import { AIRPORTS } from '../../config/airports'
 import { longestRunway } from '../../game/airportGeometry'
 import { MeshBuilder } from './meshBuilder'
 import { buildAirportPlan, papiColors, planToWorld, type AirportPlan, type LightColor, type Rgb } from './plan'
+import { IS_BARCELONA, IS_CITY_WORLD } from '../../config/cityWorld'
 
 /** Beyond this distance (m, from the runway end) markings and buildings are hidden; lights stay. */
 export const DETAIL_DISTANCE = 10000
@@ -126,8 +126,10 @@ function build(): Built {
   const lightMat = new MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false })
   patchLightMaterial(lightMat)
   const pavingMat = pavingMaterial(texs)
+  // Barcelona's runways are a darker asphalt.
+  if (IS_BARCELONA) pavingMat.color.setScalar(0.55)
   // Delhi: the runway's pavement and markings are painted over the ground's layers in order (the layers are only millimetres apart).
-  if (WORLD_ID === 'delhi') {
+  if (IS_CITY_WORLD) {
     for (const m of [groundMat, pavingMat]) {
       m.depthTest = false
       m.depthWrite = false
@@ -165,7 +167,7 @@ function build(): Built {
     geos.push(pavGeo)
     const pavMesh = new Mesh(pavGeo, pavingMat)
     pavMesh.name = 'pavement'
-    if (WORLD_ID === 'delhi') pavMesh.renderOrder = -16
+    if (IS_CITY_WORLD) pavMesh.renderOrder = -16
     group.add(pavMesh)
 
     // detail group: markings, designators, buildings
@@ -178,7 +180,7 @@ function build(): Built {
     geos.push(mkGeo)
     const mkMesh = new Mesh(mkGeo, markMat)
     mkMesh.name = 'markings'
-    if (WORLD_ID === 'delhi') mkMesh.renderOrder = -15
+    if (IS_CITY_WORLD) mkMesh.renderOrder = -15
     detail.add(mkMesh)
 
     for (const d of plan.designators) {

@@ -1,6 +1,7 @@
 import { useAir } from '../environment/airContext'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
+import { setLoadProbe } from '../../state/loadTracker'
 import type { Group } from 'three'
 import type { QualityProfile } from '../../config/quality'
 import type { TerrainSampler } from '../../simulation/types'
@@ -44,10 +45,12 @@ export function TerrainSystem({
       receiveShadow: shadows,
     })
     streamer.current = s
+    const unprobe = setLoadProbe('terrain', () => s.stats.pending + s.stats.queued)
     const group = root.current
     group?.add(s.group)
     return () => {
       group?.remove(s.group)
+      unprobe()
       s.dispose()
       if (streamer.current === s) streamer.current = null
     }

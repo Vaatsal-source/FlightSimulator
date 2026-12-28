@@ -7,6 +7,7 @@
  */
 
 import type { Pt, TaxiRoute } from './groundOps'
+import { CITY_AIRPORT_ID } from '../config/cityWorld'
 
 export interface TrafficPose {
   visible: boolean
@@ -62,7 +63,7 @@ export class GroundTraffic {
     const p = route.points
     let path: Pt[]
     let holdAt: number
-    if (route.airportId === 'vidp') {
+    if (route.airportId === CITY_AIRPORT_ID) {
       // The real airport: the other aircraft taxi along the real route, from 450 m beyond the player's stand (never from under the player's aircraft).
       const own = p.slice(2, route.lineUpIndex + 1)
       const hold = p[route.holdIndex]

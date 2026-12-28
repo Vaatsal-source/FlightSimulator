@@ -5,6 +5,7 @@
  */
 
 import { ShapeUtils, Vector2 } from 'three'
+import { IS_BARCELONA } from '../../config/cityWorld'
 import { TILE_SIZE, type UvMesh } from './delhiTiles'
 
 export interface Mesh3 {
@@ -249,11 +250,20 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
       for (let zz = z0; zz <= z1; zz += CELL) for (let xx = x0; xx <= x1; xx += CELL) if (inPolygon(a.pts, xx, zz)) markBox(occupancy, xx, zz, xx, zz)
     }
     // Homes, shops, farmland, bare ground and cemeteries are all the same lawn: no patchwork of colours anywhere.
-    const ck = [0, 1, 4, 6, 7].includes(a.kind) ? 2 : a.kind
+    // The airport of Barcelona: no ponds or channels, and one green for all its grass (no pale dry or bare patches).
+    let airport = false
+    if (IS_BARCELONA && blocked) {
+      let cx = 0, cz = 0
+      for (let i = 0; i < n; i++) { cx += a.pts[i * 2]; cz += a.pts[i * 2 + 1] }
+      airport = blocked(cx / n, cz / n)
+      if (airport && a.kind === 5) return
+    }
+    // (inside Barcelona's airport the map's commercial areas are paving like the apron: painted plain they were white patches)
+    const ck = airport && a.kind === 1 ? 8 : [0, 1, 4, 6, 7].includes(a.kind) ? 2 : a.kind
     const y = ground + AREA_LIFT[a.kind]
     const b = [grass, concrete, plain][AREA_MATERIAL[ck]]
     const base = b.pos.length / 3
-    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], ck === 2 || ck === 3 ? (plainLawn.has(ai) ? LAWN : ck === 3 ? WOODS : a.kind === 4 ? FIELDS[Math.floor(hash(seed * 3 + ai * 7) * FIELDS.length)] : a.kind === 6 || hash(seed * 5 + ai * 11) < 0.16 ? BARE : DRY) : AREA_COLOUR[ck], ck === 8 || ck === 5 ? k : 1)
+    for (let i = 0; i < n; i++) b.vertex(a.pts[i * 2], y, a.pts[i * 2 + 1], ck === 2 || ck === 3 ? (plainLawn.has(ai) || airport ? LAWN : ck === 3 ? WOODS : a.kind === 4 ? FIELDS[Math.floor(hash(seed * 3 + ai * 7) * FIELDS.length)] : a.kind === 6 || hash(seed * 5 + ai * 11) < 0.16 ? BARE : DRY) : AREA_COLOUR[ck], ck === 8 || ck === 5 ? (IS_BARCELONA && ck === 8 ? 0.84 : k) : 1)
     for (const t of faces) {
       const [p, q, s] = t
       const cross = (a.pts[q * 2 + 1] - a.pts[p * 2 + 1]) * (a.pts[s * 2] - a.pts[p * 2]) - (a.pts[q * 2] - a.pts[p * 2]) * (a.pts[s * 2 + 1] - a.pts[p * 2 + 1])
@@ -298,7 +308,8 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
   for (const line of lines) {
     // No canals, streams or drains drawn as blue lines anywhere.
     if (line.cls === 6 || line.cls === 7) continue
-    if (!blocked || line.cls === 9 || line.cls === 8) { cut.push(line); continue }
+    // (Barcelona: the railway runs under the airport in a tunnel; drawn on top it was a pale stripe across the taxiways.)
+    if (!blocked || line.cls === 9 || (line.cls === 8 && !IS_BARCELONA)) { cut.push(line); continue }
     let run: number[] = []
     const flush = (): void => { if (run.length >= 4) cut.push({ ...line, pts: run }); run = [] }
     const m = line.pts.length / 2
@@ -335,7 +346,8 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
       const n = a.pts.length / 2
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n
-        strip(pave, a.pts[i * 2], a.pts[i * 2 + 1], a.pts[j * 2], a.pts[j * 2 + 1], 9, APRON_EDGE, ground + 0.01)
+        // (Barcelona: no concrete border round the aprons)
+        if (!IS_BARCELONA) strip(pave, a.pts[i * 2], a.pts[i * 2 + 1], a.pts[j * 2], a.pts[j * 2 + 1], 9, APRON_EDGE, ground + 0.01)
         joints.push(a.pts[i * 2], a.pts[i * 2 + 1], -1)
       }
     }
@@ -344,6 +356,8 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
     taxis.forEach((l, ti) => {
       const n = l.pts.length / 2
       if (n < 2) return
+      // (the lanes of the gates, a shade narrower than a taxiway, end at the gate: nothing is carried on from them)
+      if (l.half < 11.95 * 1.45) return // (the widths are read 1.45 times as wide, above)
       for (const [ex, ez] of [[l.pts[0], l.pts[1]], [l.pts[(n - 1) * 2], l.pts[(n - 1) * 2 + 1]]]) {
         let best = 46, bx = 0, bz = 0
         for (let k = 0; k < joints.length; k += 3) {
@@ -397,6 +411,21 @@ export function buildGround(data: ArrayBuffer, ground: number, seed: number, occ
     for (let i = 0; i + 1 < n; i++) {
       const a = base + i * 2
       b.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+    }
+    // A taxiway is a set of pieces of different ways and tiles: a round patch on every bend and end fills the notches between them, so that its edges run clean.
+    if (l.cls === 9) {
+      for (let i = 0; i < n; i++) {
+        // (only where there is something to fill: at the ends and where the line turns)
+        if (i > 0 && i < n - 1) {
+          const ax = l.pts[i * 2] - l.pts[i * 2 - 2], az = l.pts[i * 2 + 1] - l.pts[i * 2 - 1], bx = l.pts[i * 2 + 2] - l.pts[i * 2], bz = l.pts[i * 2 + 3] - l.pts[i * 2 + 1]
+          if (Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) < 0.12) continue
+        }
+        const c0 = b.pos.length / 3
+        const x = l.pts[i * 2], z = l.pts[i * 2 + 1]
+        b.vertex(x, y, z, colour)
+        for (let k = 0; k < 14; k++) b.vertex(x + Math.cos((k / 14) * Math.PI * 2) * l.half, y, z + Math.sin((k / 14) * Math.PI * 2) * l.half, colour)
+        for (let k = 0; k < 14; k++) b.idx.push(c0, c0 + 1 + ((k + 1) % 14), c0 + 1 + k)
+      }
     }
     // The centre line.
     const marked = l.cls <= 3 || l.cls === 9

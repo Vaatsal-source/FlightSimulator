@@ -5,6 +5,7 @@ import { AIRPORTS, type AirportDef } from '../../config/airports'
 import { busRoute } from './airportDetail'
 import { busPose, busTimetable, type BusPose } from './busMotion'
 import { load } from './propModels'
+import { CITY_AIRPORT_ID } from '../../config/cityWorld'
 
 /**
  * The shuttle buses of the international airports. They really drive: each runs up and down its apron lane behind the parked aircraft, stops
@@ -29,7 +30,7 @@ export function AirportBuses() {
   const { list, root } = useMemo(() => {
     const list: Node[] = []
     for (const a of AIRPORTS) {
-      if (a.id === 'vidp') continue
+      if (a.id === CITY_AIRPORT_ID) continue
       const route = busRoute(a)
       if (!route) continue
       const group = new Group()

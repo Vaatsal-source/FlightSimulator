@@ -14,6 +14,7 @@ import { WORLD_ID } from '../../config/worldId'
 import { buildChunk, type ChunkData } from './chunkBuilder'
 import type { ChunkJob, ChunkResult } from './chunkProtocol'
 import { MAX_LEVEL, chunkDistance, chunkKey, chunkSize, chunkVisible, shouldSplit } from './lod'
+import { IS_CITY_WORLD } from '../../config/cityWorld'
 
 /** New chunk geometries created per frame (GPU uploads). */
 const MAX_UPLOADS_PER_FRAME = 3
@@ -113,6 +114,8 @@ export class TerrainStreamer {
                       ? new Worker(new URL('./terrainWorkerDomSea.ts', import.meta.url), { type: 'module' })
                       : WORLD_ID === 'domcity'
                         ? new Worker(new URL('./terrainWorkerDomCity.ts', import.meta.url), { type: 'module' })
+                        : WORLD_ID === 'barcelona'
+                          ? new Worker(new URL('./terrainWorkerBarcelona.ts', import.meta.url), { type: 'module' })
                         : WORLD_ID === 'delhi'
                           ? new Worker(new URL('./terrainWorkerDelhi.ts', import.meta.url), { type: 'module' })
                           : new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' })
@@ -209,8 +212,9 @@ export class TerrainStreamer {
 
     const mesh = new Mesh(geometry, this.material)
     // Delhi: the ground's layers are painted over the terrain in a fixed order (see DelhiBuildings), so the terrain goes first.
-    if (WORLD_ID === 'delhi') mesh.renderOrder = -30
+    if (IS_CITY_WORLD) mesh.renderOrder = -30
     mesh.name = `terrain-${key}`
+    // Barcelona: the photographic model of the airport lies a little above and below the level ground, so the terrain sits a metre lower (it is only the ground beneath).
     mesh.position.set(data.originX, 0, data.originZ)
     mesh.matrixAutoUpdate = false
     mesh.updateMatrix()

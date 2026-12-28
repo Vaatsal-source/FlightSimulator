@@ -424,7 +424,7 @@ export class FlightAudio {
     g.engineOscs[1].frequency.setTargetAtTime(lv.engineFreq * 2.01, t, SMOOTH)
     g.engineOscs[2].frequency.setTargetAtTime(lv.engineFreq / 2, t, SMOOTH)
     g.engineFilter.frequency.setTargetAtTime(lv.engineCutoff, t, SMOOTH)
-    g.engineGain.gain.setTargetAtTime(lv.engineGain, t, SMOOTH)
+    g.engineGain.gain.setTargetAtTime(lv.engineGain * (useGameStore.getState().cameraMode === 'cockpit' ? 0.4 : 1), t, SMOOTH)
     g.windFilter.frequency.setTargetAtTime(lv.windFreq, t, SMOOTH)
     // The wind noise is synthesised too: a jet has none of it, only its recordings.
     g.windGain.gain.setTargetAtTime(jet ? 0 : lv.windGain, t, 0.15)
@@ -435,7 +435,7 @@ export class FlightAudio {
     const recorded = g.power !== null
     const sm = sampleLevels(frame)
     // From the cockpit the engines are heard through the cabin and the glass: a good deal fainter than from outside.
-    const inside = useGameStore.getState().cameraMode === 'cockpit' ? 0.3 : 1
+    const inside = useGameStore.getState().cameraMode === 'cockpit' ? 0.12 : 1
     const live = (frame.frozen ? 0 : 1) * inside
     if (g.ground) g.ground.gain.gain.setTargetAtTime(groundGain(frame) * live, t, 0.5)
     if (g.power) {

@@ -8,12 +8,13 @@
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CITY } from './cities.mjs'
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets-src', 'delhi', 'osm')
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets-src', CITY.dir, 'osm')
 mkdirSync(OUT, { recursive: true })
 
 /** Indira Gandhi International Airport (VIDP), the map's origin. */
-export const ORIGIN = { lat: 28.5562, lon: 77.1 }
+export const ORIGIN = CITY.origin
 const RADIUS_KM = 10
 const dLat = RADIUS_KM / 111.32
 const dLon = RADIUS_KM / (111.32 * Math.cos((ORIGIN.lat * Math.PI) / 180))
@@ -24,7 +25,7 @@ async function query(q, tries = 6) {
   for (let t = 0; t < tries; t++) {
     const url = ENDPOINTS[t % ENDPOINTS.length]
     try {
-      const res = await fetch(url, { method: 'POST', headers: { 'User-Agent': 'skybound-flightsim-data-script/0.1', Accept: '*/*', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
+      const res = await fetch(url, { method: 'POST', headers: { 'User-Agent': 'skybound-flightsim-data-script/0.1 (map data for a flight simulator)', Accept: '*/*', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
       if (res.ok) return await res.text()
       console.log(`  ${url} -> ${res.status}, retrying`)
     } catch (e) {

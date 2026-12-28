@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
 import { AIRPORTS } from '../../config/airports'
 import { airportLayout, airportWallRects, inRect, type OrientedRect } from '../../game/airportGeometry'
+import { CITY_AIRPORT_ID } from '../../config/cityWorld'
 
 /**
  * The big concrete wall round every international airport, regional airfield and air base: a run of tall panels along the outline of the
@@ -76,7 +77,7 @@ export function AirportWalls({ shadows }: { shadows: boolean }) {
     for (const a of AIRPORTS) {
       if (a.class !== 'international' && a.class !== 'regional' && a.class !== 'military') continue
       // The real airport (VIDP) has no walls of the game's own layout.
-      if (a.id === 'vidp') continue
+      if (a.id === CITY_AIRPORT_ID) continue
       const segs = segmentsFor(a)
       if (segs.length === 0) continue
       const mesh = new InstancedMesh(geometry, material, segs.length)

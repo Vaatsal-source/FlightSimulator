@@ -15,7 +15,7 @@ export const FLIGHT_BINDINGS: readonly Binding[] = [
   { action: 'Brakes (hold)', keys: 'B or Space' },
   { action: 'Landing gear up / down', keys: 'G' },
   { action: 'Speed brake (airliners: V one spoiler notch out, Shift+V one in)', keys: 'V / Shift+V' },
-  { action: 'Reverse thrust (hold, on the ground)', keys: 'Y' },
+  { action: 'Reverse thrust / back up (hold, on the ground)', keys: 'Y' },
   { action: 'Elevator trim nose up / down', keys: '. / ,' },
   { action: 'Engines: start (about 30 s on a jet) / shut down on the ground', keys: 'N' },
   { action: 'Parking brake set / release', keys: 'K' },

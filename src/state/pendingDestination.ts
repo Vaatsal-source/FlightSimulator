@@ -1,4 +1,5 @@
 import { DEFAULT_STRIKE, parseStrikeKey } from '../game/searchDestroy'
+import { takeArrival, useLongHaul } from './longHaulStore'
 import { useGameStore } from './gameStore'
 import { useMultiplayerStore } from './multiplayerStore'
 
@@ -15,8 +16,18 @@ export function applyPendingDestination(): void {
     const game = useGameStore.getState()
     if (goto === 'modeSelect') game.goToModeSelect()
     else if (goto === 'commercialAirport') game.goToCommercialAirport()
+    else if (goto === 'commercialDestination') game.goToCommercialDestination()
     else if (goto === 'commercialAircraft') game.goToCommercialAircraft()
-    else if (goto === 'career') game.goToCareer()
+    else if (goto === 'longHaulArrival') {
+      const a = takeArrival()
+      if (a) {
+        useLongHaul.getState().choose(a.plan)
+        useLongHaul.getState().setArrival(a)
+        game.selectAircraft(a.aircraftId)
+        game.selectAirport(a.plan.toId)
+        game.startFlight('arrival')
+      }
+    } else if (goto === 'career') game.goToCareer()
     else if (goto === 'flyHub') game.goToFlyHub()
     else if (goto === 'multiplayerHub') game.goToMultiplayerHub()
     else if (goto.startsWith('strike:')) {

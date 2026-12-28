@@ -18,7 +18,7 @@ import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/t
 
 /** The Multiplayer menu has three pages: the modes, the dogfight choices (single player / online / leaderboard) and the leaderboard. */
 export type HubView = 'modes' | 'dogfight' | 'onlineMode' | 'raceMode' | 'board'
-export type Screen = 'mainMenu' | 'flyHub' | 'commercialAirport' | 'commercialAircraft' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'credits' | 'keybindings' | 'settings' | 'flight' | 'results'
+export type Screen = 'mainMenu' | 'flyHub' | 'commercialAirport' | 'commercialDestination' | 'commercialAircraft' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'credits' | 'keybindings' | 'settings' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
 /** imperial = knots, feet, ft/min. metric = km/h, metres, m/s. */
@@ -26,6 +26,8 @@ export type Units = 'imperial' | 'metric'
 
 export interface Settings {
   quality: Quality
+  /** Off removes the sun's shadows (aircraft, buildings, trees) for more frames per second. The low quality level has none either way. */
+  shadows: boolean
   units: Units
   /** When true, Up/W pulls the nose up instead of pushing it down. */
   invertPitch: boolean
@@ -56,6 +58,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'medium',
+  shadows: true,
   units: 'imperial',
   invertPitch: false,
   showHud: true,
@@ -107,6 +110,7 @@ export interface GameState {
   /** The steps of a commercial flight: the airport (and the runway the controller gives), then the aircraft, then the mode (`goToModeSelect`). */
   goToCommercialAirport(): void
   goToCommercialAircraft(): void
+  goToCommercialDestination(): void
   goToCommercial(): void
   /** Start a commercial job: the airport and runway become its departure runway. */
   startJob(job: Job): void
@@ -198,6 +202,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const vol = r.masterVolume
   return {
     quality: oneOf(r.quality, QUALITY_LEVELS, d.quality),
+    shadows: bool(r.shadows, d.shadows),
     units: oneOf(r.units, UNITS, d.units),
     invertPitch: bool(r.invertPitch, d.invertPitch),
     showHud: bool(r.showHud, d.showHud),
@@ -273,6 +278,7 @@ export const useGameStore = create<GameState>()(
       goToModeSelect: () =>
         set({ screen: 'modeSelect', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCommercialAirport: () => set({ screen: 'commercialAirport', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToCommercialDestination: () => set({ screen: 'commercialDestination', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCommercialAircraft: () => set({ screen: 'commercialAircraft', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCommercial: () =>
         set({ screen: 'commercial', overlay: 'none', paused: false, result: null, newBest: false }),

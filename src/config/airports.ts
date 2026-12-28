@@ -54,10 +54,11 @@ export const AIRPORT_CLASS_LABEL: Record<AirportClass, string> = {
 import { CARRIER_DECK, CARRIER_SHIPS } from './carrier'
 import { COUNTRY_AIRPORTS, DOMCITY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS, URBAN_AIRPORTS } from './arenas'
 import { WORLD_ID } from './worldId'
-import { DELHI_GROUND_M, VIDP_CENTER, VIDP_RUNWAYS } from './delhiAirport'
+import { CITY_AIRPORT_CODE, CITY_AIRPORT_ID, CITY_AIRPORT_NAME } from './cityWorld'
+import { DELHI_GROUND_M, VIDP_CENTER, VIDP_RUNWAYS } from './cityAirport'
 
 /** The original airport; spawns, challenges and the ring course default to it. */
-export const HOME_AIRPORT_ID: string = { main: 'central', war: 'ironcrest', urban: 'metro', country: 'highland', naval: 'arena-carrier', domination: 'redwing', domsea: 'domsea-red', domcity: 'redmont', delhi: 'vidp' }[WORLD_ID]
+export const HOME_AIRPORT_ID: string = { main: 'central', war: 'ironcrest', urban: 'metro', country: 'highland', naval: 'arena-carrier', domination: 'redwing', domsea: 'domsea-red', domcity: 'redmont', delhi: 'vidp', barcelona: 'lebl' }[WORLD_ID]
 
 /** The Warzone island's airfields, on the flattest ground of the baked relief (found by scripts probing the height grid). */
 const WAR_AIRPORTS: readonly AirportDef[] = [
@@ -460,13 +461,13 @@ const CARRIER_AIRPORTS: readonly AirportDef[] = CARRIER_SHIPS.map(
 
 /** Runways are drawn and flown this much wider than the plain numbers above (a broad, forgiving strip); ships and seaports keep theirs. */
 // The runways of the real city airport are drawn wider (a real runway is 60 m, but beside an A380 even that looks thin from the air).
-const RUNWAY_WIDEN = WORLD_ID === 'delhi' ? 1.9 : 1.35
+const RUNWAY_WIDEN = WORLD_ID === 'delhi' ? 1.9 : WORLD_ID === 'barcelona' ? 1.15 : 1.35
 const widen = (a: AirportDef): AirportDef => (a.class === 'seaport' ? a : { ...a, runways: a.runways.map((r) => ({ ...r, width: Math.round(r.width * RUNWAY_WIDEN) })) })
 
 /** New Delhi's airport: Indira Gandhi International, with its real runways (from OpenStreetMap, see scripts/delhi). */
-const DELHI_AIRPORTS: readonly AirportDef[] = [{ id: 'vidp', code: 'VIDP', name: 'Indira Gandhi International', class: 'international', center: VIDP_CENTER, elevation: DELHI_GROUND_M, runways: VIDP_RUNWAYS }]
+const DELHI_AIRPORTS: readonly AirportDef[] = [{ id: CITY_AIRPORT_ID, code: CITY_AIRPORT_CODE, name: CITY_AIRPORT_NAME, class: 'international', center: VIDP_CENTER, elevation: DELHI_GROUND_M, runways: VIDP_RUNWAYS }]
 
-const LAND_AIRPORTS: readonly AirportDef[] = { main: MAIN_AIRPORTS, war: WAR_AIRPORTS, urban: URBAN_AIRPORTS, country: COUNTRY_AIRPORTS, naval: [], domination: DOMINATION_AIRPORTS, domsea: DOMSEA_AIRPORTS, domcity: DOMCITY_AIRPORTS, delhi: DELHI_AIRPORTS }[WORLD_ID].map(widen)
+const LAND_AIRPORTS: readonly AirportDef[] = { main: MAIN_AIRPORTS, war: WAR_AIRPORTS, urban: URBAN_AIRPORTS, country: COUNTRY_AIRPORTS, naval: [], domination: DOMINATION_AIRPORTS, domsea: DOMSEA_AIRPORTS, domcity: DOMCITY_AIRPORTS, delhi: DELHI_AIRPORTS, barcelona: DELHI_AIRPORTS }[WORLD_ID].map(widen)
 
 export const AIRPORTS: readonly AirportDef[] = [...LAND_AIRPORTS, ...CARRIER_AIRPORTS]
 

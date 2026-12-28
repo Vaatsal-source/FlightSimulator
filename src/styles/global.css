@@ -50,3 +50,61 @@ select {
 canvas {
   display: block;
 }
+
+.longhaul-panel{white-space:nowrap;position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;display:flex;gap:12px;align-items:center;padding:6px 12px;border-radius:8px;background:rgba(10,16,24,.78);color:#e8eef5;font-size:13px;pointer-events:auto}
+.longhaul-panel{flex-wrap:wrap;justify-content:center;row-gap:4px;width:max-content;max-width:96vw}
+.lh-steer i{display:inline-block;font-style:normal;font-size:18px;font-weight:700;color:#ff5fd2;margin-right:6px}
+.lh-hint{color:#ffd479}
+.longhaul-panel button{margin:0 2px;padding:2px 8px;border-radius:5px;border:1px solid #5b7a99;background:#16212d;color:inherit;cursor:pointer}
+.longhaul-panel button.on{background:#2b6cb0}
+.longhaul-panel button:disabled{opacity:.4;cursor:default}
+.map-route{stroke:#d6219c;fill:none;pointer-events:none}
+.map-route-label{fill:#d6219c;stroke:#fff;paint-order:stroke;font-weight:700}
+
+/* The loading screen of a flight. */
+.flight-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #0d0b0a;
+  color: #fff;
+}
+.flight-loading-track {
+  width: min(420px, 70vw);
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.15);
+}
+.flight-loading-track > div {
+  height: 100%;
+  background: #ffb75a;
+  transition: width 0.2s linear;
+}
+.flight-loading-photo,
+.flight-loading-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+}
+.flight-loading-shade {
+  background: linear-gradient(rgba(0, 0, 0, 0.15) 40%, rgba(0, 0, 0, 0.75));
+}
+.flight-loading-fade {
+  animation: flight-loading-fade 1.2s ease;
+}
+@keyframes flight-loading-fade {
+  from { opacity: 0; }
+}
+.flight-loading p,
+.flight-loading strong {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+.game-ui:has(.instrument-panel) .longhaul-panel{bottom:176px}

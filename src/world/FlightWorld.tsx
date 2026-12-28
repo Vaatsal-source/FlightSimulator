@@ -1,5 +1,6 @@
 import { MaritimeTraffic } from './traffic/MaritimeTraffic'
 import { QUALITY_PROFILES } from '../config/quality'
+import { useGameStore } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { RemoteAircraft } from './remote/RemoteAircraft'
 import { useState } from 'react'
@@ -35,9 +36,9 @@ import { JetBridge } from './airport/JetBridge'
 import { GateVehicles } from './airport/GateVehicles'
 import { EngineHeat } from './effects/EngineHeat'
 import { DelhiBuildings } from './delhi/DelhiBuildings'
+import { BarcelonaTerminals } from './barcelona/BarcelonaTerminals'
 import { DelhiAirport } from './delhi/DelhiAirport'
 import { DelhiBuses } from './delhi/DelhiBuses'
-import { WORLD_ID } from '../config/worldId'
 import { TaxiRoute } from './airport/TaxiRoute'
 import { CameraRig } from './camera/CameraRig'
 import { CockpitModel } from './cockpit/CockpitModel'
@@ -53,6 +54,7 @@ import { Scenery } from './scenery/Scenery'
 import { TerrainSystem } from './terrain/TerrainSystem'
 import { TrafficFleet } from './traffic/TrafficFleet'
 import type { FlightWorldProps } from './types'
+import { IS_BARCELONA, IS_CITY_WORLD } from '../config/cityWorld'
 
 /**
  * The whole 3D scene: sky, lighting, streamed terrain and trees, water,
@@ -82,6 +84,7 @@ function WorldContent({
   weather,
 }: FlightWorldProps) {
   const profile = QUALITY_PROFILES[quality]
+  const shadows = useGameStore((s) => s.settings.shadows)
   const [flyby] = useState(() => new Flyby())
   const env = environmentFor(timeOfDay, weather)
   // Multiplayer only: the roster is empty in single player, so nothing extra mounts.
@@ -96,7 +99,8 @@ function WorldContent({
       <CameraRig flyby={flyby} renderState={renderState} terrain={terrain} mode={cameraMode} mouseSensitivity={mouseSensitivity} />
       <Sky timeOfDay={timeOfDay} weather={weather} detail={profile.terrainDetail} />
       <EdgeBackdrop timeOfDay={timeOfDay} weather={weather} />
-      <Lighting renderState={renderState} profile={profile} timeOfDay={timeOfDay} weather={weather} />
+      {/* No shadow-casting sun means no shadow pass and no per-pixel shadow lookups, whatever the meshes ask for. */}
+      <Lighting renderState={renderState} profile={shadows ? profile : { ...profile, shadows: false }} timeOfDay={timeOfDay} weather={weather} />
 
       <TerrainSystem terrain={terrain} profile={profile} weather={weather} timeOfDay={timeOfDay} />
       <Scenery terrain={terrain} />
@@ -117,12 +121,13 @@ function WorldContent({
       <GroundTraffic />
       <MaritimeTraffic />
       <TaxiRoute />
-      <JetBridge />
+      {!IS_BARCELONA && <JetBridge />}
       <GateVehicles renderState={renderState} />
       <EngineHeat renderState={renderState} />
-      {WORLD_ID === 'delhi' && <DelhiBuildings />}
-      {WORLD_ID === 'delhi' && <DelhiAirport />}
-      {WORLD_ID === 'delhi' && <DelhiBuses />}
+      {IS_BARCELONA && <BarcelonaTerminals />}
+      {IS_CITY_WORLD && <DelhiBuildings />}
+      {IS_CITY_WORLD && <DelhiAirport />}
+      {IS_CITY_WORLD && <DelhiBuses />}
       <CloudLayers profile={profile} timeOfDay={timeOfDay} weather={weather} />
       <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
       {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}

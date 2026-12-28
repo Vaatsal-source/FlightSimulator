@@ -4,7 +4,7 @@
  * it answers with the same TaxiRoute the game's own airports have.
  */
 
-import { VIDP_STANDS, VIDP_TAXI_EDGES, VIDP_TAXI_NODES } from '../config/delhiTaxi'
+import { VIDP_STANDS, VIDP_TAXI_EDGES, VIDP_TAXI_NODES } from '../config/cityTaxi'
 import { getRunwayEnd, headingVector } from './airportGeometry'
 import type { Pt, TaxiRoute } from './groundOps'
 

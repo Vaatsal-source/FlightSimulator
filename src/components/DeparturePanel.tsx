@@ -199,7 +199,7 @@ export function DeparturePanel() {
       ) : (
         <>
           <h3 style={{ ...style.title, color: '#9be28f' }}>{proc.kind === 'arrival' ? 'Arrival procedure complete' : 'Departure procedure complete'}</h3>
-          <p style={style.text}>{proc.kind === 'arrival' ? 'The aircraft is shut down at the gate.' : 'Taxi to the hold line, follow the green lights and stop short of the runway.'}</p>
+          <p style={style.text}>{proc.kind === 'arrival' ? 'The aircraft is shut down at the gate.' : 'Taxi to the hold line, follow the yellow lights and stop short of the runway.'}</p>
         </>
       )}
       {notice && (

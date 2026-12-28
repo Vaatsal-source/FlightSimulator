@@ -4,6 +4,7 @@ import { AIRPORTS, AIRPORT_CLASS_LABEL, type AirportDef } from '../config/airpor
 import { WORLD } from '../config/world'
 import { airportRunways, headingVector, longestRunway, runwayEnds } from '../game/airportGeometry'
 import { liftSunFor, thermalsIn } from '../simulation/lift'
+import { useTimeOfDay } from '../state/clockStore'
 import { useGameStore } from '../state/gameStore'
 import { useRaceGates } from '../state/raceCourse'
 import { useBalloonStore } from '../state/balloonStore'
@@ -18,7 +19,9 @@ import { LAKES } from '../world/terrain/heightField'
 import { formatDistance, formatRunwayLength } from './format'
 import { reliefImageUrl } from './mapData'
 import { DELHI_MAP_SIZE, delhiMapUrl } from './delhiMap'
-import { WORLD_ID } from '../config/worldId'
+import { IS_CITY_WORLD } from '../config/cityWorld'
+import { useLongHaul } from '../state/longHaulStore'
+import { formatKm, routeNow } from '../game/longHaul'
 
 /** The most the map zooms in: the view is down to 1/16 of the map's width. */
 const MAX_ZOOM = 16
@@ -75,7 +78,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   // The Delhi map is the real city: its map is a picture drawn from OpenStreetMap, 24 km across.
-  const delhi = WORLD_ID === 'delhi'
+  const delhi = IS_CITY_WORLD
   const size = delhi ? DELHI_MAP_SIZE : WORLD.terrainSize
   const half = size / 2
   // Zoom and pan: the view is a square window of the map (centre and width in metres).
@@ -87,6 +90,9 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
     return { w, cx: Math.max(-lim, Math.min(lim, t.position.x)), cz: Math.max(-lim, Math.min(lim, t.position.z)) }
   })
   const svgRef = useRef<SVGSVGElement>(null)
+  // A long-haul flight's way to its destination, which is far off this map: a line from the aircraft along the course.
+  const lh = useLongHaul()
+  const route = showAircraft && !canSelect && lh.plan && !lh.arrival ? routeNow(lh.plan, lh.flownM) : null
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null)
   const k = view.w / size
   /** Marker and label scale: they shrink as the map zooms in, but not as fast as the map grows, so they stay readable. */
@@ -178,7 +184,7 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
   }, [raceCourse, showAircraft])
   // A glider's lift stations: the thermals over land near the aircraft (and all in view when zoomed in), only while the sun makes them.
   const isGlider = showAircraft && getAircraft(t.aircraftId).glider === true
-  const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
+  const timeOfDay = useTimeOfDay()
   const weather = useGameStore((s) => s.settings.weather)
   const sun = liftSunFor(timeOfDay, weather)
   const near = 40000
@@ -448,6 +454,14 @@ export function MapView({ idPrefix = 'map', inline = false, canSelect, minRunway
                 </g>
               )
             })}
+        </g>
+      )}
+      {route && (
+        <g transform={`translate(${t.position.x} ${t.position.z})`} data-testid="map-route">
+          <line x2={Math.sin((route.course * Math.PI) / 180) * size * 2} y2={-Math.cos((route.course * Math.PI) / 180) * size * 2} className="map-route" strokeWidth={view.w * 0.006} />
+          <text x={Math.sin((route.course * Math.PI) / 180) * view.w * 0.22} y={-Math.cos((route.course * Math.PI) / 180) * view.w * 0.22} fontSize={view.w * 0.028} strokeWidth={view.w * 0.007} textAnchor="middle" className="map-route-label">
+            {route.to.code} {String(Math.round(route.course) % 360).padStart(3, '0')}° · {formatKm(route.leftM)}
+          </text>
         </g>
       )}
       {showAircraft && (

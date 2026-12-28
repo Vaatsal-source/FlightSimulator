@@ -1,7 +1,9 @@
-import { VIDP_BOUNDARY, VIDP_BRIDGES, VIDP_PARKING, VIDP_TAXI_NODES } from '../../config/delhiTaxi'
+import { VIDP_BOUNDARY, VIDP_BRIDGES, VIDP_PARKING, VIDP_TAXI_NODES } from '../../config/cityTaxi'
 import { getAirport } from '../../config/airports'
 import { airportRunways, inRect } from '../../game/airportGeometry'
 import { nearAirside } from './delhiAirside'
+import { seaDistance } from '../../config/barcelonaSeaField'
+import { CITY_AIRPORT_ID, IS_BARCELONA } from '../../config/cityWorld'
 
 /** The airport's ground: inside its boundary (OpenStreetMap), within 150 m of a taxiway, stand or bridge, or within 140 m of a runway. No house, tree or field stands there. */
 const BOUNDARY = VIDP_BOUNDARY
@@ -43,8 +45,9 @@ function inHull(x: number, z: number): boolean {
 }
 let RUNWAYS: ReturnType<typeof airportRunways> | null = null
 const compute = (x: number, z: number): boolean => {
+  if (IS_BARCELONA && seaDistance(x, z) < 25) return true // (nothing is built or planted in the sea)
   if (inHull(x, z) || inAirport(x, z) || nearAirside(x, z, 150)) return true
-  RUNWAYS ??= airportRunways(getAirport('vidp'))
+  RUNWAYS ??= airportRunways(getAirport(CITY_AIRPORT_ID))
   return RUNWAYS.some((r) => inRect(r.rect, x, z, 140))
 }
 /** The answers are kept per 10 m cell of the map (asked for every tree, lamp and house of every tile built: it was a good part of the time to build a tile). */

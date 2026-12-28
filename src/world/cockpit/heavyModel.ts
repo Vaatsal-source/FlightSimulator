@@ -28,6 +28,8 @@ export const HEAVY_EYE = [-0.3, -1.88, -8.58] as const
 
 let cache: Promise<Object3D | null> | null = null
 
+export const preloadHeavyModel = (): Promise<unknown> => load()
+
 function load(): Promise<Object3D | null> {
   cache ??= new GLTFLoader()
     .loadAsync(`${import.meta.env.BASE_URL}models/aircraft/cockpit-heavy.glb`)

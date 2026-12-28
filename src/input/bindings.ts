@@ -34,7 +34,7 @@ export const BINDING_ACTIONS: readonly BindingAction[] = [
   A('gear', 'Landing gear up / down', 'Systems', 'KeyG'),
   A('speedbrake', 'Speed brake / spoilers (with Shift, one notch in)', 'Systems', 'KeyV'),
   A('drop', 'Drop the load (career missions: water on a fire, supplies)', 'Systems', 'KeyJ'),
-  A('reverse', 'Reverse thrust (hold, on the ground)', 'Systems', 'KeyY'),
+  A('reverse', 'Reverse thrust / back up (hold, on the ground)', 'Systems', 'KeyY'),
   A('brakes', 'Brakes (hold)', 'Ground and carrier', 'KeyB', 'Space'),
   A('parkingBrake', 'Parking brake', 'Ground and carrier', 'KeyK'),
   A('engines', 'Engines: start / shut down', 'Ground and carrier', 'KeyN'),

@@ -1,5 +1,5 @@
-// Builds the gate vehicles of the guided departure from the models in assets-src/ground-vehicles (all CC BY 4.0): the pushback tug (flightmaster177), the
-// catering truck (spot1studios), the fuel truck (Belmihoub). Each is turned so that its front points to -z, thinned, has its textures resized and its
+// Builds the gate vehicles of the guided departure from the models in assets-src/ground-vehicles : the pushback tug (Pilot_WL, CC BY-NC 4.0), the
+// catering truck (spot1studios), the fuel truck (Belmihoub), both CC BY 4.0. Each is turned so that its front points to -z, thinned, has its textures resized and its
 // material made metal-rough, and is written to public/models/props/.
 // Run: node scripts/prepare-ground-vehicles.mjs
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ await MeshoptSimplifier.ready
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
 const ONLY = process.env.ONLY
 const JOBS = [
-  { src: 'airport_tug', out: 'ground-tug', turnDeg: 90, ratio: 0.15, tex: 1024, drop: [] },
+  { src: 'airport_pushback_tug', out: 'ground-tug', turnDeg: 0, ratio: 1, tex: 1024, drop: [] },
   { src: 'airport_catering_truck', out: 'ground-catering', turnDeg: 0, ratio: 1, tex: 1024, drop: [] },
   { src: 'naftal_truck_algeria', out: 'ground-fuel', turnDeg: -90, ratio: 0.1, tex: 1024, drop: [] },
 ]

@@ -29,7 +29,7 @@ export const GAME_MODES: readonly GameModeInfo[] = [
     name: 'Gate Departure',
     tagline: 'Cold and dark at the stand: start up, taxi, take off',
     description:
-      'You are parked at the apron with the engines off and the parking brake set. Start the engines, release the brake, taxi along the green lights to the hold-short line, wait for the tower, line up and take off.',
+      'You are parked at the apron with the engines off and the parking brake set. Start the engines, release the brake, taxi along the yellow lights to the hold-short line, wait for the tower, line up and take off.',
     objectives: [
       'Start the engines, set the take-off flaps, release the parking brake',
       'Taxi to the hold-short line at 15 knots or less and wait for clearance',
@@ -43,7 +43,7 @@ export const GAME_MODES: readonly GameModeInfo[] = [
     name: 'Gate Arrival',
     tagline: 'Land, taxi in, park and unload',
     description:
-      'You are on a 3-degree final approach. Land, vacate the runway at the green lights, taxi to the gate and stop on the line. Set the parking brake, shut the engines down, then connect the jet bridge, open the doors and deplane.',
+      'You are on a 3-degree final approach. Land, vacate the runway at the yellow lights, taxi to the gate and stop on the line. Set the parking brake, shut the engines down, then connect the jet bridge, open the doors and deplane.',
     objectives: [
       'Land and vacate the runway',
       'Taxi to the gate at 15 knots or less and park square on the line',

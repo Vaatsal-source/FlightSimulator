@@ -7,8 +7,9 @@ import { getTelemetry } from '../../state/telemetry'
 import { centrelineLights, LIGHT_HEIGHT, stopBarLights } from './taxiLights'
 
 /**
- * Gate departure: green taxi lights from the stand to the runway, and a red
- * stop bar at the hold-short line. Hidden once the take-off roll starts.
+ * Yellow taxi lights: on a departure from the stand to the runway (with a red stop
+ * bar at the hold-short line, hidden once the take-off roll starts), on an arrival
+ * from the runway exit to the stand, shown from final approach until parked.
  */
 export function TaxiRoute() {
   const route = useGroundStore((s) => s.route)
@@ -18,7 +19,7 @@ export function TaxiRoute() {
     const y = getAirport(route.airportId).elevation + LIGHT_HEIGHT
     const geo = new CircleGeometry(1.1, 12)
     geo.rotateX(-Math.PI / 2)
-    const green = new MeshBasicMaterial({ color: 0x35ff7a, toneMapped: false, fog: false })
+    const yellow = new MeshBasicMaterial({ color: 0xffd21f, toneMapped: false, fog: false })
     const red = new MeshBasicMaterial({ color: 0xff3b30, toneMapped: false, fog: false })
     const line = centrelineLights(route)
     const bar = stopBarLights(route)
@@ -34,14 +35,14 @@ export function TaxiRoute() {
       mesh.instanceMatrix.needsUpdate = true
       return mesh
     }
-    return { geo, green, red, line: make(line, green), bar: make(bar, red) }
+    return { geo, yellow, red, line: make(line, yellow), bar: make(bar, red) }
   }, [route])
 
   useEffect(
     () => () => {
       if (!res) return
       res.geo.dispose()
-      res.green.dispose()
+      res.yellow.dispose()
       res.red.dispose()
       res.line.dispose()
       res.bar.dispose()
@@ -54,7 +55,7 @@ export function TaxiRoute() {
     const g = getTelemetry().ground
     const phase = g?.phase
     const arrival = route?.kind === 'arrival'
-    const show = phase !== undefined && (arrival ? phase === 'vacating' || phase === 'taxiIn' || phase === 'parking' : phase !== 'takeoff' && phase !== 'airborne')
+    const show = phase !== undefined && (arrival ? phase !== 'parked' : phase !== 'takeoff' && phase !== 'airborne')
     res.line.visible = show
     // The stop bar belongs to departures, and goes dark once the tower has cleared the take-off.
     res.bar.visible = show && !arrival && g?.cleared !== true

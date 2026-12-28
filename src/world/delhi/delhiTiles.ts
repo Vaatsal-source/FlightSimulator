@@ -571,12 +571,11 @@ export function buildTile(data: ArrayBuffer, ground: number, mark?: (x0: number,
 }
 
 /**
- * Beyond the edge of the mapped region the city goes on: a tile of plain suburb made up on the spot (the same format as the mapped tiles, so the same
- * builder makes it): blocks of houses and some low offices on a grid of 48 m lots with a street between every few. Always the same for a tile.
+ * Beyond the edge of the mapped region: sparse, irregular villages (not a street grid). Most tiles are empty (fields and forest show there); about a third hold
+ * one hamlet whose houses are scattered round a centre, thinning out with distance, at slightly different angles and sizes, never closer than 14 m to each
+ * other. Same format as the mapped tiles, so the same builder makes it. Always the same for a tile.
  */
 export function proceduralTile(i: number, j: number): ArrayBuffer {
-  const LOT = 48
-  const N = Math.floor(TILE_SIZE / LOT)
   const hash = (n: number): number => {
     let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0
     h ^= h >>> 15
@@ -584,31 +583,41 @@ export function proceduralTile(i: number, j: number): ArrayBuffer {
     h ^= h >>> 13
     return (h >>> 0) / 4294967296
   }
+  const seed = (i * 73856093) ^ (j * 19349663)
   const list: number[][] = []
-  for (let a = 0; a < N; a++) {
-    for (let b = 0; b < N; b++) {
-      if (a % 5 === 4 || b % 5 === 4) continue
-      const r = (k: number): number => hash(((i * 73856093) ^ (j * 19349663)) + a * 1009 + b * 9176 + k * 31)
-      if (r(0) > 0.72) continue
-      const w = 22 + r(1) * 16, d = 22 + r(2) * 16
-      const x0 = a * LOT + (LOT - w) / 2 + (r(3) - 0.5) * 4, z0 = b * LOT + (LOT - d) / 2 + (r(4) - 0.5) * 4
-      const office = r(5) > 0.9
-      const top = office ? 14 + r(6) * 30 : 6 + r(6) * 12
-      list.push([x0, z0, x0 + w, z0 + d, top, office ? 2 : 1, Math.floor(r(7) * 255)])
+  const placed: number[][] = []
+  if (hash(seed + 7) < 0.35) {
+    const cx = TILE_SIZE * (0.25 + hash(seed + 11) * 0.5), cz = TILE_SIZE * (0.25 + hash(seed + 13) * 0.5)
+    const radius = 70 + hash(seed + 17) * 150
+    const base = hash(seed + 19) * Math.PI
+    const n = Math.round(radius / 5)
+    for (let k = 0; k < n * 3 && placed.length < n; k++) {
+      const r = (q: number): number => hash(seed + k * 131 + q * 31)
+      const rr = radius * Math.sqrt(r(0)) * (0.35 + 0.65 * r(1))
+      const ang = r(2) * Math.PI * 2
+      const x = cx + Math.cos(ang) * rr, z = cz + Math.sin(ang) * rr
+      if (x < 12 || z < 12 || x > TILE_SIZE - 12 || z > TILE_SIZE - 12) continue
+      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < 14 + (p[2] + 5))) continue
+      const w = 7 + r(3) * 7, d = 7 + r(4) * 6
+      placed.push([x, z, Math.max(w, d) / 2])
+      const rot = base + (r(5) - 0.5) * 0.9
+      const c = Math.cos(rot), sn = Math.sin(rot)
+      const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([u, v]) => [x + u * c - v * sn, z + u * sn + v * c])
+      list.push([...pts.flat(), 3 + r(6) * 4, 1, Math.floor(r(7) * 255)])
     }
   }
   const buf = new ArrayBuffer(4 + list.length * (8 + 16))
   const v = new DataView(buf)
   v.setUint32(0, list.length, true)
   let o = 4
-  for (const [x0, z0, x1, z1, top, kind, seed] of list) {
+  for (const [ax, az, bx, bz, cx2, cz2, dx2, dz2, top, kind, seed] of list) {
     v.setUint16(o, 4, true)
     v.setUint16(o + 2, Math.round(top * 10), true)
     v.setUint16(o + 4, 0, true)
     v.setUint8(o + 6, kind)
     v.setUint8(o + 7, seed)
     o += 8
-    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
+    for (const [x, z] of [[ax, az], [bx, bz], [cx2, cz2], [dx2, dz2]]) {
       v.setInt16(o, Math.round(x * 10), true)
       v.setInt16(o + 2, Math.round(z * 10), true)
       o += 4

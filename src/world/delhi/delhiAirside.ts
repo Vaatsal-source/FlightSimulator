@@ -1,4 +1,4 @@
-import { VIDP_BRIDGES, VIDP_PARKING, VIDP_TAXI_EDGES, VIDP_TAXI_NODES } from '../../config/delhiTaxi'
+import { VIDP_BRIDGES, VIDP_PARKING, VIDP_TAXI_EDGES, VIDP_TAXI_NODES } from '../../config/cityTaxi'
 
 /**
  * Where the airport's working ground is: near its taxiways, stands and jet bridges. Nothing grows there (no trees on the aprons, beside the runways'

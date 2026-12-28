@@ -24,17 +24,21 @@ import {
   LineBasicMaterial,
   LineSegments,
 } from 'three'
-import { useGameStore } from '../../state/gameStore'
-import { DELHI_GROUND_M } from '../../config/delhiAirport'
+import { useTimeOfDay } from '../../state/clockStore'
+import { DELHI_GROUND_M } from '../../config/cityAirport'
 import { runwayZone } from './airportZone'
 import { nightUniform } from '../terrain/terrainMaterial'
-import { VIDP_BRIDGES } from '../../config/delhiTaxi'
+import { litInside } from './apronLights'
+import { setLoadProbe } from '../../state/loadTracker'
+import { VIDP_BRIDGES } from '../../config/cityTaxi'
 import { TILE_SIZE, TileBuilder, proceduralTile, type UvMesh } from './delhiTiles'
 import { buildGround, LAMP_SCALE, markBox, newOccupancy } from './groundTiles'
 import { footOf, instanceParts, loadParts, type Part } from './kitModels'
 import { createDelhiMaterials } from './delhiMaterials'
 import { TREE_MODELS, type TreeModelData } from '../terrain/treeModelData'
 import { TREE_MODELS_LOW } from '../terrain/treeModelLow'
+import { inBarcelonaTerminal } from '../barcelona/barcelonaFrame'
+import { CITY_DIR, IS_BARCELONA } from '../../config/cityWorld'
 
 /**
  * The real New Delhi round the camera (OpenStreetMap, see scripts/delhi): the buildings with their windows and hipped roofs, the land cover, the roads and
@@ -47,6 +51,8 @@ const skipIn = (key: string) => {
   return (x: number, z: number, kind: number): boolean => {
     const wx = i * TILE_SIZE + x, wz = j * TILE_SIZE + z
     if (!runwayZone(wx, wz)) return false
+    // Barcelona's terminals are the author's models (BarcelonaTerminals): the mapped ones are not built where they stand.
+    if (IS_BARCELONA && inBarcelonaTerminal(wx, wz)) return true
     // Of the public buildings only the terminals stay: the ones at the stands (sheds, hangars and the like are not built).
     return kind !== 4 || !VIDP_BRIDGES.some((b) => Math.hypot(b[2] - wx, b[3] - wz) < 280)
   }
@@ -181,7 +187,14 @@ export function DelhiBuildings() {
   }, [])
 
   useEffect(() => {
-    const base = `${import.meta.env.BASE_URL}delhi/`
+    const base = `${import.meta.env.BASE_URL}${CITY_DIR}/`
+    // For the loading screen: the index, and every tile not yet built.
+    const unprobe = setLoadProbe('city', () => {
+      if (!res.index) return 1
+      let n = 0
+      for (const s of res.slots.values()) if (s.stage !== 'ready') n++
+      return n + (res.slots.size === 0 ? 1 : 0)
+    })
     void fetch(`${base}index.json`)
       .then((r) => r.json() as Promise<Index>)
       .then((ix) => {
@@ -192,6 +205,7 @@ export function DelhiBuildings() {
       })
       .catch(() => undefined)
     return () => {
+      unprobe()
       res.dead = true
       for (const s of res.slots.values()) for (const m of s.meshes) m.geometry.dispose()
       res.slots.clear()
@@ -207,7 +221,7 @@ export function DelhiBuildings() {
   }, [res])
 
   // Night: the lamps glow and the windows of the buildings are lit.
-  const timeOfDay = useGameStore((s) => s.settings.timeOfDay)
+  const timeOfDay = useTimeOfDay()
   useEffect(() => {
     const k = timeOfDay === 'night' ? 1 : timeOfDay === 'evening' ? 0.4 : 0
     res.lampMat.opacity = k
@@ -251,7 +265,7 @@ export function DelhiBuildings() {
         return d * (1 - 0.45 * Math.max(-0.3, cos))
       }
       want.sort((a, b) => prio(a[0], a[1]) - prio(b[0], b[1]))
-      const base = `${import.meta.env.BASE_URL}delhi/`
+      const base = `${import.meta.env.BASE_URL}${CITY_DIR}/`
       for (const [key] of want) {
         if (res.active >= MAX_FETCHES) break
         const slot: Slot = { stage: 'loading', pending: 0, occupancy: newOccupancy(), meshes: [], bMeshes: [], forestMeshes: [], cityMeshes: [], altMeshes: [], kitMeshes: [], low: dist(key) > LOW_FROM }
@@ -381,6 +395,7 @@ export function DelhiBuildings() {
             void loadParts('window-wall').then((parts) => {
               if (res.dead || !res.slots.has(key) || parts.length === 0) return
               const { foot } = footOf(parts)
+              for (const part of parts) for (const mat of [part.material].flat()) litInside(mat)
               // The lounge modules in cells of 100 m, each drawn only within reach of the camera (a terminal is a thousand modules of 6,000 triangles).
               const cells = new Map<string, Matrix4[]>()
               for (const pm of placements) {
@@ -463,7 +478,7 @@ export function DelhiBuildings() {
             const mesh = new Mesh(toGeometry(m, true), mat)
             // The layers of the ground are painted over the terrain in a fixed order (grass, concrete, asphalt, markings) with no depth test among them:
             // they lie only millimetres apart, which the depth buffer cannot tell apart at a low angle and a distance (it showed as flicker).
-            mesh.renderOrder = m === out.pave ? -19.5 : res.mats.grass === mat ? -20 : res.mats.concrete === mat ? -19 : res.mats.asphalt === mat ? -18 : -17
+            mesh.renderOrder = m === out.pave ? (-19.5) : res.mats.grass === mat ? -20 : res.mats.concrete === mat ? (-19) : res.mats.asphalt === mat ? (-18) : -17
             mesh.receiveShadow = true
             mesh.position.set(i * TILE_SIZE, 0, j * TILE_SIZE)
             mesh.matrixAutoUpdate = false

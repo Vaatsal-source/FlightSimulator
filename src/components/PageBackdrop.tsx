@@ -4,6 +4,7 @@ import { useGameStore, type Screen } from '../state/gameStore'
 const BACKDROPS: Partial<Record<Screen, { image: string; at?: string }>> = {
   flyHub: { image: 'hero/gate-night', at: 'center 40%' },
   commercialAirport: { image: 'bg/runway-widebody', at: 'center 62%' },
+  commercialDestination: { image: 'bg/runway-widebody', at: 'center 62%' },
   commercialAircraft: { image: 'bg/apron-jets', at: 'center 40%' },
   modeSelect: { image: 'bg/gate-golden', at: 'center 40%' },
   commercial: { image: 'bg/gate-sunset' },
