@@ -122,6 +122,15 @@ export interface MultiplayerState {
   setRoomPrivate(on: boolean): void
   /** Dogfight: the kills that win a match in a room this pilot creates (0 = no limit). Public rooms have no limit. */
   killLimit: number
+  /** Private room: this pilot is making it (not joining by code), and the G-LOC they make it with. */
+  roomHost: boolean
+  setRoomHost(host: boolean): void
+  hostGloc: boolean
+  setHostGloc(on: boolean): void
+  /** Private dogfight room, as the server says: its owner and whether G-LOC is on for everyone. */
+  roomState: { owner: PlayerId; gloc: boolean } | null
+  setRoomGloc(on: boolean): void
+  giveRoom(id: PlayerId): void
   /** Domination: whole seconds left to get back inside the play zone, or null while the aircraft is inside it. */
   zoneLeft: number | null
   /** Race: where this pilot lines up on the shared runway (0 = the front), and the room's own setup, as the server said it. */
@@ -260,6 +269,7 @@ export function setMultiplayerTransport(factory: SocketFactory | undefined, url?
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 const IDLE = {
+  roomState: null as { owner: PlayerId; gloc: boolean } | null,
   zoneLeft: null as number | null,
   status: 'idle' as MultiplayerStatus,
   myId: null,
@@ -311,6 +321,9 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         if (first) enterMultiplayerFlight()
         return
       }
+      case 'room':
+        set({ roomState: { owner: msg.owner, gloc: msg.gloc } })
+        break
       case 'roster':
         remotePoses.retain(msg.players.map((p) => p.id))
         set({ roster: msg.players })
@@ -454,6 +467,13 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     room: loadRoom(),
     roomPrivate: loadRoom() !== '',
     killLimit: loadKillLimit(),
+    roomState: null,
+    roomHost: true,
+    setRoomHost: (roomHost) => set({ roomHost }),
+    hostGloc: false,
+    setHostGloc: (hostGloc) => set({ hostGloc }),
+    setRoomGloc: (on) => client?.sendGloc(on),
+    giveRoom: (id) => client?.sendOwner(id),
     zoneLeft: null,
     slot: 0,
     raceRoom: null,
@@ -586,7 +606,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       )
       client = c
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit, ...(get().roomHost ? { host: true, gloc: get().hostGloc } : {}) } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {

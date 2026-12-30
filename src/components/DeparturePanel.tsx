@@ -4,6 +4,7 @@ import { hasBoeingCockpit, hasHeavyCockpit } from '../world/cockpit/heavyModel'
 import { FlightCrew } from '../game/flightCrew'
 import { runwayLandedOn } from '../game/runwayLanding'
 import { nearestAirport } from '../game/airportGeometry'
+import { isFighter } from '../config/aircraftCatalog'
 import { useApproach } from '../state/approachStore'
 import { useGameStore } from '../state/gameStore'
 import { keyName, keysFor } from '../input/bindings'
@@ -226,6 +227,8 @@ export function CrewCaption() {
 /** A small button that mutes the crew's voices (and unmutes them). The captions stay. */
 export function CrewMuteButton() {
   const muted = useCrewVoice((s) => s.muted)
+  const fighter = useGameStore((s) => isFighter(s.aircraftId))
+  if (fighter) return null
   return (
     <button
       type="button"

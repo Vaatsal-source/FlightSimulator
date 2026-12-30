@@ -1,3 +1,5 @@
+import { getAirport, HOME_AIRPORT_ID } from '../config/airports'
+import { runwayEnds } from '../game/airportGeometry'
 import { DEFAULT_STRIKE, parseStrikeKey } from '../game/searchDestroy'
 import { takeArrival, useLongHaul } from './longHaulStore'
 import { useGameStore } from './gameStore'
@@ -16,7 +18,12 @@ export function applyPendingDestination(): void {
     const game = useGameStore.getState()
     if (goto === 'modeSelect') game.goToModeSelect()
     else if (goto === 'commercialAirport') game.goToCommercialAirport()
-    else if (goto === 'commercialDestination') game.goToCommercialDestination()
+    else if (goto === 'commercialDestination') {
+      // Chosen as the departure airport on the other map's page: the controller here gives a runway, as for any choice.
+      const ends = runwayEnds(getAirport(HOME_AIRPORT_ID))
+      game.selectAirport(HOME_AIRPORT_ID, ends[Math.floor(Math.random() * ends.length)].designator)
+      game.goToCommercialDestination()
+    }
     else if (goto === 'commercialAircraft') game.goToCommercialAircraft()
     else if (goto === 'longHaulArrival') {
       const a = takeArrival()

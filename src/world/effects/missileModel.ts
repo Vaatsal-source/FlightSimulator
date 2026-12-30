@@ -1,5 +1,5 @@
 /**
- * The missile as drawn in flight: public/models/missile.glb, baked by scripts/prepare-missile.mjs from the "AIM-120 AMRAAM missile" model
+ * The missile as drawn in flight: public/models/weapons/missile.glb, baked by scripts/prepare-missile.mjs from the "AIM-120 AMRAAM missile" model
  * by RickSlash, CC BY 4.0 (one welded mesh with its paint in vertex colours, nose along -Z, 6 m long). Loaded once and shared; the painted fallback in
  * projectileArt.ts shows until it arrives or if it cannot load.
  */
@@ -15,7 +15,7 @@ let cache: Promise<BufferGeometry | null> | null = null
 
 export function loadMissileGeometry(): Promise<BufferGeometry | null> {
   cache ??= new GLTFLoader()
-    .loadAsync(`${import.meta.env.BASE_URL}models/missile.glb`)
+    .loadAsync(`${import.meta.env.BASE_URL}models/weapons/missile.glb`)
     .then((gltf) => {
       let geo: BufferGeometry | null = null
       gltf.scene.traverse((o) => {

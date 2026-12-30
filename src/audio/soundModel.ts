@@ -61,41 +61,6 @@ export interface SoundLevels {
   afterburnerGain: number
 }
 
-/**
- * How the recorded engine sounds (public/audio, see scripts/prepare-audio.mjs) are mixed. One steady engine loop carries the whole range,
- * pitched and levelled by fan speed (a real engine at idle is the same sound, lower and quieter); a cabin take-off roar joins it at the
- * top of the range and with the afterburner, but only once the aircraft is moving. Cutting the throttle plays the recorded wind-down once, the part of it that matches
- * how far the throttle was cut (see spooldownSlice).
- */
-export interface SampleLevels {
-  powerGain: number
-  powerRate: number
-  /** Low-pass cutoff (Hz) of the engine loop: muffled at idle, bright at power. */
-  powerCutoff: number
-  roarGain: number
-  roarRate: number
-}
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a))
-  return t * t * (3 - 2 * t)
-}
-
-export function sampleLevels(f: AudioFrame): SampleLevels {
-  const on = !f.crashed && f.engineRunning && f.engineKind !== 'piston'
-  const n1 = clamp01(f.n1)
-  return {
-    // At ground idle a jet is a quiet, dull whoosh; the loud bright roar belongs to power.
-    powerGain: on ? 0.05 + 0.85 * Math.pow(n1, 2.4) : 0,
-    powerRate: 0.6 + 0.57 * n1,
-    powerCutoff: 500 + 9000 * n1 * n1,
-    // The cabin recording is a take-off roll (wind, tyres and the engine at once): it needs motion. Standing still at full power the
-    // steady engine loop is what is heard.
-    roarGain: on ? (f.afterburner ? 0.7 : 0.45 * smooth(0.78, 1, n1)) * smooth(10, 75, Math.max(f.airspeed, f.groundSpeed)) : 0,
-    roarRate: 0.88 + 0.22 * n1,
-  }
-}
-
 /** Fan speed for a throttle lever position (idle is a quarter of the range). */
 export const fanForThrottle = (throttle: number): number => 0.25 + 0.75 * clamp01(throttle)
 
@@ -162,14 +127,14 @@ export function soundLevels(f: AudioFrame): SoundLevels {
 /** Airborne at least this long before a ground contact counts as a landing. */
 const MIN_AIRBORNE = 1
 
-/**
- * The engine of an aircraft standing or taxiing: the recorded ground sound, heard from the first engine turn until the take-off roll is well under way, when
- * the airborne engine takes over.
- */
-export function groundGain(f: AudioFrame): number {
-  const on = !f.crashed && f.engineRunning && f.engineKind !== 'piston' && f.onGround
-  if (!on) return 0
-  return 0.8 * (1 - smooth(35, 85, Math.max(f.airspeed, f.groundSpeed)))
+/** How loud the recorded jet engine loop is on the ground, and in the air. */
+export const ENGINE_LOOP_GROUND = 0.25
+export const ENGINE_LOOP_AIR = 0.9
+
+/** The engine of a jet: one recorded loop from the finished start, low until take-off (and again after landing), full in the air. */
+export function engineLoopGain(f: AudioFrame): number {
+  if (f.crashed || !f.engineRunning || f.engineKind === 'piston') return 0
+  return f.onGround ? ENGINE_LOOP_GROUND : ENGINE_LOOP_AIR
 }
 
 export class SoundEventDetector {

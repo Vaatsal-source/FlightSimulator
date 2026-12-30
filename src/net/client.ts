@@ -51,6 +51,9 @@ export interface Hello {
   mode?: SkyMode
   /** The race room to join (race skies only): its mode and difficulty. */
   race?: RaceSetup
+  /** This pilot made the private room, and whether with G-LOC on for everyone. */
+  host?: boolean
+  gloc?: boolean
   /** A private room of the sky (its code): only pilots with the same code meet there. */
   room?: string
   /** The runway the pilot starts from (a dogfight keeps two pilots off one runway). */
@@ -121,6 +124,14 @@ export class MultiplayerClient {
     })
   }
 
+  sendGloc(on: boolean): void {
+    this.send({ t: 'gloc', on })
+  }
+
+  sendOwner(id: string): void {
+    this.send({ t: 'owner', id })
+  }
+
   sendFire(): void {
     this.send({ t: 'fire' })
   }
@@ -174,7 +185,7 @@ export class MultiplayerClient {
       const h = this.hello!
       const hello = (token: string | null) => {
         if (this.socket !== s) return
-        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(h.kills !== undefined ? { kills: h.kills } : {}), ...(h.domination ? { domination: true, ...(h.dominationMap ? { dominationMap: h.dominationMap } : {}), ...(h.strike ? { strike: h.strike } : {}) } : {}), ...(h.teams ? { teams: true } : {}), ...(h.teams && h.team ? { team: h.team } : {}), ...(token ? { token } : {}) })
+        this.send({ t: 'hello', v: PROTOCOL_VERSION, name: h.name, aircraftId: h.aircraftId, ...(h.mode ? { mode: h.mode } : {}), ...(h.race ? { race: h.race } : {}), ...(h.room ? { room: h.room } : {}), ...(h.spawn ? { spawn: h.spawn } : {}), ...(h.kills !== undefined ? { kills: h.kills } : {}), ...(h.domination ? { domination: true, ...(h.dominationMap ? { dominationMap: h.dominationMap } : {}), ...(h.strike ? { strike: h.strike } : {}) } : {}), ...(h.teams ? { teams: true } : {}), ...(h.teams && h.team ? { team: h.team } : {}), ...(h.host ? { host: true, gloc: h.gloc === true } : {}), ...(token ? { token } : {}) })
       }
       if (h.getToken) void h.getToken().then(hello, () => hello(null))
       else hello(null)

@@ -43,7 +43,7 @@ export function CombatEffects({ renderState }: { renderState: AircraftRenderStat
     mesh.count = 0
     return { geo, mat, mesh }
   }, [])
-  // The 3D missile model (public/models/missile.glb) replaces the painted stand-in once it has loaded.
+  // The 3D missile model (public/models/weapons/missile.glb) replaces the painted stand-in once it has loaded.
   const model = useMemo(() => ({ ready: false }), [])
   useEffect(() => {
     let live = true

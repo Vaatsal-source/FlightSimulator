@@ -103,7 +103,7 @@ export class SkyHub {
     const mk = (domination: DominationMapId) => new SkyServer({ mode: 'dogfight', domination, verifyToken: verify, tokenRefused, nameReserved })
     this.dominationSkies = { land: mk('land'), sea: mk('sea'), city: mk('city') }
     this.makeStrikeRoom = (domination, strike) => new SkyServer({ mode: 'dogfight', domination, strike, verifyToken: verify, tokenRefused, nameReserved })
-    this.makePrivateRoom = (mode, race, killTarget, teams, domination, strike) => new SkyServer({ mode, ...(strike ? { strike } : {}), ...(race ? { race } : {}), ...(killTarget !== undefined ? { killTarget } : {}), ...(teams ? { teams: true } : {}), ...(domination ? { domination } : {}), verifyToken: verify, tokenRefused, nameReserved })
+    this.makePrivateRoom = (mode, race, killTarget, teams, domination, strike) => new SkyServer({ mode, ...(strike ? { strike } : {}), ...(race ? { race } : {}), ...(killTarget !== undefined ? { killTarget } : {}), ...(teams ? { teams: true } : {}), ...(domination ? { domination } : {}), hosted: true, verifyToken: verify, tokenRefused, nameReserved })
   }
 
   /** The other race rooms (a mode and a difficulty each), made when the first pilot asks for one; the default room is skies.race. */

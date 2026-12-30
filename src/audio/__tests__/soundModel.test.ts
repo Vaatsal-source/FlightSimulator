@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SPOOLDOWN_FULL, SPOOLDOWN_IDLE, SoundEventDetector, sampleLevels, soundLevels, spooldownSlice, type AudioFrame } from '../soundModel'
+import { SPOOLDOWN_FULL, SPOOLDOWN_IDLE, SoundEventDetector, ENGINE_LOOP_AIR, ENGINE_LOOP_GROUND, engineLoopGain, soundLevels, spooldownSlice, type AudioFrame } from '../soundModel'
 
 const DT = 1 / 60
 
@@ -109,34 +109,18 @@ describe('SoundEventDetector', () => {
   })
 })
 
-describe('recorded engine loops', () => {
-  const jet = (o: Partial<AudioFrame>) => sampleLevels(frame({ engineKind: 'afterburningTurbofan', ...o }))
+describe('the recorded engine loop', () => {
+  const jet = (o: Partial<AudioFrame>) => engineLoopGain(frame({ engineKind: 'afterburningTurbofan', engineRunning: true, ...o }))
 
-  it('one steady loop covers idle to full power: quieter and lower at idle, louder and higher at power', () => {
-    const idle = jet({ n1: 0.25 })
-    const full = jet({ n1: 1 })
-    expect(idle.powerGain).toBeGreaterThan(0)
-    // Ground idle is quiet and dull; power is many times louder and brighter.
-    expect(idle.powerGain).toBeLessThan(0.12)
-    expect(full.powerGain).toBeGreaterThan(idle.powerGain * 6)
-    expect(full.powerCutoff).toBeGreaterThan(idle.powerCutoff * 5)
-    expect(full.powerRate).toBeGreaterThan(idle.powerRate)
+  it('is low on the ground and full in the air', () => {
+    expect(jet({ onGround: true })).toBe(ENGINE_LOOP_GROUND)
+    expect(jet({ onGround: false })).toBe(ENGINE_LOOP_AIR)
   })
 
-  it('the take-off roar comes in only at the top of the range and with the afterburner, and only once the aircraft is moving', () => {
-    const rolling = { airspeed: 70, groundSpeed: 70 }
-    expect(jet({ n1: 0.6, ...rolling }).roarGain).toBe(0)
-    expect(jet({ n1: 1, ...rolling }).roarGain).toBeGreaterThan(0.3)
-    expect(jet({ n1: 1, afterburner: true, ...rolling }).roarGain).toBeGreaterThan(jet({ n1: 1, ...rolling }).roarGain)
-    // Standing still at full power, even in afterburner (held on the brakes or the catapult): no roll, no roar.
-    expect(jet({ n1: 1, afterburner: true, airspeed: 0, groundSpeed: 0 }).roarGain).toBe(0)
-    expect(jet({ n1: 1, afterburner: true, airspeed: 30, groundSpeed: 30 }).roarGain).toBeGreaterThan(0)
-  })
-
-  it('are silent for a piston, a stopped engine or a wreck', () => {
-    expect(sampleLevels(frame({ n1: 1 })).powerGain).toBe(0)
-    expect(jet({ n1: 1, engineRunning: false }).powerGain).toBe(0)
-    expect(jet({ n1: 1, crashed: true, afterburner: true }).roarGain).toBe(0)
+  it('is silent for a piston, a stopped engine or a wreck', () => {
+    expect(engineLoopGain(frame({ engineRunning: true }))).toBe(0)
+    expect(jet({ engineRunning: false })).toBe(0)
+    expect(jet({ crashed: true })).toBe(0)
   })
 
   it('an engine shut down on the ground sounds the spool-down once', () => {

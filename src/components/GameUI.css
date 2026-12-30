@@ -366,7 +366,7 @@ kbd {
 }
 
 /* ---- Autopilot panel ---- */
-.ap-panel { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: max(520px, calc(100vw - 800px)); padding: 6px 12px; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; white-space: nowrap; border-radius: 8px; background: rgba(10, 16, 24, 0.78); color: #e8eef5; font-size: 13px; z-index: 30; pointer-events: auto; }
+.ap-panel { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: max(520px, calc(100vw - 800px)); padding: 6px 12px; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; white-space: nowrap; border-radius: 8px; background: rgba(10, 16, 24, 0.78); color: #e8eef5; font-size: 13px; z-index: 15; pointer-events: auto; }
 .game-ui:has(.instrument-panel) .ap-panel { bottom: 176px; }
 /* The long-haul bar sits above the autopilot's, which may wrap to two lines. */
 .game-ui:has(.ap-panel) .longhaul-panel { bottom: 84px; }
@@ -664,3 +664,13 @@ h1, h2, h3, .fly-title, .mm-title, .mm-tag, .mm-subtitle, .fly-sub, .fly-go, .fl
 .credits-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px 22px; }
 .credits-list li { display: grid; gap: 5px; padding: 16px 20px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
 .credits-list a { color: #8fc4ff; }
+
+/* A fighter pilot's g effects: over the instruments, under the menus. */
+.g-effects, .g-effects > div {
+  position: absolute;
+  z-index: 16;
+  inset: 0;
+  pointer-events: none;
+}
+.g-effects > div { display: none; }
+.hud-row .g-warn { color: var(--danger, #ff5a4f); font-weight: 800; }

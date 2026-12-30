@@ -7,7 +7,7 @@
 import { useGameStore } from '../state/gameStore'
 import { fxBus } from '../state/fxBus'
 import { getAudioContext } from './context'
-import { SoundEventDetector, groundGain, sampleLevels, soundLevels, type AudioFrame, type SoundEvent } from './soundModel'
+import { SoundEventDetector, engineLoopGain, soundLevels, type AudioFrame, type SoundEvent } from './soundModel'
 
 interface Loop {
   src: AudioBufferSourceNode
@@ -32,10 +32,10 @@ interface Graph {
   roarGain: GainNode
   afterburnerGain: GainNode
   rainGain: GainNode
-  /** Recorded engine loops (public/audio): null until loaded, and they stay null if the files are absent (the synthesised sound is used). */
-  power: Loop | null
-  /** The engine on the ground (standing and taxiing), a loop. */
-  ground: Loop | null
+  /** The recorded jet engine, running (a loop). */
+  engine: Loop | null
+  /** Over everything: open normally, closed down when the pilot blacks out. */
+  muffle: BiquadFilterNode
   /** Recorded one-shots. */
   start: AudioBuffer | null
   startFighter: AudioBuffer | null
@@ -70,7 +70,10 @@ function loopNoise(ctx: AudioContext, noise: AudioBuffer, sources: AudioSchedule
 function build(ctx: AudioContext): Graph {
   const master = ctx.createGain()
   master.gain.value = 0
-  master.connect(ctx.destination)
+  const muffle = ctx.createBiquadFilter()
+  muffle.type = 'lowpass'
+  muffle.frequency.value = 20000
+  master.connect(muffle).connect(ctx.destination)
   const sources: AudioScheduledSourceNode[] = []
   const noise = makeNoise(ctx)
 
@@ -172,8 +175,8 @@ function build(ctx: AudioContext): Graph {
     roarGain,
     afterburnerGain,
     rainGain,
-    power: null,
-    ground: null,
+    engine: null,
+    muffle,
     start: null,
     startFighter: null,
     gear: null,
@@ -225,14 +228,11 @@ function startLoop(g: Graph, buffer: AudioBuffer, filtered = false, from = 0, to
  * spin-down that sounds like a shutdown rather than an engine that stays on, and the taxi recording has a break at 1:29.
  */
 const SAMPLE = {
-  /** The jet in the air: a steady loop of the engine, pitched and levelled by fan speed. */
-  air: 'freesound_community-jet-engine-6753',
-  /** On the ground, standing, taxiing and waiting to take off: the loop stops before the break at 1:29. */
-  ground: 'freesound_community-plane-taxing-59330',
-  groundLoop: [2, 88],
   /** The airliner's engine start: its spin-down (the last 25 s of the file) is cut. */
   start: 'derrickmckinnon-jet-engine-starting-303626',
   startPlay: [0, 44],
+  /** The same recording's steady stretch, looped as the running engine (taxi and flight). */
+  engineLoop: [23, 49],
   /** The fighter's start has a sound of its own; its last seconds (the engine winding down) are cut. */
   startFighter: 'freesound_community-f16-fighter-jet-start-upaif-14690',
   startFighterPlay: [0, 40],
@@ -244,11 +244,11 @@ const SAMPLE = {
 } as const
 
 function loadSamples(g: Graph): void {
-  void loadBuffer(g.ctx, SAMPLE.air)
-    .then((b) => b ?? loadBuffer(g.ctx, 'jet-power'))
-    .then((b) => b && (g.power = startLoop(g, b, true, 0.3, b.duration - 0.3)))
-  void loadBuffer(g.ctx, SAMPLE.ground).then((b) => b && (g.ground = startLoop(g, b, false, SAMPLE.groundLoop[0], Math.min(b.duration, SAMPLE.groundLoop[1]))))
-  void loadBuffer(g.ctx, SAMPLE.start).then((b) => (g.start = b))
+  void loadBuffer(g.ctx, SAMPLE.start).then((b) => {
+    if (!b) return
+    g.start = b
+    g.engine = startLoop(g, b, false, SAMPLE.engineLoop[0], Math.min(b.duration, SAMPLE.engineLoop[1]))
+  })
   void loadBuffer(g.ctx, SAMPLE.startFighter).then((b) => (g.startFighter = b))
   void loadBuffer(g.ctx, SAMPLE.gear).then((b) => (g.gear = b))
   void loadBuffer(g.ctx, SAMPLE.down).then((b) => (g.down = b))
@@ -419,7 +419,7 @@ export class FlightAudio {
     // roar, afterburner and tyre rumble are for the piston aircraft, which have no recordings.
     const jet = frame.engineKind !== 'piston'
 
-    g.master.gain.setTargetAtTime(frame.frozen ? 0 : this.volume, t, 0.08)
+    g.master.gain.setTargetAtTime(frame.frozen ? 0 : this.volume * (1 - 0.85 * fxBus.g.muffle), t, 0.08)
     g.engineOscs[0].frequency.setTargetAtTime(lv.engineFreq, t, SMOOTH)
     g.engineOscs[1].frequency.setTargetAtTime(lv.engineFreq * 2.01, t, SMOOTH)
     g.engineOscs[2].frequency.setTargetAtTime(lv.engineFreq / 2, t, SMOOTH)
@@ -432,19 +432,12 @@ export class FlightAudio {
     g.hornGain.gain.setTargetAtTime(lv.hornOn ? 0.06 : 0, t, 0.02)
     g.whineOsc.frequency.setTargetAtTime(lv.whineFreq, t, 0.15)
     // With the recorded engine loaded, the synthesised jet steps back (a trace of the whine stays); the piston trainer keeps its own.
-    const recorded = g.power !== null
-    const sm = sampleLevels(frame)
+    const recorded = g.engine !== null
     // From the cockpit the engines are heard through the cabin and the glass: a good deal fainter than from outside.
     const inside = useGameStore.getState().cameraMode === 'cockpit' ? 0.12 : 1
-    const live = (frame.frozen ? 0 : 1) * inside
-    if (g.ground) g.ground.gain.gain.setTargetAtTime(groundGain(frame) * live, t, 0.5)
-    if (g.power) {
-      // On the ground the ground recording carries the engine; the airborne loop joins as the aircraft speeds up and takes over in the air.
-      const airMix = frame.onGround && g.ground ? 0.2 + 0.8 * Math.min(1, Math.max(frame.airspeed, frame.groundSpeed) / 70) : 1
-      g.power.src.playbackRate.setTargetAtTime(sm.powerRate, t, 0.2)
-      g.power.gain.gain.setTargetAtTime(sm.powerGain * airMix * live, t, 0.25)
-      g.power.filter?.frequency.setTargetAtTime(sm.powerCutoff, t, 0.25)
-    }
+    if (g.engine) g.engine.gain.gain.setTargetAtTime(engineLoopGain(frame) * (frame.frozen ? 0 : 1) * inside, t, 0.8)
+    // Blacking out, the ears go too: everything is muffled and almost gone.
+    g.muffle.frequency.setTargetAtTime(20000 * Math.pow(0.012, fxBus.g.muffle), t, 0.2)
     g.whineGain.gain.setTargetAtTime(jet ? 0 : lv.whineGain * (recorded ? 0.3 : 1), t, 0.15)
     g.roarGain.gain.setTargetAtTime(jet ? 0 : lv.roarGain * (recorded ? 0.15 : 1), t, 0.2)
     g.afterburnerGain.gain.setTargetAtTime(jet ? 0 : lv.afterburnerGain, t, lv.afterburnerGain > 0 ? 0.08 : 0.4)

@@ -4,6 +4,8 @@
  * Owned by the orchestrator.
  */
 
+import { glocRule } from '../state/glocRule'
+import { controlAuthority, gEffects, newGState, stepG } from '../game/gloc'
 import { AutopilotController } from '../autopilot/Autopilot'
 import { AutoTakeoff } from '../autopilot/autoTakeoff'
 import { useCareerStore } from '../career/careerStore'
@@ -14,7 +16,7 @@ import { FlightRecorder } from '../career/recorder'
 import { useGameStore } from '../state/gameStore'
 import { LandingAssist } from '../autopilot/landingAssist'
 import { Navigator } from '../autopilot/navigator'
-import { getAircraft } from '../config/aircraftCatalog'
+import { getAircraft, isFighter } from '../config/aircraftCatalog'
 import { AP_MIN_HEIGHT } from '../autopilot/tuning'
 import type { AutopilotTargets, TargetField } from '../autopilot/types'
 import { getAircraftConfig } from '../config/aircraft'
@@ -105,6 +107,9 @@ export interface FlightSessionOptions {
 }
 
 export class FlightSession {
+  private g = newGState()
+  private gStick = { pitch: 0, roll: 0, yaw: 0 }
+  private gThrottle = 0
   /**
    * Stable sampler handed to the physics. It forwards to the sampler of the
    * currently drawn mesh, which setTerrain() swaps when the quality changes.
@@ -349,6 +354,7 @@ export class FlightSession {
     this.zoneOutFor = 0
     useBalloonStore.setState({ list: [] })
     this.airborneFor = 0
+    this.clearGLoad()
     this.deckFlying = false
     this.deckLanded = false
     this.deckStopFor = null
@@ -1140,8 +1146,38 @@ export class FlightSession {
     }
   }
 
+  /** The fighter pilot under g (the G-LOC setting): what they see and hear, and how much of their input still reaches the controls. */
+  private applyGLoad(controls: ControlInputs, dt: number): void {
+    const state = this.physics.state
+    if (!glocRule().on || !isFighter(this.aircraftId) || state.crashed) {
+      if (this.g.strain > 0 || this.g.red > 0 || this.g.phase !== 'awake') this.clearGLoad()
+      return
+    }
+    stepG(this.g, state.gForce, dt)
+    gEffects(this.g, fxBus.g)
+    const k = controlAuthority(this.g)
+    if (k >= 1) {
+      this.gThrottle = controls.throttle
+      return
+    }
+    // Slack on the stick, the throttle where it was left; coming round, the inputs arrive weak and late.
+    const lag = 1 - Math.exp(-dt / (0.1 + 1.2 * (1 - k)))
+    for (const axis of ['pitch', 'roll', 'yaw'] as const) {
+      this.gStick[axis] += (controls[axis] * k - this.gStick[axis]) * lag
+      controls[axis] = this.gStick[axis]
+    }
+    controls.throttle = this.gThrottle + (controls.throttle - this.gThrottle) * k
+  }
+
+  private clearGLoad(): void {
+    this.g = newGState()
+    this.gStick = { pitch: 0, roll: 0, yaw: 0 }
+    Object.assign(fxBus.g, { grey: 0, tunnel: 0, black: 0, red: 0, blur: 0, muffle: 0 })
+  }
+
   private readonly stepOnce = (dt: number): void => {
     const controls = this.keyboard.update(dt)
+    this.applyGLoad(controls, dt)
     if (this.launchArmed) {
       // It leaves the ground only at the end of the deck: until the last 8 m the stick stays as the pilot has it, then the nose is brought up.
       const st = this.physics.state

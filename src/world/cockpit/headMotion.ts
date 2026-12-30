@@ -23,7 +23,7 @@ const SPRING_K = 90
 const SPRING_C = 2 * Math.sqrt(SPRING_K) * 0.45
 /** Head turns with this time constant (s). */
 const LOOK_TAU = 0.09
-export const LOOK_YAW_LIMIT = (140 * Math.PI) / 180
+export const LOOK_YAW_LIMIT = (90 * Math.PI) / 180
 export const LOOK_PITCH_MIN = (-35 * Math.PI) / 180
 export const LOOK_PITCH_MAX = (65 * Math.PI) / 180
 

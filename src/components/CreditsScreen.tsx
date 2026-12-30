@@ -45,6 +45,7 @@ const SECTIONS: Section[] = [
       { what: 'Fuel truck (gate departure)', by: 'Belmihoub', licence: CC_BY, link: CC_BY_URL, note: 'Thinned; textures resized.' },
       { what: 'A320 Cockpit 2 (the flight deck of every airliner)', by: 'davidmarton1987', licence: CC_BY, link: 'https://sketchfab.com/3d-models/a320-cockpit-2-5fb0c671a91042c1a9d8f2cf3e2df021', note: 'Only the flight deck is used; textures resized.' },
       { what: 'JAS 39A Gripen cockpit (the flight deck of every fighter)', by: 'ngkoret', licence: CC_BY, link: 'https://sketchfab.com/3d-models/saab-jas-39a-gripen-detailed-cockpit-f4646ccf489341c28c4118de38feface', note: 'Only the flight deck is used; textures resized for the web.' },
+      { what: 'Fighter pilot in the cockpit ("Tantalus Pilot")', by: 'tegnemaskin', licence: CC_BY, link: 'https://sketchfab.com/3d-models/tantalus-pilot-rigged-7c02e58adc654904a686095dee29c362', note: 'Head removed, suit dyed green, textures resized for the web.' },
       { what: 'C-17A Globemaster III cockpit (the flight deck of the C-17, C-130, C-5 and Il-76)', by: 'VTX', licence: 'CC BY-NC-SA 4.0', link: 'https://sketchfab.com/3d-models/c-17a-globemaster-iii-cockpit-b89765a71c334eaab52c52b708d0c295', note: 'Only the flight deck is used; textures resized for the web. Non-commercial, share-alike.' },
       { what: 'C-130', by: 'mgg8', licence: 'CC0' },
       { what: 'C-5 Galaxy', by: 'AC1MX', licence: CC_BY, link: CC_BY_URL },

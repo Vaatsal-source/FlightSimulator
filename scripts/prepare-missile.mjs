@@ -1,4 +1,4 @@
-// Builds public/models/missile.glb, the in-flight missile, from the Sketchfab download "AIM-120 AMRAAM missile" (CC BY 4.0, by RickSlash)
+// Builds public/models/weapons/missile.glb, the in-flight missile, from the Sketchfab download "AIM-120 AMRAAM missile" (CC BY 4.0, by RickSlash)
 // kept in assets-src/replacements/missile.glb. The textures are baked into vertex colours, all parts become one welded mesh, laid
 // nose along -Z, centred and scaled to LENGTH metres.
 // Run: node scripts/prepare-missile.mjs
@@ -10,7 +10,7 @@ import { MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
 
 const SRC = 'assets-src/replacements/missile.glb'
-const OUT = 'public/models/missile.glb'
+const OUT = 'public/models/weapons/missile.glb'
 const LENGTH = 6
 const TRIS = 4000
 
@@ -110,6 +110,6 @@ await MeshoptSimplifier.ready
 await out.transform(weld({ tolerance: 0.0005 }), simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, TRIS / (idx.length / 3)), error: 0.01, lockBorder: false }))
 await io.write(OUT, out)
 const x = root.getAsset().extras ?? {}
-fs.writeFileSync('public/models/missile-LICENSE.txt', `This work is based on "${x.title}" (${x.source}) by ${x.author}, licensed under ${x.license}.\n`)
+fs.writeFileSync('public/models/weapons/missile-LICENSE.txt', `This work is based on "${x.title}" (${x.source}) by ${x.author}, licensed under ${x.license}.\n`)
 const q = out.getRoot().listMeshes()[0].listPrimitives()[0]
 console.log('nose at low end of axis', 'xyz'[a], noseAtLow, 'tris', q.getIndices().getCount() / 3, 'bytes', fs.statSync(OUT).size, 'size', size.map((v) => (v * s).toFixed(2)))

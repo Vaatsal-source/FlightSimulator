@@ -18,7 +18,7 @@ import {
   PROTOCOL_VERSION,
   SERVER_TICK_HZ,
   SPAWN_GRACE_S,
-  DOGFIGHT_RESPAWN_GRACE_S,
+  DOGFIGHT_RESPAWN_GRACE_S, TAKEOFF_GRACE_S,
   RESPAWN_LOCK_PAUSE_S,
   type ErrorCode,
   type GradeKind,
@@ -80,6 +80,8 @@ export interface SkyServerOptions {
   domination?: DominationMapId
   /** Search and Destroy (on the Domination map): hit the marked targets on the ground; the setup is the match's difficulty and length. */
   strike?: StrikeSetup
+  /** A private dogfight room: one pilot owns it and decides G-LOC for all. */
+  hosted?: boolean
   /** Dogfight: kills that win a match (0 = no limit, a running leaderboard only). Default: DOGFIGHT_KILL_TARGET. */
   killTarget?: number
   /** A race sky's mode (timed or ranked) and difficulty. */
@@ -136,6 +138,10 @@ interface Player {
   tickPos: Vec3 | null
   /** Collision immunity ends at this time (ms). */
   graceUntil: number
+  /** Dogfight: the take-off protection of this life has been given. */
+  liftGraceUsed: boolean
+  /** Said it made the room (and how it wanted G-LOC). */
+  host: { gloc: boolean } | null
   /** Locking on others waits until this time (ms): the short spawn pause, not the long respawn protection. */
   lockOkAt: number
   /** Teleport penalty: no collisions, no airborne time and no grades until this time (ms). */
@@ -242,9 +248,15 @@ export class SkyServer {
   private matchWinner: string | null = null
   private matchOverAt = 0
   private locksResumeAt = 0
+  private readonly hosted: boolean
+  private ownerId: string | null = null
+  /** The owner is (or was chosen by) the pilot who made the room, so a later claim does not take it. */
+  private ownerSettled = false
+  private gloc = false
 
   constructor(opts: SkyServerOptions = {}) {
     this.mode = opts.mode ?? 'free'
+    this.hosted = opts.hosted === true && this.mode === 'dogfight'
     this.raceSetup = normaliseRaceSetup(opts.race ?? DEFAULT_RACE_SETUP) ?? normaliseRaceSetup(DEFAULT_RACE_SETUP)!
     this.domination = opts.domination ?? null
     this.strike = this.domination ? (opts.strike ?? null) : null
@@ -282,6 +294,8 @@ export class SkyServer {
       poseAt: 0,
       tickPos: null,
       graceUntil: 0,
+      liftGraceUsed: false,
+      host: null,
       lockOkAt: 0,
       suspectUntil: 0,
       runwayKey: null,
@@ -413,7 +427,21 @@ export class SkyServer {
           const count = (t: Team) => this.players.filter((o) => o.joined && o.team === t).length
           p.team = msg.team ?? (count('red') <= count('blue') ? 'red' : 'blue')
         }
+        p.host = msg.host ? { gloc: msg.gloc === true } : null
         this.enter(p, name, msg.aircraftId, now)
+        return
+      }
+      case 'gloc': {
+        if (!this.hosted || !p.joined || p.id !== this.ownerId) return
+        this.gloc = msg.on
+        this.sendRoom()
+        return
+      }
+      case 'owner': {
+        if (!this.hosted || !p.joined || p.id !== this.ownerId || !this.players.some((o) => o.id === msg.id)) return
+        this.ownerId = msg.id
+        this.ownerSettled = true
+        this.sendRoom()
         return
       }
       case 'fire': {
@@ -484,6 +512,7 @@ export class SkyServer {
         }
         p.awaitingRespawn = false
         p.crashCounted = false
+        p.liftGraceUsed = false
         p.pose = null
         p.legSeconds = 0
         p.liftoff = null
@@ -507,6 +536,10 @@ export class SkyServer {
       p.liftoff = attitude(next.q)
       p.legSeconds = 0
       p.takeoffCredited = false
+      if (this.mode === 'dogfight' && !p.liftGraceUsed) {
+        p.liftGraceUsed = true
+        p.graceUntil = Math.max(p.graceUntil, this.now() + TAKEOFF_GRACE_S * 1000)
+      }
     } else if (!prev.onGround && next.onGround) {
       // The last airborne pose: its sink rate and bank are the touchdown's.
       if (p.legSeconds >= LANDING_MIN_LEG_S) this.award(p, 'landing', gradeLanding(-prev.v.y, attitude(prev.q).bankDeg))
@@ -530,7 +563,7 @@ export class SkyServer {
   }
 
   private enter(p: Player, name: string, aircraftId: AircraftId, now: number): void {
-    Object.assign(p, { joined: true, name, aircraftId, pose: null, graceUntil: now + SPAWN_GRACE_S * 1000, lockOkAt: now + SPAWN_GRACE_S * 1000, ready: false, sitOut: this.mode === 'race' && this.racePhase === 'racing' })
+    Object.assign(p, { joined: true, name, aircraftId, pose: null, graceUntil: now + SPAWN_GRACE_S * 1000, lockOkAt: now + SPAWN_GRACE_S * 1000, ready: false, sitOut: this.mode === 'race' && this.racePhase === 'racing', liftGraceUsed: false })
     p.seconds = 0
     p.multiplier = BASE_MULTIPLIER
     p.resets = 0
@@ -541,6 +574,21 @@ export class SkyServer {
     this.sendRoster()
     this.sendLeaderboard()
     if (this.mode === 'race') this.sendRace(now)
+    if (this.hosted) {
+      // The room's maker owns it; until they are here, whoever came first.
+      if (this.ownerId === null || (p.host && !this.ownerSettled)) {
+        this.ownerId = p.id
+        if (p.host) {
+          this.ownerSettled = true
+          this.gloc = p.host.gloc
+        }
+      }
+      this.sendRoom()
+    }
+  }
+
+  private sendRoom(): void {
+    if (this.ownerId) this.broadcast({ t: 'room', owner: this.ownerId, gloc: this.gloc })
   }
 
   private leave(p: Player): void {
@@ -548,6 +596,12 @@ export class SkyServer {
     p.joined = false
     this.weapons.remove(p.id)
     this.players = this.players.filter((x) => x !== p)
+    if (this.hosted && this.ownerId === p.id) {
+      // The room passes to whoever has been in it longest; an emptied room is a fresh one.
+      this.ownerId = this.players[0]?.id ?? null
+      this.ownerSettled = this.ownerId !== null
+      this.sendRoom()
+    }
     this.sendRoster()
     this.sendLeaderboard()
     if (this.mode === 'race') this.sendRace(this.now())
@@ -956,6 +1010,7 @@ export class SkyServer {
         p.kills = 0
         p.deaths = 0
         p.health = 100
+        p.liftGraceUsed = false
       }
       this.teamKills = { red: 0, blue: 0 }
       this.matchWinnerTeam = null

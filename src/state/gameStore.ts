@@ -28,6 +28,8 @@ export interface Settings {
   quality: Quality
   /** Off removes the sun's shadows (aircraft, buildings, trees) for more frames per second. The low quality level has none either way. */
   shadows: boolean
+  /** Fighters only: the pilot greys out, blacks out or reds out under hard g (game/gloc.ts). */
+  gloc: boolean
   units: Units
   /** When true, Up/W pulls the nose up instead of pushing it down. */
   invertPitch: boolean
@@ -59,6 +61,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   quality: 'medium',
   shadows: true,
+  gloc: false,
   units: 'imperial',
   invertPitch: false,
   showHud: true,
@@ -203,6 +206,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   return {
     quality: oneOf(r.quality, QUALITY_LEVELS, d.quality),
     shadows: bool(r.shadows, d.shadows),
+    gloc: bool(r.gloc, d.gloc),
     units: oneOf(r.units, UNITS, d.units),
     invertPitch: bool(r.invertPitch, d.invertPitch),
     showHud: bool(r.showHud, d.showHud),

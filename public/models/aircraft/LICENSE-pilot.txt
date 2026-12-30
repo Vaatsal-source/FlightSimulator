@@ -1,0 +1,1 @@
+This work is based on "Tantalus Pilot (rigged)" (https://sketchfab.com/3d-models/tantalus-pilot-rigged-7c02e58adc654904a686095dee29c362) by tegnemaskin, licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Changes: head removed, suit dyed green, textures resized.

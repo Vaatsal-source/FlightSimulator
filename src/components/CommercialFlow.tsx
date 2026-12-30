@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { getAircraft, runwayNeeded } from '../config/aircraftCatalog'
 import { AIRPORTS, AIRPORT_CLASS_LABEL, getAirport } from '../config/airports'
 import { longestRunway, runwayEnds } from '../game/airportGeometry'
@@ -61,11 +62,17 @@ export function CommercialAirport() {
   const units = useGameStore((s) => s.settings.units)
   const airports = AIRPORTS.filter((a) => a.class !== 'carrier' && a.class !== 'seaport')
 
-  // The other city's airport is another map: choosing it reloads the game there (the pilot's settings and career carry over).
+  // The other city's airport is another map, which takes a reload of the page: so choosing it only marks it, and the game moves there
+  // (once) when the pilot goes on.
+  const [awayId, setAwayId] = useState<string | null>(null)
   const here = CITY_AIRPORTS.find((a) => airports.some((x) => x.id === a.id))
   const elsewhere = here ? CITY_AIRPORTS.filter((a) => a.id !== here.id) : []
 
+  const away = elsewhere.find((a) => a.id === awayId)
+  const local = airports.some((a) => a.id === airportId)
+
   const choose = (id: string) => {
+    setAwayId(null)
     useLongHaul.getState().choose(null)
     const ends = runwayEnds(getAirport(id))
     const end = ends[Math.floor(Math.random() * ends.length)]
@@ -79,7 +86,7 @@ export function CommercialAirport() {
       <StepBar at="commercialAirport" />
       <div className="airport-cards" role="radiogroup" aria-label="Airport">
         {airports.map((a) => (
-          <button key={a.id} type="button" role="radio" aria-checked={a.id === airportId} aria-label={`${a.code} ${a.name}`} className="airport-card" onClick={() => choose(a.id)}>
+          <button key={a.id} type="button" role="radio" aria-checked={!away && a.id === airportId} aria-label={`${a.code} ${a.name}`} className="airport-card" onClick={() => choose(a.id)}>
             <span className="airport-code">{a.code}</span>
             <b>{a.name}</b>
             <span className="meta">
@@ -89,17 +96,19 @@ export function CommercialAirport() {
         ))}
         {here &&
           elsewhere.map((a) => (
-            <button key={a.id} type="button" className="airport-card" aria-label={`${a.code} ${a.name}, ${a.country}`} onClick={() => switchWorld(a.world, 'commercialAirport')}>
+            <button key={a.id} type="button" role="radio" aria-checked={a.id === awayId} className="airport-card" aria-label={`${a.code} ${a.name}, ${a.country}`} onClick={() => setAwayId(a.id)}>
               <span className="airport-code">{a.code}</span>
               <b>{a.name}</b>
               <span className="meta">
-                {a.country} · another map, {formatKm(greatCircleM(here, a))} away · opens the {a.world === 'barcelona' ? 'Barcelona' : 'Delhi'} map
+                {a.country} · another map, {formatKm(greatCircleM(here, a))} away
               </span>
             </button>
           ))}
       </div>
       <div className="step-actions">
-        {runwayEnd && airports.some((a) => a.id === airportId) ? (
+        {away ? (
+          <p className="fly-sub">The {away.world === 'barcelona' ? 'Barcelona' : 'Delhi'} map loads when you go on, and its controller gives you a runway.</p>
+        ) : runwayEnd && local ? (
           <div className="atc-box" role="status">
             <small>Air traffic control</small>
             <span>{runwayCall(airportId, runwayEnd)}</span>
@@ -109,7 +118,7 @@ export function CommercialAirport() {
         )}
       </div>
       <div className="step-actions">
-        <button type="button" className="btn primary" disabled={!runwayEnd || !airports.some((a) => a.id === airportId)} onClick={goNext}>
+        <button type="button" className="btn primary" disabled={!away && (!runwayEnd || !local)} onClick={() => (away ? switchWorld(away.world, 'commercialDestination') : goNext())}>
           Choose the destination
         </button>
       </div>

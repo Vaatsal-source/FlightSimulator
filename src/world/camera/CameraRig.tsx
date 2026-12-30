@@ -31,7 +31,7 @@ const ORBIT_MAX_K = 2.2
 const ORBIT_START_K = 1.2
 const FAR_PLANE = 60000
 /** The view widens with speed (degrees at full speed), which is most of what makes a fast aircraft feel fast. */
-const SPEED_FOV: Record<CameraMode, number> = { chase: 6, cockpit: 9, free: 0, engine: 0, wing: 0 }
+const SPEED_FOV: Record<CameraMode, number> = { chase: 6, cockpit: 4, free: 0, engine: 0, wing: 0 }
 const SPEED_FOV_FROM = 70
 const SPEED_FOV_TO = 330
 
@@ -58,6 +58,9 @@ interface RigState {
   viewPitch: number
   teleportId: number
   aircraftId: AircraftId | null
+  /** Smoothed forward acceleration (m/s²) and the speed it is measured from. */
+  surge: number
+  lastSpeed: number
   mode: CameraMode | null
   offset: Vector3
   lookOffset: Vector3
@@ -110,7 +113,7 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     yaw: 0,
     pitch: 0.25,
     dist: 25,
-    fovKick: 0,
+    fovKick: 0, surge: 0, lastSpeed: 0,
     crashAge: 0,
     crashDirection: new Vector3(0, 0, -1),
     crashSeen: fxBus.crash.id,
@@ -217,13 +220,16 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     // Projection settings. The near plane scales with the aircraft so a 67 m
     // airliner keeps depth precision at 100 m while the cockpit stays tight.
     const sp = rs.crashed ? 0 : Math.max(0, Math.min(1, (rs.airspeed - SPEED_FOV_FROM) / (SPEED_FOV_TO - SPEED_FOV_FROM)))
-    r.fovKick += (SPEED_FOV[mode] * sp * sp * (3 - 2 * sp) - r.fovKick) * (1 - Math.exp(-2.2 * dt))
+    const kick = SPEED_FOV[mode] * sp * sp * (3 - 2 * sp)
+    // Narrowing is slow too: a quick one reads as the pilot lunging at the panel.
+    r.fovKick += (kick - r.fovKick) * (1 - Math.exp(-(kick > r.fovKick ? 2.2 : 0.35) * dt))
     if (flyby.advance(dt, rs.frozen || rs.crashed || rs.teleportId !== r.teleportId)) {
       playFlyby(useGameStore.getState().settings.masterVolume * flyby.volume, flyby.pan)
     }
     const pass = mode === 'free' ? 0 : flyby.strength
     const fov = FOV[mode] + r.fovKick + pass * (mode === 'cockpit' ? 2 : 3.5)
-    const near = mode === 'cockpit' ? 0.15 : Math.min(1, Math.max(0.2, length * 0.012))
+    // The seat's headrest and straps come within a few centimetres of the eye: anything further out cuts them open as the head turns.
+    const near = mode === 'cockpit' ? 0.02 : Math.min(1, Math.max(0.2, length * 0.012))
     if (camera.fov !== fov || camera.near !== near || camera.far !== FAR_PLANE) {
       camera.fov = fov
       camera.near = near
@@ -244,6 +250,15 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
     r.aircraftId = rs.aircraftId
 
     if (snap) r.shake = 0
+    // Acceleration along the flight path, smoothed: the eye trails back while speeding up and settles where it was once that stops.
+    const speed = Math.hypot(rs.velocity.x, rs.velocity.y, rs.velocity.z)
+    if (snap || rs.crashed) r.surge = 0
+    else if (!rs.frozen && dt > 0) {
+      const push = Math.max(0, Math.min(9, (speed - r.lastSpeed) / dt))
+      // Coming back is slow, so the speed lost in a hard turn does not throw the view forward.
+      r.surge += (push - r.surge) * (1 - Math.exp(-(push > r.surge ? 2.5 : 0.7) * dt))
+    }
+    r.lastSpeed = speed
     if (!rs.crashed) r.crashAge = 0
     if (rs.crashed && mode !== 'free') {
       // Keep the horizon steady while the wreck rolls. Move off the smoke trail
@@ -285,7 +300,8 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
         lookPitch: r.lookPitch,
       })
       const e = info.geometry.eyePoint
-      _eye.set(e.x, e.y + r.head.y, e.z).applyQuaternion(_q)
+      // Pressed back into the seat as the aircraft gathers speed. Only a little: the pilot is strapped in.
+      _eye.set(e.x, e.y + r.head.y, e.z + Math.min(0.045, r.surge * 0.006)).applyQuaternion(_q)
       camera.position.set(p.x + _eye.x, p.y + _eye.y, p.z + _eye.z)
       // Looking right is a turn about -Y in the body frame.
       _headEuler.set(r.head.pitch, -r.head.yaw, 0)
@@ -331,7 +347,8 @@ export function CameraRig({ renderState, terrain, mode, mouseSensitivity, flyby 
         r.offset.lerp(_target, 1 - Math.exp(-CHASE_OFFSET_K * dt))
         r.lookOffset.lerp(_look, 1 - Math.exp(-CHASE_LOOK_K * dt))
       }
-      camera.position.set(p.x + r.offset.x, p.y + r.offset.y, p.z + r.offset.z)
+      const back = 1 + Math.min(0.07, r.surge * 0.01)
+      camera.position.set(p.x + r.offset.x * back, p.y + r.offset.y * back, p.z + r.offset.z * back)
       const floor = terrain.heightAt(camera.position.x, camera.position.z) + MIN_ABOVE_GROUND
       if (camera.position.y < floor) camera.position.y = floor
       camera.lookAt(p.x + r.lookOffset.x, p.y + r.lookOffset.y, p.z + r.lookOffset.z)

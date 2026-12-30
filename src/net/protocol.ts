@@ -29,6 +29,8 @@ export const SPAWN_GRACE_S = 3
 /** Dogfight: a pilot who respawns in the middle of a match cannot be locked, shot or collided with for this long (s). */
 export const DOGFIGHT_RESPAWN_GRACE_S = 15
 export const RESPAWN_LOCK_PAUSE_S = 15
+/** Dogfight: after first leaving the ground a pilot cannot be locked, shot or collided with for this long (s). Once per life. */
+export const TAKEOFF_GRACE_S = 15
 export const MISSILE_SPEED = 650
 
 // ---------------------------------------------------------------------------
@@ -185,7 +187,10 @@ export const cleanRoomCode = (x: unknown): string | null => (typeof x === 'strin
 
 export type ClientMessage =
   | { t: 'ready'; ready: boolean }
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; team?: Team; domination?: boolean; dominationMap?: 'land' | 'sea' | 'city'; strike?: StrikeSetup; token?: string }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; team?: Team; domination?: boolean; dominationMap?: 'land' | 'sea' | 'city'; strike?: StrikeSetup; token?: string; /** This pilot made the private room; and whether they made it with G-LOC on for everyone. */ host?: boolean; gloc?: boolean }
+  /** Private dogfight room, owner only: G-LOC on or off for everyone, or hand the room to another pilot. */
+  | { t: 'gloc'; on: boolean }
+  | { t: 'owner'; id: PlayerId }
   /** Dogfight: a burst of gun fire along the aircraft's nose (the server decides what it hits). */
   | { t: 'fire' }
   /** Dogfight: launch a missile (guided when the server says this pilot has a lock). */
@@ -213,6 +218,8 @@ export const ERROR_CODES: readonly ErrorCode[] = [
 export type ServerMessage =
   | { t: 'welcome'; id: PlayerId; /** Race: where this pilot lines up on the grid (0 = the front), and the room's setup (so a pilot who joined by code starts from its runway). */ slot?: number; race?: RaceSetup }
   | { t: 'roster'; players: RosterEntry[] }
+  /** Private dogfight room: who owns it, and whether G-LOC is on for everyone in it. */
+  | { t: 'room'; owner: PlayerId; gloc: boolean }
   | { t: 'snapshot'; time: number; players: ({ id: PlayerId } & PoseData)[] }
   | { t: 'collision'; a: PlayerId; b: PlayerId }
   | { t: 'leaderboard'; entries: LeaderboardEntry[] }
@@ -345,8 +352,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       // Search and Destroy: a Domination map with a setup (difficulty and length).
       const strike = x.strike === undefined ? null : normaliseStrike(x.strike)
       if (x.strike !== undefined && (!strike || x.domination !== true)) return null
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(strike ? { strike } : {}), ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as 'land' | 'sea' | 'city' } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}) }
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(strike ? { strike } : {}), ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as 'land' | 'sea' | 'city' } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}), ...(x.host === true ? { host: true, gloc: x.gloc === true } : {}) }
     }
+    case 'gloc':
+      return typeof x.on === 'boolean' ? { t: 'gloc', on: x.on } : null
+    case 'owner':
+      return playerId(x.id) ? { t: 'owner', id: x.id } : null
     case 'ready':
       return typeof x.ready === 'boolean' ? { t: 'ready', ready: x.ready } : null
     case 'fire':
@@ -476,6 +487,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     case 'hit':
       if (!playerId(x.by) || !playerId(x.target) || !num(x.health, 0, 100) || !bool(x.killed)) return null
       return { t: 'hit', by: x.by, target: x.target, health: x.health, killed: x.killed, ...(x.weapon === 'missile' || x.weapon === 'gun' ? { weapon: x.weapon } : {}) }
+    case 'room':
+      return playerId(x.owner) && typeof x.gloc === 'boolean' ? { t: 'room', owner: x.owner, gloc: x.gloc } : null
     case 'arms':
       if (
         !num(x.lock, 0, 1) ||

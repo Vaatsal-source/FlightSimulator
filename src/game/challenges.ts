@@ -173,8 +173,8 @@ abstract class BaseChallenge implements Challenge {
 }
 
 /**
- * Gate Departure and Gate Arrival: the ground panel's checklist is the goal, and the flight ends (a success) the moment its last item
- * is ticked: lined up and ready on the runway for a departure, doors closed and passengers off for an arrival.
+ * Gate Departure and Gate Arrival: the ground panel's checklist is the goal. An arrival ends (a success) the moment its last item is
+ * ticked (parked, passengers off). A departure does not: lining up is where the flight begins, so it goes on like Quick Departure.
  */
 class GateChallenge extends BaseChallenge {
   private done = false
@@ -188,9 +188,8 @@ class GateChallenge extends BaseChallenge {
   }
 
   protected evaluate(): void {
-    if (!this.done) return
-    const dep = this.mode === 'gate'
-    this.succeed(dep ? 'Gate departure complete' : 'Gate arrival complete', dep ? 'Every item on the departure checklist is done, you are lined up and ready for take-off.' : 'Parked, doors open and the passengers are off.', 800, [])
+    if (!this.done || this.mode === 'gate') return
+    this.succeed('Gate arrival complete', 'Parked, doors open and the passengers are off.', 800, [])
   }
 
   protected describe(): Description {

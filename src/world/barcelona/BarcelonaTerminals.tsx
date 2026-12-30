@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { Box3, Group, Vector3, type Mesh, type Object3D } from 'three'
+import { Box3, BufferAttribute, Group, Vector3, type Mesh, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DELHI_GROUND_M } from '../../config/cityAirport'
 import { matte } from '../matte'
@@ -119,6 +119,52 @@ function tidy(scene: Object3D): Object3D {
   return scene
 }
 
+/** Anything no taller than this is a jet bridge (or its stairs and legs) standing out from a terminal; the halls are far taller. */
+const BRIDGE_MAX_HEIGHT = 13.5
+const CELL = 2
+
+/**
+ * The models do not name their jet bridges, so they are told apart by shape: each vertex is marked by how high the model stands over the
+ * spot it is on. Sets the `bcnBridge` attribute (1 on a bridge) on a placed model's geometry.
+ */
+function markBridges(placed: Object3D): void {
+  placed.updateMatrixWorld(true)
+  const top = new Map<string, number>()
+  const v = [new Vector3(), new Vector3(), new Vector3()]
+  const meshes: Mesh[] = []
+  placed.traverse((o) => {
+    const m = o as Mesh
+    if (m.isMesh && !m.geometry.getAttribute('bcnBridge')) meshes.push(m)
+  })
+  for (const m of meshes) {
+    const p = m.geometry.getAttribute('position')
+    const index = m.geometry.index
+    const n = index ? index.count : p.count
+    for (let i = 0; i < n; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, index ? index.getX(i + k) : i + k).applyMatrix4(m.matrixWorld)
+      // Every cell the triangle reaches over (its box): a big wall or roof triangle has no vertex in most of them.
+      const y = Math.max(v[0].y, v[1].y, v[2].y)
+      const x1 = Math.floor(Math.max(v[0].x, v[1].x, v[2].x) / CELL)
+      const z1 = Math.floor(Math.max(v[0].z, v[1].z, v[2].z) / CELL)
+      for (let x = Math.floor(Math.min(v[0].x, v[1].x, v[2].x) / CELL); x <= x1; x++)
+        for (let z = Math.floor(Math.min(v[0].z, v[1].z, v[2].z) / CELL); z <= z1; z++) {
+          const key = `${x},${z}`
+          if (y > (top.get(key) ?? -Infinity)) top.set(key, y)
+        }
+    }
+  }
+  for (const m of meshes) {
+    const p = m.geometry.getAttribute('position')
+    const mark = new Float32Array(p.count)
+    for (let i = 0; i < p.count; i++) {
+      v[0].fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)
+      const high = top.get(`${Math.floor(v[0].x / CELL)},${Math.floor(v[0].z / CELL)}`) ?? v[0].y
+      mark[i] = high - DELHI_GROUND_M < BRIDGE_MAX_HEIGHT ? 1 : 0
+    }
+    m.geometry.setAttribute('bcnBridge', new BufferAttribute(mark, 1))
+  }
+}
+
 export function BarcelonaTerminals() {
   const group = useMemo(() => {
     const g = new Group()
@@ -129,7 +175,7 @@ export function BarcelonaTerminals() {
   useEffect(() => {
     let alive = true
     const loader = new GLTFLoader()
-    const base = `${import.meta.env.BASE_URL}models/`
+    const base = `${import.meta.env.BASE_URL}models/barcelona/buildings/`
     const cache = new Map<string, Promise<Object3D>>()
     const load = (file: string): Promise<Object3D> => {
       let p = cache.get(file)
@@ -162,6 +208,7 @@ export function BarcelonaTerminals() {
           const mm = o as Mesh
           if (mm.isMesh) { mm.frustumCulled = true; mm.renderOrder = -12 }
         })
+        markBridges(outer)
         group.add(outer)
       }).catch(() => undefined)
     }

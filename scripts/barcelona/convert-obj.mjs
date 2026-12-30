@@ -1,5 +1,5 @@
 /**
- * Barcelona-El Prat from the author's 3ds Max OBJ export (public/models/Barcelona+International+Airport+Spain_3ds+Max+2017_OBJ): a photographic mesh of the
+ * Barcelona-El Prat from the author's 3ds Max OBJ export (assets-src/barcelona/obj/Barcelona+International+Airport+Spain_3ds+Max+2017_OBJ): a photographic mesh of the
  * airport and its surroundings, 276,000 triangles in some 64 big ground tiles, each with its own aerial-photo texture (2048 x 1024). It is cut into one mesh per
  * material, scaled to metres (the export is in inches), turned from Z-up to Y-up, and written as a glTF with WebP textures: public/models/barcelona/airport.glb.
  * The 2.8 GB source is left where it is (it is not in the repository: see .gitignore).
@@ -14,7 +14,7 @@ import { Document, NodeIO } from '@gltf-transform/core'
 import sharp from 'sharp'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const DIR = join(ROOT, 'public', 'models', 'Barcelona+International+Airport+Spain_3ds+Max+2017_OBJ')
+const DIR = join(ROOT, 'assets-src', 'barcelona', 'obj', 'Barcelona+International+Airport+Spain_3ds+Max+2017_OBJ')
 const NAME = 'Barcelona International Airport Spain'
 const OUT = join(ROOT, 'public', 'models', 'barcelona')
 mkdirSync(OUT, { recursive: true })

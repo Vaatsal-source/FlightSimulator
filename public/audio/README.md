@@ -14,8 +14,6 @@ Supplied with the project (their sources and licences were not recorded with the
 
 | File | Used for |
 | --- | --- |
-| `freesound_community-jet-engine-6753.mp3` | the jet in the air (loop, pitched and levelled by fan speed); replaces `jet-power.wav`, which stays as the fallback |
-| `freesound_community-plane-taxing-59330.mp3` | the engine on the ground: standing, taxiing and waiting to take off (looped from 0:02 to 1:28, before the break at 1:29) |
 | `derrickmckinnon-jet-engine-starting-303626.mp3` | the engine start of every airliner (first 44 s; the spin-down at the end is cut) |
 | `freesound_community-f16-fighter-jet-start-upaif-14690.mp3` | the engine start of every fighter (first 40 s; the winding down at the end is cut) |
 | `freesound_community-jet-engine-powering-down-101014.mp3` | the engine shutting down |
@@ -23,4 +21,4 @@ Supplied with the project (their sources and licences were not recorded with the
 | `freesound_community-plane-landing-23118.mp3` | the roll-out after touchdown |
 
 
-The older recordings (cabin roar, touchdown roar and the throttle wind-down) are no longer used: a jet is heard only from the recordings above. `jet-power.wav` stays as the fallback of the in-air loop. The piston aircraft have no recordings and keep their synthesised engine.
+A running jet engine is 0:23–0:49 of `derrickmckinnon-jet-engine-starting-303626.mp3`, looped: low on the ground, full in the air. The other recordings here (`jet-power.wav`, the jet-engine-6753 and plane-taxing files, cabin roar, touchdown roar, throttle wind-down) are no longer used. The piston aircraft have no recordings and keep their synthesised engine.

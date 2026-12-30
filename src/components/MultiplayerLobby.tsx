@@ -74,7 +74,10 @@ export function MultiplayerLobby() {
   const setTeam = useMultiplayerStore((s) => s.setTeam)
   const setRoomPrivate = useMultiplayerStore((s) => s.setRoomPrivate)
   // Hosting (a code made for you) or joining (a code you type); a saved code starts as hosting.
-  const [roomHost, setRoomHost] = useState(true)
+  const roomHost = useMultiplayerStore((s) => s.roomHost)
+  const setRoomHost = useMultiplayerStore((s) => s.setRoomHost)
+  const hostGloc = useMultiplayerStore((s) => s.hostGloc)
+  const setHostGloc = useMultiplayerStore((s) => s.setHostGloc)
   const setRoom = useMultiplayerStore((s) => s.setRoom)
   const setRaceSetup = useMultiplayerStore((s) => s.setRaceSetup)
   // The setup this pilot would make: the room's mode, difficulty and length, and the runway picked below (the room creator's choice).
@@ -299,7 +302,7 @@ export function MultiplayerLobby() {
                   Repair my aircraft fully after every kill
                 </label>
               )}
-              <span className="note">{difficulty === 'easy' ? 'A slow, poor shot with one missile and no flares. You take less damage.' : difficulty === 'normal' ? 'A fair opponent: some missiles, a few flares.' : 'A quick, accurate pilot with all its weapons.'}</span>
+              <span className="note">{difficulty === 'easy' ? 'A slow, poor shot with one missile and no flares. You take less damage.' : difficulty === 'normal' ? 'A fair opponent: some missiles, a few flares.' : 'A quick, accurate pilot with all its weapons. G-LOC is always on.'}</span>
             </div>
           )}
           {!solo && (
@@ -388,6 +391,12 @@ export function MultiplayerLobby() {
               </div>
               <span className="note">{killLimit === 0 ? 'The match never ends: the scoreboard counts everyone’s kills.' : `The first pilot to ${killLimit} kills wins the match, then the scores start again.`}</span>
             </div>
+          )}
+          {!solo && mode === 'dogfight' && roomPrivate && roomHost && (
+            <label className="mp-repair">
+              <input type="checkbox" checked={hostGloc} disabled={busy} onChange={(e) => setHostGloc(e.target.checked)} />
+              G-LOC for everyone in my room (only the room owner can change it)
+            </label>
           )}
           <div className="mp-aircraft-col">
           <label className="field" htmlFor={`${uid}-aircraft`}>

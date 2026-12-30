@@ -7,6 +7,9 @@ import { useGameStore, type Units } from '../state/gameStore'
 import { useTelemetry } from '../state/telemetry'
 import { WIND_SETTINGS } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS, WEATHER_LABEL } from '../world/types'
+import { GEffects } from './GEffects'
+import { RoomOwner } from './RoomOwner'
+import { glocRule } from '../state/glocRule'
 import { AirportPicker, SetupSummary } from './AirportPicker'
 import { CarrierBanner, CatapultChoice } from './CarrierBanner'
 import { ZoneWarning } from './ZoneWarning'
@@ -18,7 +21,7 @@ import { useTerrainLoad } from '../state/terrainLoad'
 import { IS_MAIN_WORLD, IS_WAR_WORLD } from '../config/worldId'
 import { switchWorld } from '../state/worldSwitch'
 import { watchArenaExit } from '../state/arenaExit'
-import { isMilitary } from '../config/aircraftCatalog'
+import { isMilitary, isFighter } from '../config/aircraftCatalog'
 import { AFTERBURNER_NOTE, ALL_BINDINGS } from './controlsData'
 import { formatStat, formatTime } from './format'
 import { FlightSchool } from './FlightSchool'
@@ -250,6 +253,7 @@ function PauseMenu() {
             Main Menu
           </button>
         </div>
+        <RoomOwner />
       </div>
     </div>
   )
@@ -338,6 +342,7 @@ function Results() {
 }
 
 interface SegmentedProps<T extends string> {
+  disabled?: boolean
   label: string
   value: T
   options: readonly T[]
@@ -346,7 +351,7 @@ interface SegmentedProps<T extends string> {
   onChange(value: T): void
 }
 
-function Segmented<T extends string>({ label, value, options, names, onChange }: SegmentedProps<T>) {
+function Segmented<T extends string>({ label, value, options, names, disabled, onChange }: SegmentedProps<T>) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
@@ -356,6 +361,7 @@ function Segmented<T extends string>({ label, value, options, names, onChange }:
           role="radio"
           aria-checked={o === value}
           className={o === value ? 'seg-btn active' : 'seg-btn'}
+          disabled={disabled}
           onClick={() => onChange(o)}
         >
           {names?.[o] ?? cap(o)}
@@ -381,6 +387,11 @@ function SettingsFields() {
   const labelMode = useProcedure((s) => s.labelMode)
   const crewMuted = useCrewVoice((s) => s.muted)
   const settings = useGameStore((s) => s.settings)
+  const fighter = useGameStore((s) => isFighter(s.aircraftId))
+  // Re-rendered when what decides G-LOC changes.
+  useMultiplayerStore(() => JSON.stringify(glocRule()))
+  const setRoomGloc = useMultiplayerStore((s) => s.setRoomGloc)
+  const gloc = glocRule()
   const updateSettings = useGameStore((s) => s.updateSettings)
   const resetSettings = useGameStore((s) => s.resetSettings)
   const clearBestScores = useGameStore((s) => s.clearBestScores)
@@ -404,6 +415,26 @@ function SettingsFields() {
             onChange={(v) => updateSettings({ shadows: v === 'on' })}
           />
           <span className="note">Off: faster on laptop graphics. Low graphics quality has no shadows either way.</span>
+        </Field>
+        <Field label="G-LOC Enabled">
+          <Segmented
+            label="G-LOC Enabled"
+            value={gloc.on && fighter ? 'on' : 'off'}
+            options={['off', 'on'] as const}
+            disabled={!fighter || !gloc.canChange}
+            onChange={(v) => (gloc.by === 'room' ? setRoomGloc(v === 'on') : updateSettings({ gloc: v === 'on' }))}
+          />
+          <span className="note">
+            {!fighter
+              ? 'Choose a fighter aircraft to turn this on.'
+              : gloc.by === 'hard'
+                ? 'Always on in Hard.'
+                : gloc.by === 'room'
+                  ? gloc.canChange
+                    ? 'You own this room: this applies to everyone in it.'
+                    : 'The room owner decides this for everyone.'
+                  : 'Grey-out, blackout and red-out from hard manoeuvres.'}
+          </span>
         </Field>
         <Field label="Units">
           <Segmented
@@ -741,6 +772,7 @@ export function GameUI() {
           {inDogfight && <BattleVerdict />}
           {inDogfight && terrainReady && !paused && overlay === 'none' && <LockReticle />}
           {inDogfight && <CombatFeedback />}
+          <GEffects />
           {paused && <PauseMenu />}
         </>
       )}

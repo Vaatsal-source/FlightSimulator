@@ -323,7 +323,7 @@ export function Hud() {
         </div>
         <div className="hud-row">
           <span>G</span>
-          <span>{t.gForce.toFixed(1)}</span>
+          <span className={t.gForce > 6 || t.gForce < -0.5 ? 'g-warn' : undefined}>{t.gForce.toFixed(1)}</span>
         </div>
       </div>
       <CrewControls approach />

@@ -762,10 +762,10 @@ export function buildCockpit(id: AircraftId, options: CockpitOptions = {}): Cock
         s.texture.needsUpdate = true
       }
       heavyHandle?.update(ps)
-      fighterHandle?.update(ps)
       boeingHandle?.update(ps)
       const pitch = clamp1(c.pitch)
       const roll = clamp1(c.roll)
+      fighterHandle?.update(ps, pitch, roll)
       if (yoke) {
         yoke.position.z = yokeBaseZ + pitch * 0.05
         const wheel = yoke.getObjectByName('wheel')

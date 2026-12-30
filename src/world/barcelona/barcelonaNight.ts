@@ -8,8 +8,10 @@ import { nightUniform } from '../terrain/terrainMaterial'
 export const BCN_DARK = { x0: -2400, x1: 2350, z0: -1900, z1: 2050 }
 
 const f = (n: number): string => n.toFixed(4)
-/** The three colours of Delhi's lit panes, as the shader wants them (linear). */
-const PANES = ['#ffe2a8', '#dcecff', '#ffd08a'].map((hex) => `vec3(${new Color(hex).toArray().map(f).join(', ')})`)
+const glsl = (hex: string): string => `vec3(${new Color(hex).toArray().map(f).join(', ')})`
+/** The terminals glow a light blue; their jet bridges (the `bcnBridge` attribute, BarcelonaTerminals) a whitish light. */
+const TERMINAL_GLOW = glsl('#9ccfff')
+const BRIDGE_GLOW = glsl('#eef3ff')
 
 function addWorldPosition(shader: WebGLProgramParametersWithUniforms): void {
   shader.uniforms.uBcnNight = nightUniform
@@ -19,28 +21,28 @@ function addWorldPosition(shader: WebGLProgramParametersWithUniforms): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBcnPos;\nuniform float uBcnNight;')
 }
 
-/** Panes 6 m wide and 4.5 m high on every upright face of a building (roofs stay dark), each lit, warm or cool. */
+/** A soft, even glow on every upright face of a building (roofs stay dark), shaded by the wall's own picture so its windows and frames still show. */
 export function lightTerminal(material: Material): void {
   material.onBeforeCompile = (shader) => {
     addWorldPosition(shader)
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float bcnBridge;\nvarying float vBcnBridge;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvBcnBridge = bcnBridge;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vBcnBridge;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
 if (uBcnNight > 0.01) {
   vec3 n = normalize(cross(dFdx(vBcnPos), dFdy(vBcnPos)));
-  float up = vBcnPos.y - ${f(DELHI_GROUND_M)};
-  if (abs(n.y) < 0.35 && up > 1.0) {
-    // Counted along whichever map axis runs closer to the wall (a direction worked out pixel by pixel is noisy, and speckled the panes).
-    vec2 cell = vec2((abs(n.x) > abs(n.z) ? vBcnPos.z : vBcnPos.x) / 6.0, up / 4.5);
-    vec2 in_ = step(vec2(0.06), fract(cell)) * step(fract(cell), vec2(0.94));
-    float r = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453);
-    vec3 pane = r < 0.5 ? ${PANES[0]} : r < 0.8 ? ${PANES[1]} : ${PANES[2]};
-    totalEmissiveRadiance += pane * (0.8 + 0.2 * r) * in_.x * in_.y * uBcnNight * 0.55;
+  if (abs(n.y) < 0.35 && vBcnPos.y - ${f(DELHI_GROUND_M)} > 1.0) {
+    vec3 glow = mix(${TERMINAL_GLOW}, ${BRIDGE_GLOW}, step(0.5, vBcnBridge));
+    totalEmissiveRadiance += glow * (0.12 + 0.45 * dot(diffuseColor.rgb, vec3(0.3333))) * uBcnNight;
   }
 }`,
-    )
+      )
   }
-  material.customProgramCacheKey = () => 'bcnTerminalPanes'
+  material.customProgramCacheKey = () => 'bcnTerminalGlow'
 }
 
 /** The city's lights (the picture the terrain uses) on a ground material that lies over the terrain. Returns the picture, for disposal. */
