@@ -20,12 +20,15 @@
  *   them exactly.
  */
 
+import { desertTownAt } from '../../config/arenaLayout'
+import { ARENA_BASES, ARENA_FIELDS, LAND_GROUND_M, type LandArena } from '../../config/arenas'
+import { stampRelief, stampWoods } from './arenaStamps'
 import { APPROACH_CORRIDOR, DEPARTURE_CORRIDOR, RUNWAY, WORLD, type Rect } from '../../config/world'
 import { RING_COURSE } from '../../game/courses'
 import { AIRPORT_SITES, APPROACH_CARVE_BASE, APPROACH_FADE, APPROACH_HALF_WIDTH, APPROACH_LENGTH, APPROACH_SLOPE, FLAT_MARGIN, PAD } from './airportTerrain'
 import { AIRPORTS, HOME_AIRPORT_ID } from '../../config/airports'
 import { COUNTRY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS, DOMSEA_ISLAND_M, URBAN_GROUND_M } from '../../config/arenas'
-import { IS_MAIN_WORLD, IS_WAR_WORLD, WORLD_ID } from '../../config/worldId'
+import { HAS_BASES, IS_MAIN_WORLD, IS_WAR_WORLD, WORLD_ID } from '../../config/worldId'
 import { DELHI_GROUND_M } from '../../config/cityAirport'
 import { WAR_B64, WAR_HI, WAR_LO, WAR_SIDE, WAR_SIZE } from './warData'
 import { TILE, VALLEY, tileForest, tileRelief01, tileWeight, valleyForest, valleyRelief01, valleyWeight } from './tileTerrain'
@@ -558,6 +561,27 @@ function countryFlatten(x: number, z: number): number {
   return domination ? smoothstep(4500, 11000, d) : smoothstep(ARENA_FLAT_NEAR, ARENA_FLAT_FAR, d)
 }
 
+/** 0 on an airfield, 1 well away from all of them: the mountains keep clear of the runways and their approaches. */
+function arenaFlatten(x: number, z: number, airports: readonly { center: { x: number; z: number } }[]): number {
+  let d = Infinity
+  for (const a of airports) d = Math.min(d, Math.hypot(x - a.center.x, z - a.center.z))
+  return smoothstep(ARENA_FLAT_NEAR, ARENA_FLAT_FAR, d)
+}
+
+/**
+ * The ground of an arena with downloaded scenery, whichever world this page is running (the server measures an arena race's
+ * height window with it). The city and the battlefield are level; the mountain maps rise out of a valley floor, level round
+ * the airfields.
+ */
+export function landArenaHeight(world: LandArena, x: number, z: number, airports: readonly { center: { x: number; z: number } }[] = ARENA_FIELDS[world]): number {
+  if (world === 'battlefield') return LAND_GROUND_M
+  const flat = arenaFlatten(x, z, airports)
+  const floor = LAND_GROUND_M + 18 * flat * fbm2(x * (1 / 2600) + 0.7, z * (1 / 2600) + 3.1, 3, S_HILLS)
+  // A desert town stands on level sand.
+  const relief = flat * (world === 'desert' ? 1 - 0.92 * desertTownAt(x, z) : 1)
+  return floor + relief * (stampRelief(world, x, z) + 22 * erodedFbm2(x * (1 / 700), z * (1 / 700), 3, S_TILE + 41))
+}
+
 /**
  * The arenas' ground. There is no coast: the land (or the sea) simply goes on, so the edge of the map never shows.
  *   naval    deep open sea everywhere
@@ -575,8 +599,8 @@ function arenaHeightAt(x: number, z: number): number {
     for (const a of DOMSEA_AIRPORTS) d = Math.min(d, Math.hypot(x - a.center.x, z - a.center.z))
     return -180 + (DOMSEA_ISLAND_M + 180) * (1 - smoothstep(3300, 6800, d))
   }
-  // The city map: the urban arena's flat plain.
-  if (WORLD_ID === 'urban' || WORLD_ID === 'domcity') return URBAN_GROUND_M + 5 * fbm2(x * (1 / 3200) + 4.1, z * (1 / 3200) - 2.7, 3, S_ROLL)
+  if (WORLD_ID === 'domcity') return URBAN_GROUND_M + 5 * fbm2(x * (1 / 3200) + 4.1, z * (1 / 3200) - 2.7, 3, S_ROLL)
+  if (WORLD_ID === 'desert' || WORLD_ID === 'battlefield' || WORLD_ID === 'country' || WORLD_ID === 'snow' || WORLD_ID === 'red') return landArenaHeight(WORLD_ID, x, z, HAS_BASES ? ARENA_BASES[WORLD_ID] : ARENA_FIELDS[WORLD_ID])
   // country: the valley floor, with ridges and peaks rising out of it.
   const floor = 130 + 45 * fbm2(x * (1 / 5200) + 0.7, z * (1 / 5200) + 3.1, 3, S_HILLS)
   const range = smoothstep(-0.25, 0.35, fbm2(x * (1 / 15000) + 9.2, z * (1 / 15000) - 4.4, 2, S_HILLS + 5))
@@ -697,8 +721,9 @@ export function forestAt(x: number, z: number): number {
   const n = fbm2(x * (1 / 2400) + 7.1, z * (1 / 2400) - 3.3, 4, S_FOREST)
   const f = smoothstep(-0.08, 0.22, n)
   // The arenas: no woods in the city or at sea; woods on the country's lower slopes, bare rock above them.
-  if (WORLD_ID === 'urban' || WORLD_ID === 'naval' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity' || IS_CITY_WORLD) return 0
-  if (WORLD_ID === 'country' || WORLD_ID === 'domination') {
+  if (WORLD_ID === 'country' || WORLD_ID === 'snow') return stampWoods(WORLD_ID, x, z)
+  if (WORLD_ID === 'naval' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity' || WORLD_ID === 'red' || WORLD_ID === 'battlefield' || IS_CITY_WORLD) return 0
+  if (WORLD_ID === 'domination') {
     const h = arenaHeightAt(x, z)
     return f * smoothstep(60, 220, h) * (1 - smoothstep(900, 1300, h))
   }

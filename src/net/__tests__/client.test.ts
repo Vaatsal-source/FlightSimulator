@@ -33,6 +33,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('MultiplayerClient', () => {
+  it('says which arena map it is on when creating or joining a room there', () => {
+    for (const extra of [{ host: true }, {}]) {
+      const { c } = setup()
+      c.start({ name: 'Ace', aircraftId: 'f22', mode: 'dogfight', room: 'ABCD', map: 'desert', spawn: { airportId: 'palmyra', runwayEnd: '36' }, ...extra })
+      FakeSocket.last.open()
+      expect(FakeSocket.last.sent[0]).toMatchObject({ t: 'hello', room: 'ABCD', map: 'desert' })
+      c.close()
+    }
+  })
+
   it('sends hello on open and delivers validated messages', () => {
     const { c, got } = setup()
     c.start({ name: 'Ace', aircraftId: 'f22' })

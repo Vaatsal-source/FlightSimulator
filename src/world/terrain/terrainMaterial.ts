@@ -6,9 +6,10 @@
  * fades in near the camera.
  */
 
+import { ARENA_HALF } from '../../config/arenaLayout'
 import { Color, LinearMipmapLinearFilter, MeshLambertMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector4 } from 'three'
 import { AIRPORTS } from '../../config/airports'
-import { IS_MAIN_WORLD } from '../../config/worldId'
+import { WORLD_ID, IS_MAIN_WORLD } from '../../config/worldId'
 import { TILE, VALLEY } from './tileTerrain'
 import { getNoiseTexture, NOISE_GLSL } from '../environment/noiseTexture'
 import { IS_BARCELONA, IS_CITY_WORLD, CITY_DIR } from '../../config/cityWorld'
@@ -77,6 +78,9 @@ uniform sampler2D uTileTex;
 uniform vec4 uTileBox;
 uniform float uTileOn;
 uniform sampler2D uValleyTex;
+uniform sampler2D uArenaTex;
+uniform float uArenaHalf;
+uniform float uArenaOn;
 uniform vec4 uValleyBox;
 uniform float uValleyOn;
 
@@ -250,6 +254,13 @@ const FRAGMENT_COLOR = /* glsl */ `
     col = mix(col, vec3(0.2, 0.62, 0.64), (1.0 - smoothstep(-3.5, 0.0, h)) * step(h, 0.0) * 0.55 * near);
   }
 
+  // A dogfight arena's painted ground (the downloaded scenes seen from above, or the city's streets and woods) over everything else.
+  if (uArenaOn > 0.5) {
+    // Past the painted square it carries on mirrored, so no other ground shows towards the horizon.
+    vec2 aq = 1.0 - abs(mod(wp / (2.0 * uArenaHalf) + 0.5, 2.0) - 1.0);
+    col = mix(col, texture2D(uArenaTex, aq).rgb * 1.05, 0.96);
+  }
+
   // Close-up detail: blotches at a few metres, grain below a metre.
 #ifdef TERRAIN_SMOOTH
   col *= mix(1.0, 0.96 + 0.08 * d1, nearFade * 0.5);
@@ -347,6 +358,9 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
     uAerialBox: { value: new Vector4(-11000, -10000, 22000, 20000) },
     uAerialOn: { value: 0 },
     uLightsTex: { value: null as Texture | null },
+    uArenaTex: { value: null as Texture | null },
+    uArenaHalf: { value: ARENA_HALF },
+    uArenaOn: { value: 0 },
     uNightK: nightUniform,
   }
   // The tiles' colour maps stream in after the terrain starts; until they arrive the procedural colours show.
@@ -387,6 +401,7 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
       tile.uLightsTex.value = t
     })
   }
+  if (WORLD_ID === 'desert' || WORLD_ID === 'country' || WORLD_ID === 'snow' || WORLD_ID === 'red' || WORLD_ID === 'battlefield') loadColour(`arena-${WORLD_ID}.webp`, tile.uArenaTex, tile.uArenaOn)
   if (IS_MAIN_WORLD) {
     loadColour('tile-colour.webp', tile.uTileTex, tile.uTileOn)
     loadColour('valley-colour.webp', tile.uValleyTex, tile.uValleyOn)
@@ -397,6 +412,7 @@ export function createTerrainMaterial(detail: 'lite' | 'mid' | 'full' = 'full', 
     tile.uValleyTex.value?.dispose()
     tile.uAerialTex.value?.dispose()
     tile.uLightsTex.value?.dispose()
+    tile.uArenaTex.value?.dispose()
   })
   material.userData.live = live
   material.userData.tile = tile

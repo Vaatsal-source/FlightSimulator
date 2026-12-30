@@ -6,13 +6,14 @@
  * sooner. Pure: the server steps it, the clients draw it.
  */
 
-import { DOMCITY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS } from '../config/arenas'
-import type { AirportDef } from '../config/airports'
+import { ARENA_BASES, DOMCITY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS } from '../config/arenas'
+import { MAIN_AIRPORTS, type AirportDef } from '../config/airports'
 import type { WorldId } from '../config/worldId'
-import { WORLD_ID } from '../config/worldId'
+import { HAS_BASES, WORLD_ID } from '../config/worldId'
 import type { Team } from '../net/protocol'
 
-export type DominationMapId = 'land' | 'sea' | 'city'
+export const DOMINATION_MAP_IDS = ['land', 'sea', 'city', 'desert', 'country', 'battlefield', 'snow', 'red', 'island'] as const
+export type DominationMapId = (typeof DOMINATION_MAP_IDS)[number]
 
 export interface DominationMap {
   id: DominationMapId
@@ -20,6 +21,10 @@ export interface DominationMap {
   blurb: string
   /** The world (page) this map is. */
   world: WorldId
+  /** An arena laid out with the airbases (config/worldId.ts, HAS_BASES). */
+  withBases?: boolean
+  /** The lobby's picture (public/maps). */
+  image: string
   airports: readonly AirportDef[]
   /** Ids of the three airbases to hold, in the order the map lists them. */
   siteIds: readonly string[]
@@ -34,6 +39,7 @@ export interface DominationMap {
 export const DOMINATION_MAPS: readonly DominationMap[] = [
   {
     id: 'land',
+    image: 'maps/map-domination.png',
     name: 'Land',
     blurb: 'Rolling country between two military bases, with three airbases to hold.',
     area: '56 km across',
@@ -45,7 +51,8 @@ export const DOMINATION_MAPS: readonly DominationMap[] = [
   },
   {
     id: 'sea',
-    name: 'Sea',
+    image: 'maps/map-domsea.png',
+    name: 'Naval',
     blurb: 'Open sea. Launch from your carrier by catapult and fight for the airbases on three small islands.',
     area: '60 km across',
     world: 'domsea',
@@ -56,6 +63,7 @@ export const DOMINATION_MAPS: readonly DominationMap[] = [
   },
   {
     id: 'city',
+    image: 'maps/map-domcity.png',
     name: 'City',
     blurb: 'A city on every side: towers and blocks wherever you look, with the bases and airbases set in them.',
     area: '56 km across',
@@ -65,10 +73,44 @@ export const DOMINATION_MAPS: readonly DominationMap[] = [
     bases: { red: { airportId: 'redmont', runwayEnd: '09' }, blue: { airportId: 'bluemont', runwayEnd: '27' } },
     playRadius: 22_000,
   },
+  // The dogfight arenas, laid out with two team bases and three airbases between them.
+  ...(
+    [
+      ['desert', 'Desert', 'War-torn towns and dry riverbeds in the sand between the two bases.'],
+      ['country', 'Countryside', 'Forested peaks and winding mountain roads between the two bases.'],
+      ['battlefield', 'Battlefield', 'A burnt-out city under a sky on fire: hold the airfields among the ruins.'],
+      ['snow', 'Snow Mountains', 'White ridges, glaciers and snowbound valleys between the airbases.'],
+      ['red', 'Red Mountains', 'Desert peaks and canyons of red rock between the airbases.'],
+    ] as const
+  ).map(([id, name, blurb]): DominationMap => ({
+    id,
+    name,
+    blurb,
+    area: '48 km across',
+    world: id,
+    withBases: true,
+    image: `maps/map-${id}-bases.png`,
+    airports: ARENA_BASES[id],
+    siteIds: ['alder', 'midway', 'cobalt'],
+    bases: { red: { airportId: 'redwing', runwayEnd: '09' }, blue: { airportId: 'bluecrest', runwayEnd: '27' } },
+    playRadius: 22_000,
+  })),
+  {
+    id: 'island',
+    name: 'Island',
+    blurb: 'The original island: take off from a base at each end and fight for Central and the airfields north and south of it.',
+    area: 'the whole 300 km world',
+    world: 'main',
+    image: 'maps/map-main.png',
+    airports: MAIN_AIRPORTS.filter((a) => ['summitridge', 'highfield', 'central', 'midland', 'timberline'].includes(a.id)),
+    siteIds: ['central', 'midland', 'timberline'],
+    bases: { red: { airportId: 'summitridge', runwayEnd: '09R' }, blue: { airportId: 'highfield', runwayEnd: '36' } },
+    playRadius: 42_000,
+  },
 ]
 
 export const getDominationMap = (id: DominationMapId): DominationMap => DOMINATION_MAPS.find((m) => m.id === id)!
-export const dominationMapForWorld = (world: WorldId): DominationMap | undefined => DOMINATION_MAPS.find((m) => m.world === world)
+export const dominationMapForWorld = (world: WorldId, withBases: boolean = HAS_BASES): DominationMap | undefined => DOMINATION_MAPS.find((m) => m.world === world && (m.withBases ?? false) === withBases)
 /** The map this page is running (the land map when the page is not a Domination one). */
 export const currentDominationMap = (): DominationMap => dominationMapForWorld(WORLD_ID) ?? DOMINATION_MAPS[0]
 

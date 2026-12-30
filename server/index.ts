@@ -16,7 +16,8 @@
 import { createServer, type Server } from 'node:http'
 import { isIP } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { DominationMapId } from '../src/game/domination'
+import { DOMINATION_MAP_IDS, type DominationMapId } from '../src/game/domination'
+import type { ArenaMapId } from '../src/game/dogfightMaps'
 import { strikeKey, type StrikeSetup } from '../src/game/searchDestroy'
 import { normaliseRaceSetup } from '../src/game/races'
 import { encode, MAX_MESSAGE_BYTES, SERVER_TICK_HZ } from '../src/net/protocol'
@@ -101,9 +102,10 @@ export class SkyHub {
     this.makeRaceRoom = (race) => new SkyServer({ mode: 'race', race, verifyToken: verify, tokenRefused, nameReserved })
     this.teamSky = new SkyServer({ mode: 'dogfight', teams: true, killTarget: 0, verifyToken: verify, tokenRefused, nameReserved })
     const mk = (domination: DominationMapId) => new SkyServer({ mode: 'dogfight', domination, verifyToken: verify, tokenRefused, nameReserved })
-    this.dominationSkies = { land: mk('land'), sea: mk('sea'), city: mk('city') }
+    this.dominationSkies = Object.fromEntries(DOMINATION_MAP_IDS.map((id) => [id, mk(id)])) as Record<DominationMapId, SkyServer>
     this.makeStrikeRoom = (domination, strike) => new SkyServer({ mode: 'dogfight', domination, strike, verifyToken: verify, tokenRefused, nameReserved })
-    this.makePrivateRoom = (mode, race, killTarget, teams, domination, strike) => new SkyServer({ mode, ...(strike ? { strike } : {}), ...(race ? { race } : {}), ...(killTarget !== undefined ? { killTarget } : {}), ...(teams ? { teams: true } : {}), ...(domination ? { domination } : {}), hosted: true, verifyToken: verify, tokenRefused, nameReserved })
+    this.makeArenaRoom = (teams) => new SkyServer({ mode: 'dogfight', teams, sharedRunways: true, killTarget: 0, verifyToken: verify, tokenRefused, nameReserved })
+    this.makePrivateRoom = (mode, race, killTarget, teams, domination, strike, map) => new SkyServer({ mode, ...(map ? { sharedRunways: true } : {}), ...(strike ? { strike } : {}), ...(race ? { race } : {}), ...(killTarget !== undefined ? { killTarget } : {}), ...(teams ? { teams: true } : {}), ...(domination ? { domination } : {}), hosted: true, verifyToken: verify, tokenRefused, nameReserved })
   }
 
   /** The other race rooms (a mode and a difficulty each), made when the first pilot asks for one; the default room is skies.race. */
@@ -116,7 +118,18 @@ export class SkyHub {
   /** Public Search and Destroy rooms: one for each map, difficulty and length, made when the first pilot asks for it. */
   private readonly strikeRooms = new Map<string, { sky: SkyServer; emptySince: number | null }>()
   private readonly makeStrikeRoom: (domination: DominationMapId, strike: StrikeSetup) => SkyServer
-  private readonly makePrivateRoom: (mode: SkyMode, race?: RaceSetup, killTarget?: number, teams?: boolean, domination?: DominationMapId, strike?: StrikeSetup) => SkyServer
+  private readonly makeArenaRoom: (teams: boolean) => SkyServer
+  private readonly makePrivateRoom: (mode: SkyMode, race?: RaceSetup, killTarget?: number, teams?: boolean, domination?: DominationMapId, strike?: StrikeSetup, map?: ArenaMapId) => SkyServer
+
+  /** The public dogfights on the arena maps (free for all and teamed), made when the first pilot asks for one. */
+  private readonly arenaSkies = new Map<string, SkyServer>()
+
+  private arenaSky(map: ArenaMapId, teams: boolean): SkyServer {
+    const key = `${map}${teams ? '+teams' : ''}`
+    let sky = this.arenaSkies.get(key)
+    if (!sky) this.arenaSkies.set(key, (sky = this.makeArenaRoom(teams)))
+    return sky
+  }
 
   private strikeSky(map: DominationMapId, setup: StrikeSetup): SkyServer {
     const key = `${map}:${strikeKey(setup)}`
@@ -128,13 +141,13 @@ export class SkyHub {
   /** Private rooms, made when the first pilot with a code arrives and dropped a minute after the last one leaves. */
   private readonly privateRooms = new Map<string, { sky: SkyServer; emptySince: number | null }>()
 
-  private privateSky(mode: SkyMode, race: RaceSetup | undefined, room: string, kills?: number, teams = false, domination?: DominationMapId, strike?: StrikeSetup): SkyServer | null {
+  private privateSky(mode: SkyMode, race: RaceSetup | undefined, room: string, kills?: number, teams = false, domination?: DominationMapId, strike?: StrikeSetup, map?: ArenaMapId): SkyServer | null {
     // The code alone names a private room: a pilot who types it joins that room whatever setup they had chosen (the creator's counts).
-    const key = `${mode}${domination ? `${strike ? '+strike-' : '+dom-'}${domination}` : teams ? '+teams' : ''}:${room}`
+    const key = `${mode}${domination ? `${strike ? '+strike-' : '+dom-'}${domination}` : teams ? '+teams' : ''}${map ? `@${map}` : ''}:${room}`
     let entry = this.privateRooms.get(key)
     if (!entry) {
       if (this.privateRooms.size >= MAX_PRIVATE_ROOMS) return null
-      entry = { sky: this.makePrivateRoom(mode, mode === 'race' ? race ?? DEFAULT_RACE_SETUP : undefined, mode === 'dogfight' ? kills : undefined, mode === 'dogfight' && teams, mode === 'dogfight' ? domination : undefined, mode === 'dogfight' && domination ? strike : undefined), emptySince: null }
+      entry = { sky: this.makePrivateRoom(mode, mode === 'race' ? race ?? DEFAULT_RACE_SETUP : undefined, mode === 'dogfight' ? kills : undefined, mode === 'dogfight' && teams, mode === 'dogfight' ? domination : undefined, mode === 'dogfight' && domination ? strike : undefined, mode === 'dogfight' ? map : undefined), emptySince: null }
       this.privateRooms.set(key, entry)
     }
     return entry.sky
@@ -156,7 +169,7 @@ export class SkyHub {
     for (const r of this.raceRooms.values()) rooms += r.sky.playerCount
     for (const r of this.strikeRooms.values()) rooms += r.sky.playerCount
     for (const r of this.privateRooms.values()) rooms += r.sky.playerCount
-    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount + this.teamSky.playerCount + Object.values(this.dominationSkies).reduce((n, s) => n + s.playerCount, 0) + rooms
+    return this.skies.free.playerCount + this.skies.race.playerCount + this.skies.dogfight.playerCount + this.teamSky.playerCount + [...this.arenaSkies.values()].reduce((n, s) => n + s.playerCount, 0) + Object.values(this.dominationSkies).reduce((n, s) => n + s.playerCount, 0) + rooms
   }
 
   connect(conn: Connection, ip: string): ClientHandle {
@@ -194,7 +207,8 @@ export class SkyHub {
                 return
               }
             }
-            const sky = room ? this.privateSky(mode, race, room, msg?.t === 'hello' ? msg.kills : undefined, msg?.t === 'hello' && msg.teams === true, msg?.t === 'hello' && msg.domination === true ? (msg.dominationMap ?? 'land') : undefined, msg?.t === 'hello' ? msg.strike : undefined) : mode === 'dogfight' && msg?.t === 'hello' && msg.domination === true && msg.strike ? this.strikeSky(msg.dominationMap ?? 'land', msg.strike) : mode === 'race' ? this.raceSky(race) : mode === 'dogfight' && msg?.t === 'hello' && msg.domination === true ? this.dominationSkies[msg.dominationMap ?? 'land'] : mode === 'dogfight' && msg?.t === 'hello' && msg.teams === true ? this.teamSky : this.skies[mode]
+            const map = msg?.t === 'hello' && mode === 'dogfight' ? msg.map : undefined
+            const sky = room ? this.privateSky(mode, race, room, msg?.t === 'hello' ? msg.kills : undefined, msg?.t === 'hello' && msg.teams === true, msg?.t === 'hello' && msg.domination === true ? (msg.dominationMap ?? 'land') : undefined, msg?.t === 'hello' ? msg.strike : undefined, map) : map ? this.arenaSky(map, msg?.t === 'hello' && msg.teams === true) : mode === 'dogfight' && msg?.t === 'hello' && msg.domination === true && msg.strike ? this.strikeSky(msg.dominationMap ?? 'land', msg.strike) : mode === 'race' ? this.raceSky(race) : mode === 'dogfight' && msg?.t === 'hello' && msg.domination === true ? this.dominationSkies[msg.dominationMap ?? 'land'] : mode === 'dogfight' && msg?.t === 'hello' && msg.teams === true ? this.teamSky : this.skies[mode]
             if (!sky) {
               conn.send(encode({ t: 'error', code: 'SERVER_FULL', message: 'Too many private rooms right now' }))
               conn.close()
@@ -220,6 +234,7 @@ export class SkyHub {
   tick(): void {
     for (const sky of Object.values(this.skies)) sky.tick()
     this.teamSky.tick()
+    for (const sky of this.arenaSkies.values()) sky.tick()
     for (const sky of Object.values(this.dominationSkies)) sky.tick()
     const nowMs = Date.now()
     for (const [key, entry] of this.strikeRooms) {

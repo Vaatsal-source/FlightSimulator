@@ -27,7 +27,7 @@ describe('page addresses', () => {
     expect(parentPage({ screen: 'multiplayer' })).toEqual({ screen: 'multiplayerHub', hub: 'onlineMode' })
     useMultiplayerStore.getState().setTeams(false)
     useMultiplayerStore.getState().setMode('dogfight', true)
-    expect(addressFor('multiplayer', '?world=urban')).toBe('/multiplayer?world=urban&mode=dogfight&solo=1')
+    expect(addressFor('multiplayer', '?world=desert')).toBe('/multiplayer?world=desert&mode=dogfight&solo=1')
     useMultiplayerStore.getState().setMode('free')
     expect(addressFor('multiplayer', '')).toBe('/multiplayer')
   })

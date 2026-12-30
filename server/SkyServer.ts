@@ -40,6 +40,8 @@ import { rayNearPoint, STRIKE_LEVELS, strikeTargets, targetCentre, TARGET_COUNT,
 import { freshDomination, getDominationMap, inZone, POINTS_TO_WIN, sitesOf, stepDomination, type DominationMapId, type DominationState } from '../src/game/domination'
 import { normaliseRaceSetup, onlinePlanGates, RACE_AIRCRAFT, onlineRacePlan, type RaceGate } from '../src/game/races'
 import { getTerrainSampler } from '../src/world/terrain/terrainSampler'
+import { landArenaHeight } from '../src/world/terrain/heightField'
+import { arenaOfAirport } from '../src/config/arenas'
 import { rotateVec } from '../src/simulation/math'
 import type { AircraftId } from '../src/config/aircraftCatalog'
 import type { Vec3 } from '../src/simulation/types'
@@ -76,6 +78,8 @@ export interface SkyServerOptions {
   mode?: SkyMode
   /** Dogfight: two teams. Pilots on one side never hurt or lock each other; the kills of a team add up. */
   teams?: boolean
+  /** An arena map: its few runways are shared (the server has only the island's airports to tell runways apart). */
+  sharedRunways?: boolean
   /** Domination: teams too, with three airbases to hold; the match is won on points, not kills. */
   domination?: DominationMapId
   /** Search and Destroy (on the Domination map): hit the marked targets on the ground; the setup is the match's difficulty and length. */
@@ -227,6 +231,7 @@ export class SkyServer {
   private readonly raceSetup: RaceSetup
   private readonly killTarget: number
   private readonly teams: boolean
+  private readonly sharedRunways: boolean
   private readonly domination: DominationMapId | null
   private dom: DominationState
   private readonly strike: StrikeSetup | null
@@ -263,6 +268,7 @@ export class SkyServer {
     this.dom = freshDomination(getDominationMap(this.domination ?? 'land'))
     this.killTarget = this.domination ? 0 : (opts.killTarget ?? DOGFIGHT_KILL_TARGET)
     this.teams = opts.teams === true || this.domination !== null
+    this.sharedRunways = opts.sharedRunways === true
     this.gates = this.mode === 'race' ? onlinePlanGates(this.raceSetup) : []
     this.verifyToken = opts.verifyToken ?? null
     this.tokenRefused = opts.tokenRefused ?? null
@@ -415,7 +421,7 @@ export class SkyServer {
         const key = name.trim().toLowerCase()
         if (this.players.some((o) => o.joined && o.name.trim().toLowerCase() === key) || (!signedIn && this.nameReserved?.(name))) return this.error(p, 'NAME_TAKEN', 'That pilot name is already in use')
         // Dogfight: two pilots never take off from the same runway (the airport may be shared).
-        if (this.mode === 'dogfight' && !this.domination && msg.spawn) {
+        if (this.mode === 'dogfight' && !this.domination && !this.sharedRunways && msg.spawn) {
           const key = runwayKey(msg.spawn.airportId, msg.spawn.runwayEnd)
           if (!key) return this.error(p, 'BAD_MESSAGE', 'Unknown runway')
           if (this.players.some((o) => o.joined && o.runwayKey === key)) return this.error(p, 'RUNWAY_TAKEN', 'Another pilot starts from that runway, choose a different one')
@@ -502,7 +508,7 @@ export class SkyServer {
                 if (!afterCrash && now - p.lastRespawnAt < RESPAWN_COOLDOWN_MS) return
         // Dogfight: a respawn may pick another runway, but never one another pilot starts from.
         let moved = false
-        if (this.mode === 'dogfight' && !this.domination && msg.spawn) {
+        if (this.mode === 'dogfight' && !this.domination && !this.sharedRunways && msg.spawn) {
           const key = runwayKey(msg.spawn.airportId, msg.spawn.runwayEnd)
           if (!key) return this.error(p, 'BAD_MESSAGE', 'Unknown runway')
           if (this.players.some((o) => o !== p && o.joined && o.runwayKey === key)) return this.error(p, 'RUNWAY_TAKEN', 'Another pilot starts from that runway')
@@ -715,6 +721,12 @@ export class SkyServer {
   }
 
   /** Timed rooms: the clock a pilot's aircraft has to beat (ms), from the same plan the client shows. */
+  /** The ground under a race: the server runs the island's terrain, so an arena's is worked out from the race's airfield. */
+  private raceGround(x: number, z: number): number {
+    const arena = arenaOfAirport(this.raceSetup.airportId)
+    return arena ? landArenaHeight(arena, x, z) : getTerrainSampler().heightAt(x, z)
+  }
+
   private limitMs(aircraftId: string): number | null {
     if (this.raceSetup.mode !== 'timed') return null
     let ms = this.limits.get(aircraftId)
@@ -768,7 +780,7 @@ export class SkyServer {
       if (!g || p.pose.onGround) continue
       const at = this.estimate(p, now)
       // The pylon's height window is above the ground under it.
-      const agl = at.y - getTerrainSampler().heightAt(at.x, at.z)
+      const agl = at.y - this.raceGround(at.x, at.z)
       if (Math.hypot(at.x - g.x, at.z - g.z) > g.radius || agl > g.maxAgl || agl < (g.minAgl ?? 0)) continue
       p.gate++
       changed = true

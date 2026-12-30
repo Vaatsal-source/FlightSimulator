@@ -239,6 +239,11 @@ export function sanitizeBestScores(raw: unknown): Partial<Record<GameMode, numbe
 
 /** The menu screen a flight was started from (see leaveFlight). */
 let lastMenu: Screen = 'modeSelect'
+export const getLastMenu = (): Screen => lastMenu
+/** For a flight resumed after a reload (router.ts): the page has not seen the menu it was started from. */
+export const setLastMenu = (screen: Screen): void => {
+  lastMenu = screen
+}
 
 export const useGameStore = create<GameState>()(
   persist(

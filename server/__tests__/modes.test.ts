@@ -303,6 +303,50 @@ describe('hub', () => {
   })
 })
 
+describe('the arena maps in the other modes', () => {
+  it('takes a race from an arena airfield, and Domination and Search & Destroy on the new maps', async () => {
+    const hub = new SkyHub(async (t) => ({ id: t, username: t }))
+    let n = 0
+    const fly = async (extra: Partial<Extract<ClientMessage, { t: 'hello' }>>) => {
+      const f = new Fake((c) => hub.connect(c, `4.4.4.${++n}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'x', aircraftId: 'f22', mode: 'dogfight', token: `q${n}`, ...extra })
+      await new Promise((r) => setTimeout(r, 10))
+      return f
+    }
+    const race = { difficulty: 'normal', length: 'normal', mode: 'ranked', airportId: 'redrock', runwayEnd: '36' } as const
+    const r = await fly({ mode: 'race', race })
+    expect([r.last('error'), r.last('welcome')?.race?.airportId]).toEqual([undefined, 'redrock'])
+    for (const dominationMap of ['desert', 'country', 'battlefield', 'snow', 'red', 'island'] as const) {
+      expect((await fly({ domination: true, dominationMap })).last('welcome'), dominationMap).toBeDefined()
+      expect((await fly({ domination: true, dominationMap, strike: { difficulty: 'medium', minutes: 10 } })).last('welcome'), dominationMap).toBeDefined()
+    }
+  })
+})
+
+describe('dogfight maps', () => {
+  it('keeps each map in its own sky, free for all and teamed, and shares the arena runways', async () => {
+    const hub = new SkyHub(async (t) => ({ id: t, username: t }))
+    let n = 0
+    const fly = async (extra: Partial<Extract<ClientMessage, { t: 'hello' }>>) => {
+      const f = new Fake((c) => hub.connect(c, `3.3.3.${++n}`))
+      f.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'x', aircraftId: 'f22', mode: 'dogfight', token: `p${n}`, ...extra })
+      await new Promise((r) => setTimeout(r, 10))
+      return f.last('roster')?.players.map((p) => p.name)
+    }
+    const spawn = { airportId: 'palmyra', runwayEnd: '36' }
+    expect(await fly({})).toEqual(['p1'])
+    expect(await fly({ map: 'desert', spawn })).toEqual(['p2'])
+    expect(await fly({ map: 'desert', spawn })).toEqual(['p2', 'p3'])
+    expect(await fly({ map: 'country' })).toEqual(['p4'])
+    expect(await fly({ map: 'desert', teams: true })).toEqual(['p5'])
+    // Creating a room on an arena map, then joining it: the arena's own runway is accepted both times.
+    expect(await fly({ map: 'desert', room: 'ABCD', spawn, host: true })).toEqual(['p6'])
+    expect(await fly({ map: 'desert', room: 'ABCD', spawn })).toEqual(['p6', 'p7'])
+    expect(await fly({ room: 'ABCD' })).toEqual(['p8'])
+    expect(hub.playerCount).toBe(8)
+  })
+})
+
 describe('one pilot per name', () => {
   it('refuses a second pilot with the same name in a sky, whatever the case', () => {
     const s = server('free')

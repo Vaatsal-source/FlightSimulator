@@ -80,6 +80,13 @@ function makeShip(id: string, code: string, name: string, headingDeg: number, de
   }
 }
 
+/** The naval arena: a carrier group in open water round the origin, each ship with its escorts. */
+export const NAVAL_SHIPS: readonly CarrierShip[] = [
+      makeShip('arena-carrier', 'FNAC', 'Resolute (carrier)', 0, { x: 0, z: 0 }),
+      makeShip('arena-carrier-2', 'FNAD', 'Valiant (carrier)', 35, { x: 7500, z: -6500 }),
+      makeShip('arena-carrier-3', 'FNAE', 'Steadfast (carrier)', 330, { x: -7000, z: -8500 }),
+]
+
 /** The fleet: all in deep open water, well clear of the island, its islets and each other. */
 export const CARRIER_SHIPS: readonly CarrierShip[] = (() => {
   switch (WORLD_ID) {
@@ -87,16 +94,14 @@ export const CARRIER_SHIPS: readonly CarrierShip[] = (() => {
       // The Warzone fleet: two ships in the open sea off the island's south and north-west coasts.
       return [makeShip(CARRIER_ID, 'FWAC', 'Warhammer (carrier)', 90, { x: 2000, z: 33000 }), makeShip('carrier-2', 'FWAD', 'Sentinel (carrier)', 45, { x: -33000, z: -25000 })]
     case 'naval':
-      // The naval arena: a carrier group in open water round the origin, each ship with its escorts.
-      return [
-        makeShip('arena-carrier', 'FNAC', 'Resolute (carrier)', 0, { x: 0, z: 0 }),
-        makeShip('arena-carrier-2', 'FNAD', 'Valiant (carrier)', 35, { x: 7500, z: -6500 }),
-        makeShip('arena-carrier-3', 'FNAE', 'Steadfast (carrier)', 330, { x: -7000, z: -8500 }),
-      ]
+      return NAVAL_SHIPS
     case 'domsea':
       // The Domination sea map: one carrier for each team, bows toward the middle, the islands between them.
       return [makeShip('domsea-red', 'FSRC', 'Red Carrier', 90, { x: -16500, z: 0 }), makeShip('domsea-blue', 'FSBC', 'Blue Carrier', 270, { x: 16500, z: 0 })]
-    case 'urban':
+    case 'desert':
+    case 'snow':
+    case 'red':
+    case 'battlefield':
     case 'country':
     case 'domination':
     case 'domcity':

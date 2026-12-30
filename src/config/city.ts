@@ -4,7 +4,7 @@
  * Pure constants, shared by the tree placement (no trees in the city), the scenery plan and the renderer.
  */
 
-import { DOMCITY_CITIES, URBAN_CITIES } from './arenas'
+import { DOMCITY_CITIES } from './arenas'
 import { WORLD_ID } from './worldId'
 
 export const CITY = {
@@ -42,8 +42,8 @@ const MAIN_CITIES: readonly CitySite[] = [
   { x: -49750, z: -5000, yaw: 0.7, blocks: 11, pitch: 150, lot: 118, tall: 1.4 }, // Westport
 ]
 
-/** The cities of this world: the main island's, the urban arena's, or none (the other worlds have no cities). */
-export const CITIES: readonly CitySite[] = WORLD_ID === 'main' ? MAIN_CITIES : WORLD_ID === 'urban' ? URBAN_CITIES : WORLD_ID === 'domcity' ? DOMCITY_CITIES : []
+/** The cities of this world: the main island's, the desert arena's, or none (the other worlds have no cities). */
+export const CITIES: readonly CitySite[] = WORLD_ID === 'main' ? MAIN_CITIES : WORLD_ID === 'domcity' ? DOMCITY_CITIES : []
 
 /** Half the width of the square that holds a city's whole grid, whatever its rotation (m). */
 export const cityHalfExtent = (c: CitySite): number => ((c.blocks * c.pitch) / 2) * Math.SQRT2
@@ -61,7 +61,7 @@ export const buildingName = (kind: BuildingKind, n: number): string => `${kind}-
  * International airports that have a city all round them: behind the wall (and a road's width of clear ground) a band of buildings runs right round the
  * airport, low-rise and mid-rise next to it and taller blocks further out. Cape Haven and Bluewater.
  */
-export const AIRPORT_RING_IDS: readonly string[] = WORLD_ID === 'main' ? ['capehaven', 'bluewater'] : WORLD_ID === 'urban' ? ['metro', 'harbourside'] : []
+export const AIRPORT_RING_IDS: readonly string[] = WORLD_ID === 'main' ? ['capehaven', 'bluewater'] : []
 /** Clear ground between the airport's flat site and its ring of buildings, and the depth of the ring (m). */
 export const RING_GAP = 150
 export const RING_BAND = 560

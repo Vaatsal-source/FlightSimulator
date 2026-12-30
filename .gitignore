@@ -53,6 +53,8 @@ public/*_4k.blend/
 public/*_2K-JPG/
 public/models/kenney_*/
 
-public/models/low_poly_tree_scene*.glb
+# Raw model downloads dropped at the top of public/models: the game only loads the baked copies in its sub-folders
+# (scripts/prepare-arenas.mjs moves the arena ones to assets-src/arenas; some are over GitHub's 100 MB limit)
+public/models/*.glb
 # Original photographs of the loading screens (the game loads the resized copies in public/loading/)
 public/pexels-*.jpg

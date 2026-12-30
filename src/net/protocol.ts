@@ -7,6 +7,8 @@
  * return null for anything malformed - callers drop null and never throw.
  */
 
+import { DOMINATION_MAP_IDS, type DominationMapId } from '../game/domination'
+import { arenaMapId, type ArenaMapId } from '../game/dogfightMaps'
 import { AIRCRAFT_IDS, getAircraft, type AircraftId } from '../config/aircraftCatalog'
 import type { Quat, Vec3 } from '../simulation/types'
 
@@ -187,7 +189,7 @@ export const cleanRoomCode = (x: unknown): string | null => (typeof x === 'strin
 
 export type ClientMessage =
   | { t: 'ready'; ready: boolean }
-  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; team?: Team; domination?: boolean; dominationMap?: 'land' | 'sea' | 'city'; strike?: StrikeSetup; token?: string; /** This pilot made the private room; and whether they made it with G-LOC on for everyone. */ host?: boolean; gloc?: boolean }
+  | { t: 'hello'; v: number; name: string; aircraftId: AircraftId; mode?: SkyMode; race?: RaceSetup; room?: string; spawn?: SpawnPick; kills?: number; teams?: boolean; map?: ArenaMapId; team?: Team; domination?: boolean; dominationMap?: DominationMapId; strike?: StrikeSetup; token?: string; /** This pilot made the private room; and whether they made it with G-LOC on for everyone. */ host?: boolean; gloc?: boolean }
   /** Private dogfight room, owner only: G-LOC on or off for everyone, or hand the room to another pilot. */
   | { t: 'gloc'; on: boolean }
   | { t: 'owner'; id: PlayerId }
@@ -348,11 +350,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       // Teamed dogfight: the sky is the teamed one, and the pilot's team of choice (the server fills in a side when none is given).
       if (x.teams !== undefined && typeof x.teams !== 'boolean') return null
       if (x.team !== undefined && !(TEAMS as readonly unknown[]).includes(x.team)) return null
-      if (x.dominationMap !== undefined && !['land', 'sea', 'city'].includes(x.dominationMap as string)) return null
+      if (x.dominationMap !== undefined && !(DOMINATION_MAP_IDS as readonly string[]).includes(x.dominationMap as string)) return null
       // Search and Destroy: a Domination map with a setup (difficulty and length).
       const strike = x.strike === undefined ? null : normaliseStrike(x.strike)
       if (x.strike !== undefined && (!strike || x.domination !== true)) return null
-      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(strike ? { strike } : {}), ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as 'land' | 'sea' | 'city' } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}), ...(x.host === true ? { host: true, gloc: x.gloc === true } : {}) }
+      return { t: 'hello', v: x.v, name, aircraftId: x.aircraftId, ...(strike ? { strike } : {}), ...(x.domination === true ? { domination: true, teams: true, ...(x.dominationMap ? { dominationMap: x.dominationMap as DominationMapId } : {}) } : {}), ...(x.teams === true && x.domination !== true ? { teams: true } : {}), ...(x.domination !== true && arenaMapId(String(x.map)) ? { map: arenaMapId(String(x.map)) } : {}), ...(x.team !== undefined ? { team: x.team as Team } : {}), ...(mode ? { mode } : {}), ...(race ? { race } : {}), ...(room ? { room } : {}), ...(spawn ? { spawn } : {}), ...(kills !== undefined ? { kills } : {}), ...(typeof x.token === 'string' ? { token: x.token } : {}), ...(x.host === true ? { host: true, gloc: x.gloc === true } : {}) }
     }
     case 'gloc':
       return typeof x.on === 'boolean' ? { t: 'gloc', on: x.on } : null

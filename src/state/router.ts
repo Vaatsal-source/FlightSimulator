@@ -1,8 +1,10 @@
+import { applyStart, lobbyNow, type Pending } from './pendingStart'
+import type { AircraftId } from '../config/aircraftCatalog'
 import { parseStrikeKey, strikeKey } from '../game/searchDestroy'
 import type { GameMode } from '../game/types'
-import { useGameStore, type HubView, type Screen } from './gameStore'
+import { getLastMenu, setLastMenu, useGameStore, type HubView, type Screen } from './gameStore'
 import { useMultiplayerStore } from './multiplayerStore'
-import { WORLD_ID } from '../config/worldId'
+import { HAS_BASES, WORLD_ID } from '../config/worldId'
 import { IS_CITY_WORLD } from '../config/cityWorld'
 import { switchWorld } from './worldSwitch'
 
@@ -145,14 +147,21 @@ function resumeFlight(): boolean {
   try {
     const raw = window.sessionStorage.getItem(LAST_FLIGHT)
     if (!raw) return false
-    const f = JSON.parse(raw) as { mode: GameMode; airportId: string; runwayEnd: string; aircraftId: string; world?: string }
+    const f = JSON.parse(raw) as { mode: GameMode; airportId: string; runwayEnd: string; aircraftId: string; world?: string; bases?: boolean; menu?: Screen; lobby?: Pending['lobby'] }
     // An address without the map (a bookmark, an older tab): open the map the flight was in.
     if (f.world && f.world !== WORLD_ID) {
-      window.location.replace(`${base()}${PATHS.flight}${f.world === 'main' ? '' : `?world=${f.world}`}`)
+      window.location.replace(`${base()}${PATHS.flight}${f.world === 'main' ? '' : `?world=${f.world}${f.bases ? '&bases=1' : ''}`}`)
       return true
     }
     useGameStore.setState({ airportId: f.airportId, runwayEnd: f.runwayEnd, aircraftId: f.aircraftId } as never)
+    // A multiplayer flight has lost its sky with the page: a dogfight against the computer starts again, an online one returns to its lobby.
+    if (f.menu === 'multiplayer' && f.lobby) {
+      applyStart({ go: f.lobby.solo, aircraftId: f.aircraftId as AircraftId, airportId: f.airportId, lobby: f.lobby })
+      return true
+    }
     useGameStore.getState().startFlight(f.mode)
+    // Back in the pause menu goes where it did before the reload.
+    if (f.menu) setLastMenu(f.menu)
     return true
   } catch {
     return false
@@ -193,7 +202,7 @@ export function initRouter(): void {
 
   useGameStore.subscribe((g) => {
     if (g.screen === 'flight') {
-      try { window.sessionStorage.setItem(LAST_FLIGHT, JSON.stringify({ mode: g.mode, airportId: g.airportId, runwayEnd: g.runwayEnd, aircraftId: g.aircraftId, world: WORLD_ID })) } catch { /* private mode */ }
+      try { window.sessionStorage.setItem(LAST_FLIGHT, JSON.stringify({ mode: g.mode, airportId: g.airportId, runwayEnd: g.runwayEnd, aircraftId: g.aircraftId, world: WORLD_ID, bases: HAS_BASES, menu: getLastMenu(), ...(getLastMenu() === 'multiplayer' ? { lobby: lobbyNow() } : {}) })) } catch { /* private mode */ }
     }
     if (applying) return
     const url = currentAddress()

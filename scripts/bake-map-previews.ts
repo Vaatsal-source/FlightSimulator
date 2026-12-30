@@ -11,7 +11,7 @@ import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const world = process.argv[2]
-if (!['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity'].includes(world)) throw new Error('usage: bake-map-previews.ts <main|urban|country|naval|domination|domsea|domcity>')
+if (!['main', 'war', 'desert', 'country', 'naval', 'domination', 'domsea', 'domcity'].includes(world)) throw new Error('usage: bake-map-previews.ts <main|urban|country|naval|domination|domsea|domcity>')
 ;(globalThis as { __FLYSIM_WORLD__?: string }).__FLYSIM_WORLD__ = world
 
 const [{ reliefPixels }, { naturalHeightAt }, { AIRPORTS }, { CITIES }, { CARRIER_SHIPS }, { runwayEnds }] = await Promise.all([
@@ -24,7 +24,7 @@ const [{ reliefPixels }, { naturalHeightAt }, { AIRPORTS }, { CITIES }, { CARRIE
 ])
 
 /** Metres across the picture, per world: the arenas show their 30 to 40 km of action, the island all of it. */
-const EXTENT: Record<string, number> = { main: 300_000, war: 300_000, urban: 44_000, country: 36_000, naval: 30_000, domination: 56_000, domsea: 60_000, domcity: 56_000 }
+const EXTENT: Record<string, number> = { main: 300_000, war: 300_000, desert: 44_000, country: 36_000, naval: 30_000, domination: 56_000, domsea: 60_000, domcity: 56_000 }
 const PX = world === 'main' || world === 'war' ? 640 : 768
 const size = EXTENT[world]
 const rgb = reliefPixels(size, PX, naturalHeightAt)
@@ -64,7 +64,7 @@ function square(cx: number, cy: number, half: number, yaw: number, c: readonly [
   }
 }
 
-// Cities (the urban arena): the street grids as grey blocks with a lighter street pattern.
+// Cities (the desert arena): the street grids as grey blocks with a lighter street pattern.
 for (const c of CITIES) {
   const [cx, cy] = toPx(c.x, c.z)
   const half = ((c.blocks * c.pitch) / 2) * scale

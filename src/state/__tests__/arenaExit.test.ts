@@ -5,7 +5,7 @@ vi.mock('../worldSwitch', () => ({ switchWorld: (...a: unknown[]) => switchWorld
 
 async function load(arena: boolean) {
   vi.resetModules()
-  vi.doMock('../../config/worldId', () => ({ IS_ARENA_WORLD: arena, WORLD_ID: arena ? 'naval' : 'main' }))
+  vi.doMock('../../config/worldId', () => ({ IS_ARENA_WORLD: arena, HAS_BASES: false, WORLD_ID: arena ? 'naval' : 'main' }))
   const { watchArenaExit } = await import('../arenaExit')
   const { useGameStore } = await import('../gameStore')
   return { watchArenaExit, useGameStore }

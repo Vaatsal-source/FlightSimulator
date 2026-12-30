@@ -3,15 +3,18 @@ import { AIRCRAFT_IDS, getAircraft, isFighter, type AircraftId } from '../config
 import { useCareerStore } from '../career/careerStore'
 import { afRankFor } from '../career/airforce'
 import { AirForceBadge } from './AirForceBadge'
-import { currentDominationMap, DOMINATION_MAPS, POINTS_TO_WIN } from '../game/domination'
-import { strikeKey, STRIKE_DIFFICULTIES, STRIKE_LEVELS, STRIKE_MINUTES, TARGET_COUNT } from '../game/searchDestroy'
+import { dominationMapForWorld, DOMINATION_MAPS, POINTS_TO_WIN, type DominationMapId } from '../game/domination'
+import { STRIKE_DIFFICULTIES, STRIKE_LEVELS, STRIKE_MINUTES, TARGET_COUNT } from '../game/searchDestroy'
 import { LENGTH_SETTINGS, RACE_AIRCRAFT, RACE_LENGTHS, clock, normaliseRaceSetup, onlineRacePlan } from '../game/races'
 import { cleanName, KILL_LIMIT_CHOICES, RACE_ROOM_DIFFICULTIES } from '../net/protocol'
 import { DIFFICULTIES, SQUAD_MAX, SQUAD_MIN } from '../net/soloDogfight'
 import { DOGFIGHT_MAPS, mapForWorld, type DogfightMap } from '../game/dogfightMaps'
+import { arenaOfAirport } from '../config/arenas'
 import { AIRPORTS } from '../config/airports'
-import { IS_MAIN_WORLD, WORLD_ID } from '../config/worldId'
-import { switchWorld } from '../state/worldSwitch'
+import { HAS_BASES, IS_MAIN_WORLD, WORLD_ID } from '../config/worldId'
+import { lobbyMap, switchToMap } from '../state/pendingStart'
+import { BATTLE_AIRPORTS, COUNTRY_AIRPORTS, RED_AIRPORTS, SNOW_AIRPORTS, DESERT_AIRPORTS } from '../config/arenas'
+import { NAVAL_SHIPS } from '../config/carrier'
 import { runwayNeeded } from '../config/aircraftCatalog'
 import { AuthDialog } from './AuthPanel'
 import { getAirport } from '../config/airports'
@@ -22,6 +25,9 @@ import { useMultiplayerStore } from '../state/multiplayerStore'
 import { AirportPicker } from './AirportPicker'
 import { formatRunwayLength, shortAircraftName } from './format'
 import './Multiplayer.css'
+
+/** The order Domination's maps are offered in: the dogfight's maps first, then the two older ones. */
+const DOMINATION_ORDER: readonly DominationMapId[] = ['desert', 'country', 'sea', 'battlefield', 'snow', 'red', 'island', 'land', 'city']
 
 /** After this long still connecting, explain that the server may be waking up. */
 const WAKE_HINT_MS = 4000
@@ -96,8 +102,21 @@ export function MultiplayerLobby() {
   const progress = useCareerStore((s) => s.progress)
   const afRank = afRankFor(progress.stats.airForcePoints)
   const needsAccount = mode !== 'free' && !solo
-  // The map is the world this page is running.
-  const map: DogfightMap | undefined = solo ? mapForWorld(WORLD_ID) : undefined
+  // The picked map. It starts as the world this page is running (the city from the island's page); another one is only loaded
+  // when the pilot starts or joins. A race starts from a runway, so the carriers-only map is not offered for one.
+  const hasMaps = (mode === 'dogfight' && !domination) || mode === 'race'
+  const mapList = mode === 'race' ? DOGFIGHT_MAPS.filter((m) => m.id !== 'naval') : DOGFIGHT_MAPS
+  const [picked, setPicked] = useState(() => {
+    // A race's map is the one its saved runway is on.
+    const saved = mode === 'race' ? arenaOfAirport(raceSetup.airportId) : undefined
+    return mapForWorld(saved ?? (IS_MAIN_WORLD ? lobbyMap.world : WORLD_ID))
+  })
+  const [pickedBases, setPickedBases] = useState(() => (IS_MAIN_WORLD ? DOMINATION_MAPS.find((m) => m.id === 'desert')! : (dominationMapForWorld(WORLD_ID) ?? DOMINATION_MAPS[0])))
+  const [awayStart, setAwayStart] = useState<string | null>(null)
+  const map: DogfightMap | undefined = hasMaps ? mapList.find((m) => m.id === picked?.id) ?? mapList[0] : undefined
+  // The world the pick needs: another one (or the same arena laid out differently) has to be loaded first.
+  const target = domination ? { world: pickedBases.world, bases: pickedBases.withBases ?? false } : map ? { world: map.world, bases: false } : null
+  const away = target !== null && (target.world !== WORLD_ID || target.bases !== HAS_BASES)
   const allowed = mode === 'dogfight' ? AIRCRAFT_IDS.filter((id) => isFighter(id) && (map?.allows?.(id) ?? true)) : mode === 'race' ? RACE_AIRCRAFT.reno : AIRCRAFT_IDS
 
   // The race is flown at one field; the dogfight and free flight start where the pilot picks. A signed-in pilot flies under their account name.
@@ -105,20 +124,20 @@ export function MultiplayerLobby() {
     // A race starts from the airport and runway of its setup (the last one this pilot made).
     if (mode === 'race') {
       const start = normaliseRaceSetup(raceSetup)
-      if (start) selectAirport(start.airportId, start.runwayEnd)
+      if (start && AIRPORTS.some((a) => a.id === start.airportId)) selectAirport(start.airportId, start.runwayEnd)
     }
     if (!allowed.includes(aircraftId)) selectAircraft(allowed[0])
     // The pilot name is never typed: a signed-in pilot flies under their account name, a guest (free flight only) under a made-up one.
     if (user) setPlayerName(user.username.slice(0, 16))
     else if (!cleanName(playerName)) setPlayerName(`Pilot${Math.floor(100 + Math.random() * 900)}`)
-  }, [mode, user]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, user, map?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const length = getRunwayEnd(airportId, runwayEnd).runway.def.length
   const ahead = multiplayerRunwayAhead(length, aircraftId)
   const where = `runway ${runwayEnd} at ${getAirport(airportId).name}`
-  const base = domination ? getAirport(currentDominationMap().bases[team].airportId) : null
+  const base = domination ? pickedBases.airports.find((a) => a.id === pickedBases.bases[team].airportId) ?? (away ? null : getAirport(pickedBases.bases[team].airportId)) : null
   const spawn = base
-    ? `Spawn: the ${team} team's base, ${base.name} (runway ${currentDominationMap().bases[team].runwayEnd}${base.class === 'carrier' ? ', by catapult' : ''})`
+    ? `Spawn: the ${team} team's base, ${base.name} (runway ${pickedBases.bases[team].runwayEnd}${base.class === 'carrier' ? ', by catapult' : ''})`
     : ahead === length / 2
       ? `Spawn: middle of ${where}`
       : `Spawn: ${where}, ${formatRunwayLength(ahead, units)} from its end (the ${shortAircraftName(getAircraft(aircraftId).name)} needs more than half)`
@@ -135,22 +154,47 @@ export function MultiplayerLobby() {
     }
   }, [busy])
 
-  /** Another map is another world: the page reloads into it (and comes back to this lobby). The same world just moves the start. */
+  /** Start places on the picked map that the chosen aircraft can use (another map's are read from its own list: its world is not loaded). */
+  const fields: readonly { id: string; name: string; class: (typeof AIRPORTS)[number]['class'] }[] = !away || !map
+    ? AIRPORTS.filter((a) => a.class !== 'carrier' || WORLD_ID === 'naval')
+    : map.id === 'desert'
+      ? DESERT_AIRPORTS
+      : map.id === 'country'
+        ? COUNTRY_AIRPORTS
+        : map.id === 'naval'
+          ? NAVAL_SHIPS.map((c) => ({ id: c.id, name: c.name, class: 'carrier' as const }))
+          : map.id === 'snow'
+            ? SNOW_AIRPORTS
+            : map.id === 'red'
+              ? RED_AIRPORTS
+              : map.id === 'battlefield'
+                ? BATTLE_AIRPORTS
+                : []
+  const starts = fields.filter((a) => runwayNeeded(getAircraft(aircraftId), a.class) !== Infinity)
+  const startId = away && map ? (starts.find((a) => a.id === awayStart)?.id ?? map.airportId) : airportId
+  /** The field a race starts from: the picked map's, which may not be loaded yet. */
+  const raceFieldName = (away && map ? starts.find((a) => a.id === startId)?.name : undefined) ?? getAirport(airportId).name
+  const raceRunway = away && mode === 'race' ? getRunwayEnd(startId, '').designator : runwayEnd
   const chooseMap = (m: DogfightMap) => {
-    if (m.world !== WORLD_ID) return switchWorld(m.world, 'dogfight')
+    setAwayStart(null)
+    lobbyMap.world = m.world
+    // The island's start is picked on its own map, so that one world is loaded at once.
+    if (m.id === 'island' && (m.world !== WORLD_ID || HAS_BASES)) return switchToMap(m.world, { go: false, aircraftId, airportId: null })
+    setPicked(m)
+    // A race starts from the picked field: this world's is selected straight away.
+    if (mode === 'race' && m.world === WORLD_ID && !HAS_BASES) selectAirport(m.airportId, getRunwayEnd(m.airportId, '').designator)
   }
-  /** Start places in this world that the chosen aircraft can use. */
-  const starts = AIRPORTS.filter((a) => runwayNeeded(getAircraft(aircraftId), a.class) !== Infinity && (a.class !== 'carrier' || WORLD_ID === 'naval'))
   const join = () => {
     setRaceError(null)
     if (!solo && mode === 'race' && !(roomPrivate && !roomHost)) {
       // The race takes off from the runway chosen here, for everybody in the room: it must be an airport runway.
-      const setup = normaliseRaceSetup({ ...raceSetup, ...raceStart })
+      const setup = normaliseRaceSetup({ ...raceSetup, ...raceStart, ...(away ? { airportId: startId, runwayEnd: raceRunway } : {}) })
       if (!setup) return setRaceError('A race starts from an airport runway: pick an airport, not a ship or a seaport.')
       setRaceSetup(setup)
     }
-    if (solo) startSolo(aircraftId)
-    else if (needsAccount && !user) setSignIn(true)
+    if (!solo && needsAccount && !user) setSignIn(true)
+    else if (away && target) switchToMap(target.world, { go: true, aircraftId, airportId: domination ? null : startId, bases: target.bases })
+    else if (solo) startSolo(aircraftId)
     else joinSky(aircraftId)
   }
   const onJoin = (e: FormEvent) => {
@@ -161,14 +205,14 @@ export function MultiplayerLobby() {
   return (
     <div className="screen screen-scroll theme-warm">
       <div className="mode-header">
-        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `Multiplayer · ${strike ? 'Search & Destroy' : 'Domination'} · ${currentDominationMap().name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
+        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `Multiplayer · ${strike ? 'Search & Destroy' : 'Domination'} · ${pickedBases.name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
         <button type="button" className="btn" onClick={() => goToHub(mode === 'dogfight' ? (solo ? 'dogfight' : domination ? 'modes' : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes')}>
           Back
         </button>
       </div>
 
       <form className="panel mp-lobby" role="region" aria-label="Multiplayer" onSubmit={onJoin} noValidate>
-        {mode === 'race' && <p className="mp-intro">The Reno air race: pylons round {getAirport(airportId).name}, flown through the height window shown on each (medium and hard have a floor as well as a ceiling). Everyone takes off from the same runway. The round ends when the top three are in. Your finish counts for your career. {raceSetup.mode === 'timed' ? `Timed: fly through every pylon before the clock runs out (${clock(timeLimit)} in this aircraft).` : 'Ranked: first through the last pylon wins the round, scored by finishing place against the other pilots.'}</p>}
+        {mode === 'race' && <p className="mp-intro">The Reno air race: pylons round {raceFieldName}, flown through the height window shown on each (medium and hard have a floor as well as a ceiling). Everyone takes off from the same runway. The round ends when the top three are in. Your finish counts for your career. {raceSetup.mode === 'timed' ? `Timed: fly through every pylon before the clock runs out (${clock(timeLimit)} in this aircraft).` : 'Ranked: first through the last pylon wins the round, scored by finishing place against the other pilots.'}</p>}
         {mode === 'race' && (
           <>
             <p className="note"><strong>{raceSetup.mode === 'timed' ? 'Timed race' : 'Ranked race'}</strong> (chosen on the previous page)</p>
@@ -192,7 +236,7 @@ export function MultiplayerLobby() {
                     </button>
                   ))}
                 </div>
-                <p className="note">{raceSetup.length === 'small' ? 'Pylons close together: a short sprint round the field.' : raceSetup.length === 'normal' ? 'The standard course round the field.' : 'Pylons spread right across the island, two laps: a long race, with a longer clock.'} The race starts from {getAirport(airportId).name}, runway {runwayEnd} (choose below).</p>
+                <p className="note">{raceSetup.length === 'small' ? 'Pylons close together: a short sprint round the field.' : raceSetup.length === 'normal' ? 'The standard course round the field.' : 'Pylons spread wide across the map, two laps: a long race, with a longer clock.'} The race starts from {raceFieldName}, runway {raceRunway} (choose below).</p>
               </>
             )}
           </>
@@ -224,18 +268,9 @@ export function MultiplayerLobby() {
         </p>}
         {domination && (
           <div className="dg-maps" role="radiogroup" aria-label="Domination map">
-            {DOMINATION_MAPS.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={m.world === WORLD_ID}
-                className={`dg-map ${m.world === WORLD_ID ? 'on' : ''}`}
-                disabled={busy}
-                // Each map is a world of its own: the page reloads into it and comes back to this lobby.
-                onClick={() => m.world !== WORLD_ID && switchWorld(m.world, strike ? `strike:${strikeKey(strike)}` : 'domination')}
-              >
-                <img src={`${import.meta.env.BASE_URL}maps/map-${m.world}.png`} alt={`Top view of the ${m.name} map`} loading="lazy" />
+            {DOMINATION_ORDER.map((id) => DOMINATION_MAPS.find((m) => m.id === id)!).map((m) => (
+              <button key={m.id} type="button" role="radio" aria-checked={pickedBases.id === m.id} className={`dg-map ${pickedBases.id === m.id ? 'on' : ''}`} disabled={busy} onClick={() => setPickedBases(m)}>
+                <img src={`${import.meta.env.BASE_URL}${m.image}`} alt={`Top view of the ${m.name} map`} loading="lazy" />
                 <strong>{m.name}</strong>
                 <em>Map view: {m.area}</em>
                 <span>{m.blurb}</span>
@@ -243,9 +278,9 @@ export function MultiplayerLobby() {
             ))}
           </div>
         )}
-        {solo && (
+        {hasMaps && (
           <div className="dg-maps" role="radiogroup" aria-label="Map">
-            {DOGFIGHT_MAPS.map((m) => (
+            {mapList.map((m) => (
               <button key={m.id} type="button" role="radio" aria-checked={map?.id === m.id} className={`dg-map ${map?.id === m.id ? 'on' : ''}`} disabled={busy} onClick={() => chooseMap(m)}>
                 <img src={`${import.meta.env.BASE_URL}${m.image}`} alt={`Map of ${m.name}`} loading="lazy" />
                 <strong>{m.name}</strong>
@@ -343,9 +378,9 @@ export function MultiplayerLobby() {
               )}
               <span className="note">
                 {!roomPrivate
-                  ? 'Everyone in this mode flies in the same sky.'
+                  ? hasMaps ? 'Everyone in this mode on the same map flies in the same sky.' : 'Everyone in this mode flies in the same sky.'
                   : roomHost
-                    ? 'Send this code to your friends. They choose "Or join an existing room" and type it in. Only pilots with the same code meet.'
+                    ? 'Send this code to your friends. They choose "Or join an existing room" and type it in. Only pilots with the same code and the same map meet.'
                     : 'Type the code your friend gave you (4 to 8 letters or digits), then join the sky.'}
               </span>
             </div>
@@ -431,7 +466,7 @@ export function MultiplayerLobby() {
             <button type="button" className="btn primary" disabled={busy} onClick={join}>
               {solo ? 'Start the dogfight' : needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
             </button>
-            <span className="mp-join-where">{spawn}</span>
+            <span className="mp-join-where">{away && map ? `Spawn: ${starts.find((a) => a.id === startId)?.name ?? map.name}, ${map.name} map` : spawn}</span>
             <p className="mp-status" role="status">
               {busy ? (slow ? 'Waking up the multiplayer server... this can take up to a minute.' : 'Connecting...') : ''}
             </p>
@@ -445,14 +480,14 @@ export function MultiplayerLobby() {
         </div>
       </form>
 
-      {!domination && (mode !== 'race' || !(roomPrivate && !roomHost)) && (!solo || IS_MAIN_WORLD) && <AirportPicker />}
-      {solo && !IS_MAIN_WORLD && (
+      {!domination && (mode !== 'race' || !(roomPrivate && !roomHost)) && (map ? map.id === 'island' && !away : !solo || IS_MAIN_WORLD) && <AirportPicker />}
+      {map && map.id !== 'island' && !(mode === 'race' && roomPrivate && !roomHost) && (
         <div className="panel mp-lobby">
           <div className="field" role="radiogroup" aria-label="Start">
             <span className="field-label">Start from</span>
             <div className="mp-difficulty">
               {starts.map((a) => (
-                <button key={a.id} type="button" role="radio" aria-checked={airportId === a.id} className={`btn ${airportId === a.id ? 'primary' : ''}`} disabled={busy} onClick={() => selectAirport(a.id)}>
+                <button key={a.id} type="button" role="radio" aria-checked={startId === a.id} className={`btn ${startId === a.id ? 'primary' : ''}`} disabled={busy} onClick={() => (away ? setAwayStart(a.id) : selectAirport(a.id))}>
                   {a.name}
                 </button>
               ))}

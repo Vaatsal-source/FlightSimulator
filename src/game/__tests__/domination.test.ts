@@ -7,9 +7,9 @@ const seeded = (seed: number) => () => {
   return seed / 4294967296
 }
 
-describe('the three Domination maps', () => {
+describe('the Domination maps', () => {
   it('each has three huge airbases, the two outer ones close to a team base, and a spawn for each team', () => {
-    expect(DOMINATION_MAPS.map((m) => m.id)).toEqual(['land', 'sea', 'city'])
+    expect(DOMINATION_MAPS.map((m) => m.id)).toEqual(['land', 'sea', 'city', 'desert', 'country', 'battlefield', 'snow', 'red', 'island'])
     for (const map of DOMINATION_MAPS) {
       const sites = sitesOf(map)
       expect(sites, map.id).toHaveLength(3)
@@ -20,7 +20,8 @@ describe('the three Domination maps', () => {
         // A land base is in the airport list; a carrier is not (the ships are in carrier.ts).
         if (map.id !== 'sea') expect(airport, `${map.id} ${team}`).toBeDefined()
         const at = airport?.center ?? { x: team === 'red' ? -16500 : 16500, z: 0 }
-        expect(Math.min(...sites.map((s) => Math.hypot(s.x - at.x, s.z - at.z)))).toBeLessThan(10_000)
+        // The island is far bigger than the others: its bases are a long flight from the airfields they fight for.
+        if (map.id !== 'island') expect(Math.min(...sites.map((s) => Math.hypot(s.x - at.x, s.z - at.z)))).toBeLessThan(10_000)
       }
       // Every site lies well inside the play zone.
       for (const s of sites) expect(Math.hypot(s.x, s.z) + s.radius).toBeLessThan(map.playRadius)

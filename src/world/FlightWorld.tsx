@@ -1,3 +1,5 @@
+import { WORLD_ID } from '../config/worldId'
+import { ArenaProps, BattleSky } from './arena/ArenaProps'
 import { MaritimeTraffic } from './traffic/MaritimeTraffic'
 import { QUALITY_PROFILES } from '../config/quality'
 import { useGameStore } from '../state/gameStore'
@@ -93,12 +95,12 @@ function WorldContent({
   const inDogfight = useMultiplayerStore((s) => s.mode === 'dogfight' && s.status !== 'idle')
   return (
     <>
-      <fog attach="fog" args={[env.fogColor, profile.fogFar * env.fogScale * 0.25, profile.fogFar * env.fogScale]} />
+      <fog attach="fog" args={[WORLD_ID === 'battlefield' ? '#8a6650' : env.fogColor, profile.fogFar * env.fogScale * 0.25, profile.fogFar * env.fogScale]} />
 
       {/* The camera rig runs first so everything that follows the camera sees its final pose. */}
       <CameraRig flyby={flyby} renderState={renderState} terrain={terrain} mode={cameraMode} mouseSensitivity={mouseSensitivity} />
-      <Sky timeOfDay={timeOfDay} weather={weather} detail={profile.terrainDetail} />
-      <EdgeBackdrop timeOfDay={timeOfDay} weather={weather} />
+      {WORLD_ID === 'battlefield' ? <BattleSky fogFar={profile.fogFar * env.fogScale} /> : <Sky timeOfDay={timeOfDay} weather={weather} detail={profile.terrainDetail} />}
+      {WORLD_ID !== 'battlefield' && <EdgeBackdrop timeOfDay={timeOfDay} weather={weather} />}
       {/* No shadow-casting sun means no shadow pass and no per-pixel shadow lookups, whatever the meshes ask for. */}
       <Lighting renderState={renderState} profile={shadows ? profile : { ...profile, shadows: false }} timeOfDay={timeOfDay} weather={weather} />
 
@@ -128,8 +130,10 @@ function WorldContent({
       {IS_CITY_WORLD && <DelhiBuildings />}
       {IS_CITY_WORLD && <DelhiAirport />}
       {IS_CITY_WORLD && <DelhiBuses />}
-      <CloudLayers profile={profile} timeOfDay={timeOfDay} weather={weather} />
-      <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />
+      <ArenaProps terrain={terrain} />
+      {/* The battlefield's sky has its own smoke and cloud. */}
+      {WORLD_ID !== 'battlefield' && <CloudLayers profile={profile} timeOfDay={timeOfDay} weather={weather} />}
+      {WORLD_ID !== 'battlefield' && <Clouds profile={profile} timeOfDay={timeOfDay} weather={weather} />}
       {!inDogfight && <TrafficFleet terrain={terrain} profile={profile} />}
       {rings && <Rings course={rings} />}
       <AircraftModel renderState={renderState} cameraMode={cameraMode} shadows={profile.shadows} />

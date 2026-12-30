@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 type G = { __FLYSIM_WORLD__?: string }
 
 /** Load the world modules as if the page (or the terrain worker) had been started for this world. */
-async function loadWorld(world: 'urban' | 'country' | 'naval') {
+async function loadWorld(world: 'desert' | 'country' | 'naval') {
   vi.resetModules()
   ;(globalThis as G).__FLYSIM_WORLD__ = world
   const [hf, ap, ci, cr, wid] = await Promise.all([
@@ -40,24 +40,27 @@ describe('the dogfight arenas are worlds of their own', () => {
     expect(cr.CARRIER_SHIPS[0].deckCenter).toEqual({ x: 0, z: 0 })
   })
 
-  it('urban: flat land on every side (no coast), a city all round, and two airfields', async () => {
-    const { hf, ap, ci } = await loadWorld('urban')
-    for (const [x, z] of samples(80, 140000)) {
-      const h = hf.naturalHeightAt(x, z)
-      expect(h).toBeGreaterThan(10)
-      expect(h).toBeLessThan(40)
+  it('desert: land on every side (no coast), towns scattered with open sand between, and two airfields', async () => {
+    const { hf, ap } = await loadWorld('desert')
+    for (const [x, z] of samples(80, 140000)) expect(hf.naturalHeightAt(x, z)).toBeGreaterThan(100)
+    expect(ap.AIRPORTS.filter((a) => a.class !== 'carrier').map((a) => a.id)).toEqual(['palmyra', 'deirzor'])
+    const { PROP_WORLDS, PROP_RADIUS } = await import('../arena/arenaPropsPlan')
+    const plan = PROP_WORLDS.desert!
+    const near = (x: number, z: number, cells: number) => {
+      const out = []
+      for (let i = -cells; i <= cells; i++) for (let j = -cells; j <= cells; j++) out.push(...plan.at(Math.floor(x / plan.cell) + i, Math.floor(z / plan.cell) + j))
+      return out
     }
-    expect(ap.AIRPORTS.filter((a) => a.class !== 'carrier').map((a) => a.id)).toEqual(['metro', 'harbourside'])
-    expect(ci.CITIES.length).toBeGreaterThanOrEqual(5)
-    // The cities surround the airport: some on each side.
-    expect(ci.CITIES.some((c) => c.x < -5000)).toBe(true)
-    expect(ci.CITIES.some((c) => c.x > 5000)).toBe(true)
-    expect(ci.CITIES.some((c) => c.z < -5000)).toBe(true)
-    expect(ci.CITIES.some((c) => c.z > 5000)).toBe(true)
-    expect(ci.AIRPORT_RING_IDS).toContain('metro')
-    // The airport itself is flat at its elevation.
-    const metro = ap.getAirport('metro')
-    expect(Math.abs(hf.naturalHeightAt(metro.center.x, metro.center.z) - metro.elevation)).toBeLessThan(2)
+    const { DESERT_TOWNS } = await import('../../config/arenaLayout')
+    const town = [...DESERT_TOWNS].sort((a, b) => b.r - a.r)[0]
+    const props = near(town.x, town.z, 6)
+    expect(props.length).toBeGreaterThan(5)
+    // Nothing overlaps, and no two share a line (no rows or columns).
+    for (const [n, a] of props.entries()) for (const b of props.slice(n + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(PROP_RADIUS[a.kind] * a.s + PROP_RADIUS[b.kind] * b.s)
+    expect(new Set(props.map((p) => Math.round(p.x))).size).toBe(props.length)
+    const field = ap.getAirport('palmyra')
+    expect(near(field.center.x, field.center.z, 1)).toEqual([])
+    expect(Math.abs(hf.naturalHeightAt(field.center.x, field.center.z) - field.elevation)).toBeLessThan(2)
   })
 
   it('country: land and mountains everywhere (no sea), flat round the airstrips', async () => {

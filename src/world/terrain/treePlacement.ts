@@ -15,6 +15,7 @@ import { AIRPORT_BLEND, AIRPORT_FLAT_ZONE, APPROACH_CORRIDOR, DEPARTURE_CORRIDOR
 import type { TerrainSampler } from '../../simulation/types'
 import { mulberry32 } from '../util/random'
 import { AIRPORT_SITES, APPROACH_HALF_WIDTH, FLAT_MARGIN, inBox } from './airportTerrain'
+import { WORLD_ID } from '../../config/worldId'
 import { drynessAt, forestAt } from './heightField'
 import { hash2, valueNoise2 } from './noise'
 
@@ -23,6 +24,9 @@ export const TREE_TYPE_COUNT = 3
 export const TREE_CONIFER = 0
 export const TREE_BROADLEAF = 1
 export const TREE_POPLAR = 2
+/** The mountain arenas are flown low and fast: their trees are bigger, so they read from the cockpit. */
+const TREE_SCALE = WORLD_ID === 'country' || WORLD_ID === 'snow' ? 1.9 : 1
+
 /** Floats per placed tree: x, y, z, rotation, width scale, height scale, tint. */
 export const TREE_STRIDE = 7
 
@@ -112,7 +116,8 @@ export function placeTreeTile(terrain: TerrainSampler, tx: number, tz: number, d
   const rnd = mulberry32(Math.floor(hash2(tx, tz, WORLD.seed ^ 0x7ee5) * 4294967296))
   const areaKm2 = (TREE_TILE * TREE_TILE) / 1e6
   // Acceptance averages ~0.5 (forestAt), so twice the candidates give the target density.
-  const candidates = Math.round(densityPerKm2 * areaKm2 * 2)
+  // No conifers on the desert's sand.
+  const candidates = WORLD_ID === 'desert' ? 0 : Math.round(densityPerKm2 * areaKm2 * 2)
   const buf: number[][] = [[], [], []]
   const x0 = tx * TREE_TILE
   const z0 = tz * TREE_TILE
@@ -137,7 +142,7 @@ export function placeTreeTile(terrain: TerrainSampler, tx: number, tz: number, d
     else type = pick < 0.25 + 0.35 * (1 - dry) * Math.min(1, h / 380) ? TREE_CONIFER : TREE_BROADLEAF
     // Smaller trees near the treeline and in open country.
     const vigour = (0.75 + 0.35 * forest) * (h > TREELINE - 250 ? 0.75 : 1)
-    const height = vigour * (0.75 + sh * 0.6)
+    const height = vigour * (0.75 + sh * 0.6) * TREE_SCALE
     const width = height * (0.85 + sw * 0.3)
     buf[type].push(x, h - 0.4, z, rot, width, height, 0.72 + tint * 0.28)
   }

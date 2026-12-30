@@ -10,7 +10,7 @@
  */
 
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Material } from 'three'
-import { WORLD_ID } from '../../config/worldId'
+import { HAS_BASES, WORLD_ID } from '../../config/worldId'
 import { buildChunk, type ChunkData } from './chunkBuilder'
 import type { ChunkJob, ChunkResult } from './chunkProtocol'
 import { MAX_LEVEL, chunkDistance, chunkKey, chunkSize, chunkVisible, shouldSplit } from './lod'
@@ -100,10 +100,26 @@ export class TerrainStreamer {
       for (let i = 0; i < count; i++) {
         // One entry file per world (Vite wants the worker options static); each tells the worker which world it builds.
         const worker =
-          WORLD_ID === 'war'
+          HAS_BASES && WORLD_ID === 'desert'
+              ? new Worker(new URL('./terrainWorkerBasesDesert.ts', import.meta.url), { type: 'module' })
+              : HAS_BASES && WORLD_ID === 'country'
+              ? new Worker(new URL('./terrainWorkerBasesCountry.ts', import.meta.url), { type: 'module' })
+              : HAS_BASES && WORLD_ID === 'battlefield'
+              ? new Worker(new URL('./terrainWorkerBasesBattlefield.ts', import.meta.url), { type: 'module' })
+              : HAS_BASES && WORLD_ID === 'snow'
+              ? new Worker(new URL('./terrainWorkerBasesSnow.ts', import.meta.url), { type: 'module' })
+              : HAS_BASES && WORLD_ID === 'red'
+              ? new Worker(new URL('./terrainWorkerBasesRed.ts', import.meta.url), { type: 'module' })
+              : WORLD_ID === 'snow'
+              ? new Worker(new URL('./terrainWorkerSnow.ts', import.meta.url), { type: 'module' })
+              : WORLD_ID === 'red'
+              ? new Worker(new URL('./terrainWorkerRed.ts', import.meta.url), { type: 'module' })
+              : WORLD_ID === 'battlefield'
+              ? new Worker(new URL('./terrainWorkerBattlefield.ts', import.meta.url), { type: 'module' })
+              : WORLD_ID === 'war'
             ? new Worker(new URL('./terrainWorkerWar.ts', import.meta.url), { type: 'module' })
-            : WORLD_ID === 'urban'
-              ? new Worker(new URL('./terrainWorkerUrban.ts', import.meta.url), { type: 'module' })
+            : WORLD_ID === 'desert'
+              ? new Worker(new URL('./terrainWorkerDesert.ts', import.meta.url), { type: 'module' })
               : WORLD_ID === 'country'
                 ? new Worker(new URL('./terrainWorkerCountry.ts', import.meta.url), { type: 'module' })
                 : WORLD_ID === 'naval'

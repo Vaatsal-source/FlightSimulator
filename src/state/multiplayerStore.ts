@@ -5,6 +5,9 @@
  * socket until the player joins the sky, so single player is untouched.
  */
 
+import { switchToMap } from './pendingStart'
+import { arenaOfAirport } from '../config/arenas'
+import { AIRPORTS } from '../config/airports'
 import { create } from 'zustand'
 import { FIGHTER_IDS, type AircraftId } from '../config/aircraftCatalog'
 import { MultiplayerClient, type LocalPose, type SocketFactory } from '../net/client'
@@ -43,6 +46,8 @@ import { glocRule } from './glocRule'
 import { fxBus } from './fxBus'
 import { useTerrainLoad } from './terrainLoad'
 import { currentDominationMap } from '../game/domination'
+import { arenaMapId } from '../game/dogfightMaps'
+import { WORLD_ID } from '../config/worldId'
 import { strikeTargets, type StrikeDifficulty, type StrikeSetup, type StrikeView } from '../game/searchDestroy'
 import { normaliseRaceSetup } from '../game/races'
 import { runwayKey } from '../game/runwayKey'
@@ -608,7 +613,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       )
       client = c
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit, ...(get().roomHost ? { host: true, gloc: get().hostGloc } : {}) } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit, ...(get().roomHost ? { host: true, gloc: get().hostGloc } : {}) } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && !get().domination && arenaMapId(WORLD_ID) ? { map: arenaMapId(WORLD_ID) } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {
@@ -998,6 +1003,10 @@ export function enterMultiplayerFlight(): void {
   // A race: every aircraft takes off from the runway the room was made for, whatever airport this pilot had picked.
   if (mp.mode === 'race') {
     const setup = normaliseRaceSetup(mp.raceRoom ?? mp.raceSetup)
+    // A friend's room may be racing on another map: load it, and join the room again from there.
+    if (setup && !AIRPORTS.some((a) => a.id === setup.airportId)) {
+      return switchToMap(arenaOfAirport(setup.airportId) ?? 'main', { go: true, aircraftId: useGameStore.getState().aircraftId, airportId: setup.airportId })
+    }
     if (setup) useGameStore.getState().selectAirport(setup.airportId, setup.runwayEnd)
   }
   useGameStore.getState().startFlight('freeFlight')
@@ -1014,6 +1023,8 @@ useGameStore.subscribe((s, prev) => {
 /** Dogfight: whether another pilot starts from this runway (either end), so a respawn there would be refused. */
 export function runwayTakenByOther(airportId: string, runwayEnd: string): boolean {
   const { roster, myId } = useMultiplayerStore.getState()
+  // The arena maps' few runways are shared.
+  if (arenaMapId(WORLD_ID)) return false
   const key = runwayKey(airportId, runwayEnd)
   return key !== null && roster.some((p) => p.id !== myId && p.spawn && runwayKey(p.spawn.airportId, p.spawn.runwayEnd) === key)
 }

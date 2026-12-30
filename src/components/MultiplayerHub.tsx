@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { useCareerStore } from '../career/careerStore'
-import { WORLD_ID } from '../config/worldId'
-import { dominationMapForWorld } from '../game/domination'
-import { DEFAULT_STRIKE, strikeKey } from '../game/searchDestroy'
-import { switchWorld } from '../state/worldSwitch'
+import { DEFAULT_STRIKE } from '../game/searchDestroy'
 import { useGameStore } from '../state/gameStore'
 import { useMultiplayerStore } from '../state/multiplayerStore'
 import { AuthChip, AuthDialog } from './AuthPanel'
@@ -49,8 +46,7 @@ export function MultiplayerHub() {
     if (c.id === 'dogfight') return setHubView('dogfight')
     if (c.id === 'domination' || c.id === 'strike') {
       if (!user) return setSignIn(true)
-      // The map is chosen in the lobby; a page that is not on a Domination map yet reloads into the land map first.
-      if (!dominationMapForWorld(WORLD_ID)) return switchWorld('domination', c.id === 'strike' ? `strike:${strikeKey(DEFAULT_STRIKE)}` : 'domination')
+      // The map is chosen in the lobby, and loaded when the pilot joins.
       setMode('dogfight')
       setDomination(true)
       setStrike(c.id === 'strike' ? DEFAULT_STRIKE : null)

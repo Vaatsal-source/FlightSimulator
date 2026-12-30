@@ -52,13 +52,13 @@ export const AIRPORT_CLASS_LABEL: Record<AirportClass, string> = {
 }
 
 import { CARRIER_DECK, CARRIER_SHIPS } from './carrier'
-import { COUNTRY_AIRPORTS, DOMCITY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS, URBAN_AIRPORTS } from './arenas'
-import { WORLD_ID } from './worldId'
+import { COUNTRY_AIRPORTS, DOMCITY_AIRPORTS, DOMINATION_AIRPORTS, DOMSEA_AIRPORTS, DESERT_AIRPORTS, SNOW_AIRPORTS, RED_AIRPORTS, BATTLE_AIRPORTS, ARENA_BASES, ARENA_FIELDS } from './arenas'
+import { HAS_BASES, WORLD_ID } from './worldId'
 import { CITY_AIRPORT_CODE, CITY_AIRPORT_ID, CITY_AIRPORT_NAME } from './cityWorld'
 import { DELHI_GROUND_M, VIDP_CENTER, VIDP_RUNWAYS } from './cityAirport'
 
 /** The original airport; spawns, challenges and the ring course default to it. */
-export const HOME_AIRPORT_ID: string = { main: 'central', war: 'ironcrest', urban: 'metro', country: 'highland', naval: 'arena-carrier', domination: 'redwing', domsea: 'domsea-red', domcity: 'redmont', delhi: 'vidp', barcelona: 'lebl' }[WORLD_ID]
+export const HOME_AIRPORT_ID: string = HAS_BASES ? 'redwing' : { main: 'central', war: 'ironcrest', desert: 'palmyra', country: 'highland', naval: 'arena-carrier', domination: 'redwing', domsea: 'domsea-red', domcity: 'redmont', delhi: 'vidp', barcelona: 'lebl', snow: 'frostvale', red: 'redrock', battlefield: 'frontline' }[WORLD_ID]
 
 /** The Warzone island's airfields, on the flattest ground of the baked relief (found by scripts probing the height grid). */
 const WAR_AIRPORTS: readonly AirportDef[] = [
@@ -68,7 +68,7 @@ const WAR_AIRPORTS: readonly AirportDef[] = [
   { id: 'highridge', code: 'FWHR', name: 'Highridge Strip', class: 'short', center: { x: 15000, z: -16500 }, elevation: 102, runways: [{ headingDeg: 90, length: 1700, width: 30 }] },
 ]
 
-const MAIN_AIRPORTS: readonly AirportDef[] = [
+export const MAIN_AIRPORTS: readonly AirportDef[] = [
   {
     id: 'central',
     code: 'FSCF',
@@ -467,12 +467,13 @@ const widen = (a: AirportDef): AirportDef => (a.class === 'seaport' ? a : { ...a
 /** New Delhi's airport: Indira Gandhi International, with its real runways (from OpenStreetMap, see scripts/delhi). */
 const DELHI_AIRPORTS: readonly AirportDef[] = [{ id: CITY_AIRPORT_ID, code: CITY_AIRPORT_CODE, name: CITY_AIRPORT_NAME, class: 'international', center: VIDP_CENTER, elevation: DELHI_GROUND_M, runways: VIDP_RUNWAYS }]
 
-const LAND_AIRPORTS: readonly AirportDef[] = { main: MAIN_AIRPORTS, war: WAR_AIRPORTS, urban: URBAN_AIRPORTS, country: COUNTRY_AIRPORTS, naval: [], domination: DOMINATION_AIRPORTS, domsea: DOMSEA_AIRPORTS, domcity: DOMCITY_AIRPORTS, delhi: DELHI_AIRPORTS, barcelona: DELHI_AIRPORTS }[WORLD_ID].map(widen)
+const LAND_AIRPORTS: readonly AirportDef[] = { main: MAIN_AIRPORTS, war: WAR_AIRPORTS, desert: DESERT_AIRPORTS, country: COUNTRY_AIRPORTS, naval: [], domination: DOMINATION_AIRPORTS, domsea: DOMSEA_AIRPORTS, domcity: DOMCITY_AIRPORTS, delhi: DELHI_AIRPORTS, barcelona: DELHI_AIRPORTS, snow: SNOW_AIRPORTS, red: RED_AIRPORTS, battlefield: BATTLE_AIRPORTS }[WORLD_ID].map(widen)
 
-export const AIRPORTS: readonly AirportDef[] = [...LAND_AIRPORTS, ...CARRIER_AIRPORTS]
+export const AIRPORTS: readonly AirportDef[] = [...(HAS_BASES ? ARENA_BASES[WORLD_ID as keyof typeof ARENA_BASES].map(widen) : LAND_AIRPORTS), ...CARRIER_AIRPORTS]
 
 export function getAirport(id: string): AirportDef {
-  const a = AIRPORTS.find((x) => x.id === id)
+  // An arena's airfield is known on every page (the server, which runs the island's world, checks race runways by it).
+  const a = AIRPORTS.find((x) => x.id === id) ?? Object.values(ARENA_FIELDS).flat().map(widen).find((x) => x.id === id)
   if (!a) throw new Error(`Unknown airport: ${id}`)
   return a
 }

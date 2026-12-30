@@ -79,13 +79,13 @@ function rng(seed: number): () => number {
   }
 }
 
-const SEEDS: Record<DominationMapId, number> = { land: 1109, sea: 2203, city: 3307 }
+const SEEDS: Record<DominationMapId, number> = { land: 1109, sea: 2203, city: 3307, desert: 4409, country: 5501, battlefield: 6607, snow: 7703, red: 8807, island: 9901 }
 /** Targets keep this far from every airfield and carrier, and from each other (m). */
 const CLEAR_OF_AIRFIELD_M = 4200
 const APART_M = 5200
 
 /** Where the carriers of the sea map float (they are not airports). */
-const SHIPS: Record<DominationMapId, { x: number; z: number }[]> = { land: [], sea: [{ x: -16500, z: 0 }, { x: 16500, z: 0 }], city: [] }
+const SHIPS: Record<DominationMapId, { x: number; z: number }[]> = { land: [], sea: [{ x: -16500, z: 0 }, { x: 16500, z: 0 }], city: [], desert: [], country: [], battlefield: [], snow: [], red: [], island: [] }
 
 /** The ground positions of a map's targets (without their heights): the same on every machine, for ever. */
 export function strikeSpots(map: DominationMapId): { x: number; z: number }[] {

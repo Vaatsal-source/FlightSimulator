@@ -9,29 +9,31 @@ import type { CitySite } from './city'
 /** Where the arenas' action is: they are all centred on the origin. */
 export const ARENA_RADIUS_M = 22_000
 
-/** The height of the urban arena's ground (m): a flat plain with a little swell. */
+/** The height of the city Domination map's ground (m): a flat plain with a little swell. */
 export const URBAN_GROUND_M = 22
 
-export const URBAN_AIRPORTS: readonly AirportDef[] = [
+/** The height of the mountain arenas' valley floors and the battlefield's plain (m). */
+export const LAND_GROUND_M = 140
+export const DESERT_AIRPORTS: readonly AirportDef[] = [
   {
-    id: 'metro',
-    code: 'FUMI',
-    name: 'Metro International',
+    id: 'palmyra',
+    code: 'FDPA',
+    name: 'Palmyra International',
     class: 'international',
     center: { x: 0, z: 2600 },
-    elevation: URBAN_GROUND_M,
+    elevation: LAND_GROUND_M,
     runways: [
       { headingDeg: 0, length: 3200, width: 45 },
       { headingDeg: 0, length: 2800, width: 45, along: 0, across: -300 },
     ],
   },
   {
-    id: 'harbourside',
-    code: 'FUHS',
-    name: 'Harbourside Field',
+    id: 'deirzor',
+    code: 'FDDZ',
+    name: 'Deir ez-Zor Strip',
     class: 'short',
     center: { x: -9000, z: -7000 },
-    elevation: URBAN_GROUND_M,
+    elevation: LAND_GROUND_M,
     runways: [{ headingDeg: 90, length: 1900, width: 30 }],
   },
 ]
@@ -56,6 +58,12 @@ export const COUNTRY_AIRPORTS: readonly AirportDef[] = [
     runways: [{ headingDeg: 90, length: 1800, width: 30 }],
   },
 ]
+
+const strip = (id: string, code: string, name: string, x: number, z: number, headingDeg: number, length: number): AirportDef => ({ id, code, name, class: 'short', center: { x, z }, elevation: LAND_GROUND_M, runways: [{ headingDeg, length, width: 30 }] })
+
+export const SNOW_AIRPORTS: readonly AirportDef[] = [strip('frostvale', 'FCFV', 'Frostvale Strip', 0, 0, 0, 2400), strip('glacier', 'FCGL', 'Glacier Airstrip', 9000, -6500, 90, 2000)]
+export const RED_AIRPORTS: readonly AirportDef[] = [strip('redrock', 'FCRR', 'Redrock Strip', 0, 0, 0, 2400), strip('mesa', 'FCMS', 'Mesa Airstrip', 9000, -6500, 90, 2000)]
+export const BATTLE_AIRPORTS: readonly AirportDef[] = [strip('frontline', 'FCFL', 'Frontline Field', 0, 0, 0, 2400), strip('outpost', 'FCOP', 'Outpost Strip', -9000, -7000, 90, 2000)]
 
 /** The Domination maps' ground height at their airfields (m): the terrain is levelled to it round each of them. */
 export const DOMINATION_GROUND_M = 140
@@ -128,18 +136,16 @@ export const DOMCITY_CITIES: readonly CitySite[] = (() => {
   return out
 })()
 
-/** The urban arena's cities: one huge city round the airport, and more beyond it, so the horizon is never empty. */
-export const URBAN_CITIES: readonly CitySite[] = [
-  { x: 0, z: -2200, yaw: 0.05, blocks: 27, pitch: 150, lot: 118, tall: 1.9 },
-  { x: -13000, z: -2000, yaw: 0.3, blocks: 17, pitch: 150, lot: 118, tall: 1.6 },
-  { x: 14000, z: -3000, yaw: 0.15, blocks: 17, pitch: 150, lot: 118, tall: 1.6 },
-  { x: 2000, z: -16000, yaw: 0.4, blocks: 17, pitch: 150, lot: 118, tall: 1.5 },
-  { x: -2000, z: 17000, yaw: 0.2, blocks: 17, pitch: 150, lot: 118, tall: 1.5 },
-  { x: 9500, z: 9500, yaw: 0.5, blocks: 15, pitch: 150, lot: 118, tall: 1.4 },
-  { x: -10500, z: 10500, yaw: 0.1, blocks: 15, pitch: 150, lot: 118, tall: 1.4 },
-  { x: 10500, z: -12500, yaw: 0.35, blocks: 15, pitch: 150, lot: 118, tall: 1.4 },
-  { x: -20000, z: 9000, yaw: 0.25, blocks: 15, pitch: 150, lot: 118, tall: 1.3 },
-  { x: 22000, z: 8000, yaw: 0.45, blocks: 15, pitch: 150, lot: 118, tall: 1.3 },
-  { x: 20000, z: -22000, yaw: 0.05, blocks: 15, pitch: 150, lot: 118, tall: 1.3 },
-  { x: -21000, z: -16000, yaw: 0.6, blocks: 15, pitch: 150, lot: 118, tall: 1.3 },
-]
+/** Domination on an arena: the two team bases and three airbases of the Domination maps, on that arena's level ground. */
+const basesAt = (ground: number): readonly AirportDef[] => DOMINATION_AIRPORTS.map((a) => ({ ...a, elevation: ground }))
+export const ARENA_BASES = {
+  desert: basesAt(LAND_GROUND_M),
+  country: basesAt(LAND_GROUND_M),
+  battlefield: basesAt(LAND_GROUND_M),
+  snow: basesAt(LAND_GROUND_M),
+  red: basesAt(LAND_GROUND_M),
+}
+/** Every arena airfield, whatever world is loaded: the server checks a race's runway against these. */
+export const ARENA_FIELDS = { desert: DESERT_AIRPORTS, country: COUNTRY_AIRPORTS, snow: SNOW_AIRPORTS, red: RED_AIRPORTS, battlefield: BATTLE_AIRPORTS }
+export type LandArena = keyof typeof ARENA_FIELDS
+export const arenaOfAirport = (id: string): LandArena | undefined => (Object.keys(ARENA_FIELDS) as LandArena[]).find((w) => ARENA_FIELDS[w].some((a) => a.id === id))

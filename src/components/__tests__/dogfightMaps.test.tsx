@@ -18,26 +18,25 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('dogfight maps', () => {
-  it('the maps are worlds of their own: urban, countryside, naval and the island', () => {
-    expect(DOGFIGHT_MAPS.map((m) => m.world)).toEqual(['urban', 'country', 'naval', 'main'])
+  it('every map but the island is a world of its own', () => {
+    expect(DOGFIGHT_MAPS.map((m) => m.world)).toEqual(['desert', 'country', 'naval', 'battlefield', 'snow', 'red', 'main'])
     // The island's start exists here (this page runs the island world).
     expect(() => getAirport('central')).not.toThrow()
   })
 
-  it('the lobby offers the maps, shows this world as the chosen one, and a different map loads its world', () => {
+  it('opens on the desert, and picking a map loads its world only when the fight starts', () => {
     render(<MultiplayerLobby />)
     const group = screen.getByRole('radiogroup', { name: 'Map' })
-    for (const name of ['Urban', 'Countryside', 'Naval', 'Island']) expect(group.textContent).toContain(name)
+    for (const m of DOGFIGHT_MAPS) expect(group.textContent).toContain(m.name)
     // Each map shows a picture.
-    expect(group.querySelectorAll('img')).toHaveLength(4)
-    // This page is the island world.
-    expect(screen.getByRole('radio', { name: /^Map of Island/ }).getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(screen.getByRole('radio', { name: /^Map of Urban/ }))
-    expect(switchWorld).toHaveBeenCalledWith('urban', 'dogfight')
-    fireEvent.click(screen.getByRole('radio', { name: /^Map of Naval/ }))
-    expect(switchWorld).toHaveBeenCalledWith('naval', 'dogfight')
-    fireEvent.click(screen.getByRole('radio', { name: /^Map of Island/ }))
-    expect(switchWorld).toHaveBeenCalledTimes(2)
+    expect(group.querySelectorAll('img')).toHaveLength(DOGFIGHT_MAPS.length)
+    const checked = (name: RegExp) => screen.getByRole('radio', { name }).getAttribute('aria-checked')
+    expect(checked(/^Map of Desert/)).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: /^Map of Red Mountains/ }))
+    expect(checked(/^Map of Red Mountains/)).toBe('true')
+    expect(switchWorld).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Start the dogfight' }))
+    expect(switchWorld).toHaveBeenCalledWith('red', 'mapStart', false)
   })
 })
 

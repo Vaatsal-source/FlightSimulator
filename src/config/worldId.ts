@@ -1,10 +1,10 @@
 /**
  * Which map this page (or terrain worker) is running. Each map is a separate world with its own terrain, airports and scenery, chosen when
- * the page loads (`?world=war`, `?world=urban`...); a terrain worker is started from its own entry file that sets `__FLYSIM_WORLD__` first.
+ * the page loads (`?world=war`, `?world=desert`...); a terrain worker is started from its own entry file that sets `__FLYSIM_WORLD__` first.
  *
  *   main     the island map (default)
  *   war      the Warzone island
- *   urban    a dogfight arena: a city that fills the horizon, no coast
+ *   desert   a dogfight arena: dunes, rocky mesas and war-torn towns, no coast
  *   country  a dogfight arena: valleys, ridges and mountains all round
  *   naval    a dogfight arena: open ocean with a carrier group
  *   domination  the Domination land map: rolling country with two military bases (the team spawns) and three airbases to hold
@@ -15,8 +15,8 @@
  * Everything that differs between them reads these constants.
  */
 
-export type WorldId = 'main' | 'war' | 'urban' | 'country' | 'naval' | 'domination' | 'domsea' | 'domcity' | 'delhi' | 'barcelona'
-export const WORLD_IDS: readonly WorldId[] = ['main', 'war', 'urban', 'country', 'naval', 'domination', 'domsea', 'domcity', 'delhi', 'barcelona']
+export type WorldId = 'main' | 'war' | 'desert' | 'country' | 'naval' | 'domination' | 'domsea' | 'domcity' | 'delhi' | 'barcelona' | 'snow' | 'red' | 'battlefield'
+export const WORLD_IDS: readonly WorldId[] = ['main', 'war', 'desert', 'country', 'naval', 'domination', 'domsea', 'domcity', 'delhi', 'barcelona', 'snow', 'red', 'battlefield']
 
 const g = globalThis as { __FLYSIM_WORLD__?: string; location?: { search?: string } }
 
@@ -31,4 +31,11 @@ export const WORLD_ID: WorldId = detect()
 export const IS_WAR_WORLD: boolean = WORLD_ID === 'war'
 export const IS_MAIN_WORLD: boolean = WORLD_ID === 'main'
 /** One of the three dogfight arenas. */
-export const IS_ARENA_WORLD: boolean = WORLD_ID === 'urban' || WORLD_ID === 'country' || WORLD_ID === 'naval' || WORLD_ID === 'domination' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity'
+export const IS_ARENA_WORLD: boolean = WORLD_ID === 'desert' || WORLD_ID === 'country' || WORLD_ID === 'naval' || WORLD_ID === 'domination' || WORLD_ID === 'domsea' || WORLD_ID === 'domcity' || WORLD_ID === 'snow' || WORLD_ID === 'red' || WORLD_ID === 'battlefield'
+
+/** The arenas that can also be laid out for Domination: two team bases and three airbases to hold (`&bases=1`). */
+const BASES_WORLDS: readonly WorldId[] = ['desert', 'country', 'battlefield', 'snow', 'red']
+export const HAS_BASES: boolean =
+  BASES_WORLDS.includes(WORLD_ID) &&
+  ((globalThis as { __FLYSIM_BASES__?: boolean }).__FLYSIM_BASES__ === true ||
+    (typeof globalThis.location?.search === 'string' && new URLSearchParams(globalThis.location.search).get('bases') === '1'))

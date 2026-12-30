@@ -2,6 +2,7 @@ import { getAirport, HOME_AIRPORT_ID } from '../config/airports'
 import { runwayEnds } from '../game/airportGeometry'
 import { DEFAULT_STRIKE, parseStrikeKey } from '../game/searchDestroy'
 import { takeArrival, useLongHaul } from './longHaulStore'
+import { applyPendingStart } from './pendingStart'
 import { useGameStore } from './gameStore'
 import { useMultiplayerStore } from './multiplayerStore'
 
@@ -37,6 +38,7 @@ export function applyPendingDestination(): void {
     } else if (goto === 'career') game.goToCareer()
     else if (goto === 'flyHub') game.goToFlyHub()
     else if (goto === 'multiplayerHub') game.goToMultiplayerHub()
+    else if (goto === 'mapStart') applyPendingStart()
     else if (goto.startsWith('strike:')) {
       // Search and Destroy: the Domination map the page just switched to, with the setup the pilot had chosen.
       const mp = useMultiplayerStore.getState()
