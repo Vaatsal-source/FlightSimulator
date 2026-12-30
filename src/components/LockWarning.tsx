@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { playCombatSound } from '../audio/combatSounds'
+import { preloadWeaponSounds, startInboundAlarm, startLockAlarm, startLockedTone, startLockingTone } from '../audio/weaponSounds'
 import { onCombat } from '../state/combatFx'
 import { useGameStore } from '../state/gameStore'
 import { fireMissile, LOCK_WARN, useMultiplayerStore } from '../state/multiplayerStore'
@@ -66,14 +67,41 @@ export function LockWarning() {
   const view = useMultiplayerStore((s) => s.soloView)
   const volume = useGameStore((s) => s.settings.masterVolume)
   const paused = useGameStore((s) => s.paused)
-  const inbound = !!view?.inbound && !paused
-  // A missile on your trail: a steady beep, four a second, from the moment it locks on to you until it hits or loses you.
+  // Nothing sounds once your aircraft is gone or the fight is decided.
+  const over = useMultiplayerStore((s) => Boolean(s.pendingCrash || s.crashReason || s.combat?.winner))
+  const live = !paused && !over
+  const inbound = !!view?.inbound && live
+  const locked = !!view && view.tracked >= 1 && !view.inbound && live
+  const lockedOn = !!view && view.lock >= 1 && live
+  const locking = !!view && view.lock > 0 && view.lock < 1 && live
+  const fighting = !!view
+  useEffect(() => {
+    if (fighting) preloadWeaponSounds()
+  }, [fighting])
+  // A missile on your trail: the warning, from the launch until it hits or misses.
   useEffect(() => {
     if (!inbound) return
+    const stop = startInboundAlarm(volume)
+    if (stop) return stop
+    // Until the recording has loaded: a synthesised beep, four a second.
     playCombatSound('warning', volume)
     const timer = window.setInterval(() => playCombatSound('warning', volume), 250)
     return () => window.clearInterval(timer)
   }, [inbound, volume])
+  // Your aircraft is making a lock, then has it.
+  useEffect(() => {
+    if (!locking) return
+    return startLockingTone(volume) ?? undefined
+  }, [locking, volume])
+  useEffect(() => {
+    if (!lockedOn) return
+    return startLockedTone(volume) ?? undefined
+  }, [lockedOn, volume])
+  // The enemy has a lock on you.
+  useEffect(() => {
+    if (!locked) return
+    return startLockAlarm(volume) ?? undefined
+  }, [locked, volume])
   if (!view) return null
   if (view.inbound)
     return (

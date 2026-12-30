@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { playCombatSound } from '../audio/combatSounds'
+import { playExplosion } from '../audio/weaponSounds'
+import { useMultiplayerStore } from '../state/multiplayerStore'
 import { onCombat, type CombatKind } from '../state/combatFx'
 import { fxBus } from '../state/fxBus'
 import { useGameStore } from '../state/gameStore'
@@ -14,6 +16,15 @@ export function CombatFeedback() {
   const volume = useGameStore((s) => s.settings.masterVolume)
   const vol = useRef(volume)
   vol.current = volume
+  // Your aircraft destroyed, or the dogfight lost: the blast (once, however many of these arrive together).
+  const lost = useMultiplayerStore((s) => {
+    if (s.mode !== 'dogfight') return false
+    const c = s.combat
+    return s.pendingDestruction || (!!c?.winner && (c.winnerTeam ? c.winnerTeam !== s.team : c.winner !== s.myId))
+  })
+  useEffect(() => {
+    if (lost) playExplosion(vol.current)
+  }, [lost])
 
   useEffect(
     () =>

@@ -6,6 +6,7 @@
 
 import type { CombatKind } from '../state/combatFx'
 import { getAudioContext } from './context'
+import { playExplosion, playGunfire, playImpacts, playLaunch } from './weaponSounds'
 
 let noise: AudioBuffer | null = null
 
@@ -87,6 +88,11 @@ let lastFlareSound = 0
 export function playCombatSound(kind: CombatKind, volume: number): void {
   const ctx = getAudioContext()
   if (!ctx || ctx.state !== 'running' || volume <= 0) return
+  // The recordings, where there is one; the synthesised sound below stands in until it has loaded.
+  if ((kind === 'launchMine' || kind === 'launchEnemy') && playLaunch(kind === 'launchMine' ? volume : volume * 0.55)) return
+  if (kind === 'gunFire' && playGunfire(volume)) return
+  if (kind === 'hitMe' && playImpacts(volume)) return
+  if ((kind === 'missileHitMe' || kind === 'explosionMe' || kind === 'missileHitEnemy' || kind === 'explosionEnemy') && playExplosion(volume)) return
   if (kind === 'flareMine') {
     const t = performance.now()
     if (t - lastFlareSound < 55) return

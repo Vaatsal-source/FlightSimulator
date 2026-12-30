@@ -86,6 +86,18 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: 'Fighter weapon sounds (freesound.org)',
+    credits: [
+      { what: '"Missile firing fl" (missile launch)', by: 'NHMWretched', licence: 'CC0', link: 'https://freesound.org/s/151858/' },
+      { what: '"Missile Lock" (your lock)', by: 'JonathanArcher', licence: 'CC0', link: 'https://freesound.org/s/873919/' },
+      { what: '"missile lock on sound" (enemy lock)', by: 'Alxy', licence: 'CC0', link: 'https://freesound.org/s/189327/' },
+      { what: '"Missile Lock Warning" (missile inbound)', by: 'Qvantor', licence: 'CC0', link: 'https://freesound.org/s/882940/' },
+      { what: '"full auto impacts future weapon" (gun hits on you)', by: 'harrisonlace', licence: 'CC0', link: 'https://freesound.org/s/739538/' },
+      { what: '"M134 Minigun Firing" (your guns)', by: 'SoundFX.studio', licence: 'CC BY-NC 4.0', link: 'https://freesound.org/s/474125/' },
+      { what: '"Distance Explosion Sound" (missile hits and destroyed aircraft)', by: 'SoundFX.studio', licence: 'CC BY-NC 4.0', link: 'https://freesound.org/s/456272/' },
+    ],
+  },
+  {
     title: 'Dogfight arena models and scenery',
     credits: [
       { what: '"Destroyed Building 5"', by: 'Brian Trepanier', licence: CC_BY, link: CC_BY_URL },

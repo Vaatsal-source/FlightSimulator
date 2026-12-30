@@ -459,7 +459,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
           },
         })
         // The lock tone (faster once they have the lock). A missile on your tail has its own steady beeping (see LockWarning).
-        if (!msg.inbound && (msg.tracked >= 1 ? armsTicks % 5 === 0 : msg.tracked > LOCK_WARN && armsTicks % 10 === 0)) emitCombat({ kind: 'lockTone' })
+        if (!msg.inbound && msg.tracked < 1 && msg.tracked > LOCK_WARN && armsTicks % 10 === 0) emitCombat({ kind: 'lockTone' })
         return
       }
       case 'weapons':
@@ -1074,7 +1074,7 @@ function startSolo(aircraftId: AircraftId): void {
     // warbles once a second while the enemy's radar is locking on (and twice a second once it has the lock).
     if (soloTick % 10 === 0) {
       const v = game.view()
-      if (!v.inbound && (v.tracked >= 1 || (v.tracked > LOCK_WARN && soloTick % 20 === 0))) emitCombat({ kind: 'lockTone' })
+      if (!v.inbound && v.tracked < 1 && v.tracked > LOCK_WARN && soloTick % 20 === 0) emitCombat({ kind: 'lockTone' })
     }
     soloTick++
   }, SOLO_STEP_MS)
