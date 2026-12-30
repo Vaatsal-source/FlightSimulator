@@ -17,7 +17,7 @@ import { WIND_SETTINGS, type WindSetting } from '../game/wind'
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../world/types'
 
 /** The Multiplayer menu has three pages: the modes, the dogfight choices (single player / online / leaderboard) and the leaderboard. */
-export type HubView = 'modes' | 'dogfight' | 'onlineMode' | 'raceMode' | 'board'
+export type HubView = 'modes' | 'dogfight' | 'onlineMode' | 'raceMode' | 'board' | 'domination' | 'strike'
 export type Screen = 'mainMenu' | 'flyHub' | 'commercialAirport' | 'commercialDestination' | 'commercialAircraft' | 'modeSelect' | 'commercial' | 'flightSchool' | 'multiplayer' | 'multiplayerHub' | 'career' | 'manual' | 'credits' | 'keybindings' | 'settings' | 'flight' | 'results'
 /** Modal panels that can sit on top of any screen. */
 export type Overlay = 'none' | 'settings' | 'controls' | 'howItWorks' | 'map'
@@ -311,7 +311,7 @@ export const useGameStore = create<GameState>()(
         set({ screen: 'multiplayer', overlay: 'none', paused: false, result: null, newBest: false }),
       hubView: 'modes',
       setHubView: (hubView) => set({ hubView }),
-      goToMultiplayerHub: (view) => set({ screen: 'multiplayerHub', hubView: view === 'dogfight' || view === 'onlineMode' || view === 'raceMode' || view === 'board' ? view : 'modes', overlay: 'none', paused: false, result: null, newBest: false }),
+      goToMultiplayerHub: (view) => set({ screen: 'multiplayerHub', hubView: view === 'dogfight' || view === 'onlineMode' || view === 'raceMode' || view === 'board' || view === 'domination' || view === 'strike' ? view : 'modes', overlay: 'none', paused: false, result: null, newBest: false }),
       goToCareer: () => {
         set({ screen: 'career', overlay: 'none', paused: false, result: null, newBest: false })
       },

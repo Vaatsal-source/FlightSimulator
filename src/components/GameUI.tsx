@@ -219,7 +219,8 @@ function PauseMenu() {
   // Back returns to the last screen seen before the flight began. Leaving an online sky first, and a single-player dogfight goes to its lobby.
   const back = () => {
     if (mpStatus !== 'idle' && mpStatus !== 'error') {
-      if (mpMode === 'dogfight' && useMultiplayerStore.getState().solo) exitToDogfightMenu()
+      const mp = useMultiplayerStore.getState()
+      if (mpMode === 'dogfight' && (mp.solo || mp.bots)) exitToDogfightMenu()
       else {
         useMultiplayerStore.getState().leaveSky()
         useGameStore.getState().leaveFlight()

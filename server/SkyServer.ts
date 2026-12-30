@@ -96,6 +96,13 @@ export interface SkyServerOptions {
   tokenRefused?: (token: string) => boolean
   /** True when the name belongs to a registered pilot, so a guest cannot fly under it. */
   nameReserved?: (name: string) => boolean
+  /** The rest are for a match against bots, run inside the page (src/net/botMatch.ts). */
+  /** How much of a hit the victim takes (the difficulty of a bot match). */
+  damageScale?: (victim: string, shooter: string) => number
+  /** How far off a pilot's nose (as a slope) their guns still connect. */
+  gunSpread?: (shooter: string) => number
+  /** False: teammates fly through one another. */
+  friendlyCollisions?: boolean
 }
 
 /** A pose older than this neither collides nor earns airborne time. */
@@ -116,6 +123,8 @@ const BAD_MESSAGE_WINDOW_MS = 60_000
 const FIRE_INTERVAL_MS = 90
 const GUN_RANGE_M = 1100
 const GUN_MIN_RANGE_M = 25
+const BOT_STRIKE_RANGE_M = 2200
+const BOT_STRIKE_SLACK_M = 160
 const MATCH_PAUSE_MS = 10_000
 /** Race: how long after the first finisher the round waits for the others before it starts again. */
 const RACE_TAIL_MS = 120_000
@@ -233,6 +242,9 @@ export class SkyServer {
   private readonly teams: boolean
   private readonly sharedRunways: boolean
   private readonly domination: DominationMapId | null
+  private readonly damageScale: (victim: string, shooter: string) => number
+  private readonly gunSpread: (shooter: string) => number
+  private readonly friendlyCollisions: boolean
   private dom: DominationState
   private readonly strike: StrikeSetup | null
   /** Search and Destroy: the targets each team has destroyed, who finished first, and when the clock started (null while the room is empty). */
@@ -261,6 +273,9 @@ export class SkyServer {
 
   constructor(opts: SkyServerOptions = {}) {
     this.mode = opts.mode ?? 'free'
+    this.damageScale = opts.damageScale ?? (() => 1)
+    this.gunSpread = opts.gunSpread ?? (() => 0)
+    this.friendlyCollisions = opts.friendlyCollisions ?? true
     this.hosted = opts.hosted === true && this.mode === 'dogfight'
     this.raceSetup = normaliseRaceSetup(opts.race ?? DEFAULT_RACE_SETUP) ?? normaliseRaceSetup(DEFAULT_RACE_SETUP)!
     this.domination = opts.domination ?? null
@@ -283,6 +298,12 @@ export class SkyServer {
 
   get playerCount(): number {
     return this.players.length
+  }
+
+  /** Where every aircraft that is flying or waiting is, for the bots. */
+  poses(): { id: string; pose: PoseData }[] {
+    const now = this.now()
+    return this.players.filter((p) => this.isLive(p, now)).map((p) => ({ id: p.id, pose: p.pose! }))
   }
 
   connect(conn: Connection, ip: string): ClientHandle {
@@ -664,6 +685,7 @@ export class SkyServer {
         if (now < a.graceUntil || now < b.graceUntil) continue
         // Two aircraft on the ground never collide (shared mid-runway spawns).
         if (a.pose.onGround && b.pose.onGround) continue
+        if (!this.friendlyCollisions && a.team === b.team) continue
         const r = collisionRadius(a.aircraftId) + collisionRadius(b.aircraftId)
         const a1 = pos.get(a)!
         const b1 = pos.get(b)!
@@ -869,7 +891,7 @@ export class SkyServer {
       if (along < GUN_MIN_RANGE_M || along > GUN_RANGE_M) continue
       const perp = Math.hypot(dx - dir.x * along, dy - dir.y * along, dz - dir.z * along)
       // The target's size plus the burst's spread, which widens with range.
-      if (perp > collisionRadius(t.aircraftId) * 0.7 + 4 + along * 0.012) continue
+      if (perp > collisionRadius(t.aircraftId) * 0.7 + 4 + along * Math.max(0.012, this.gunSpread(shooter.name))) continue
       if (!best || along < best.along) best = { p: t, along }
     }
     if (this.strike && shooter.team) this.gunTargets(shooter, from, dir, now)
@@ -880,7 +902,7 @@ export class SkyServer {
   /** `t` takes `amount` from `shooter`'s gun or missile; at zero it is shot down, and enough kills win the match. */
   private damage(shooter: Player, t: Player, amount: number, weapon: 'gun' | 'missile', now: number): void {
     if (this.teams && shooter.team === t.team) return
-    t.health = Math.max(0, t.health - amount)
+    t.health = Math.max(0, t.health - amount * this.damageScale(t.name, shooter.name))
     const killed = t.health === 0
     this.broadcast({ t: 'hit', by: shooter.id, target: t.id, health: t.health, killed, weapon })
     if (killed) {
@@ -962,8 +984,10 @@ export class SkyServer {
   /** A gun burst from `shooter` along `dir`: every target of its team's list that the burst passes close enough to is destroyed. */
   private gunTargets(shooter: Player, from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, now: number): void {
     const team = shooter.team!
+    // A bot (it has a gun spread) cannot hold its nose as finely as a pilot: its ground attack reaches further and wider.
+    const bot = this.gunSpread(shooter.name) > 0
     for (const g of this.groundTargets()) {
-      if (!this.strikeDone[team].has(g.id) && rayNearPoint(from, dir, g.pos, g.radius, GUN_MIN_RANGE_M, GUN_RANGE_M)) this.strikeHit(team, g.id, now)
+      if (!this.strikeDone[team].has(g.id) && rayNearPoint(from, dir, g.pos, g.radius + (bot ? BOT_STRIKE_SLACK_M : 0), GUN_MIN_RANGE_M, bot ? BOT_STRIKE_RANGE_M : GUN_RANGE_M)) this.strikeHit(team, g.id, now)
     }
   }
 

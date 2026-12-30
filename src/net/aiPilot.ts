@@ -47,8 +47,9 @@ export class AiPilot {
   /**
    * One decision. `goal` is the direction to fly (a unit vector in the world), `speed` is the airspeed wanted (m/s), and `ground` is
    * the height of the ground below (m).
+   * `floor` is how low it lets itself get before it pulls up (m); a ground attack run goes lower.
    */
-  command(s: AircraftState, goal: Vec3, speed: number, ground: number, dt: number): PilotCommand {
+  command(s: AircraftState, goal: Vec3, speed: number, ground: number, dt: number, floor = 450): PilotCommand {
     // A steady hand wanders a little; a poor one more.
     const k = Math.min(1, dt * 1.5)
     this.wander.x += (this.rng() - 0.5) * this.skill.aimError * 4 * k - this.wander.x * k
@@ -58,7 +59,7 @@ export class AiPilot {
     // Stay clear of the ground: low and heading down means pull up, level the wings and climb away.
     const agl = s.position.y - ground
     const sink = -s.velocity.y
-    const margin = 450 + Math.max(0, sink) * 4
+    const margin = floor + Math.max(0, sink) * 4
     if (agl < margin) {
       const climb = clamp((margin - agl) / margin, 0.25, 1)
       const hx = s.velocity.x

@@ -185,3 +185,31 @@
 .mp-join-field { display: grid; gap: 8px; }
 .mp-join-field .btn { width: 100%; padding-block: 12px; }
 .mp-join-field .mp-status:empty { display: none; }
+
+/* Wingman radio: dialogue boxes above the bottom of the screen, never in the way of the mouse. */
+.comms {
+  position: fixed;
+  left: 50%;
+  top: 14%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 5;
+}
+.comms-line {
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border-left: 3px solid #7ee08a;
+  background: rgba(8, 14, 20, 0.78);
+  color: #eef6ff;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.comms-line strong {
+  color: #7ee08a;
+  margin-right: 8px;
+}

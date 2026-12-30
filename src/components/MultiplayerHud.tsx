@@ -412,6 +412,22 @@ export function ModeHud() {
   )
 }
 
+/** The wingmen's radio, as dialogue boxes (no voice). */
+function Comms() {
+  const comms = useMultiplayerStore((s) => s.comms)
+  if (!comms.length) return null
+  return (
+    <div className="comms" role="log" aria-label="Wingman radio">
+      {comms.map((c) => (
+        <p key={c.id} className="comms-line">
+          <strong>{c.from}</strong>
+          {c.text}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 export function MultiplayerHud() {
   const connectionLost = useMultiplayerStore((s) => s.connectionLost)
   if (connectionLost) return <ConnectionLostPanel />
@@ -420,6 +436,7 @@ export function MultiplayerHud() {
       <ModeHud />
       <Scoreboard />
       <CrashPanel />
+      <Comms />
     </>
   )
 }

@@ -19,7 +19,7 @@ export interface Pending {
   airportId: string | null
   /** The arena laid out with Domination's airbases. */
   bases?: boolean
-  lobby: Pick<ReturnType<typeof useMultiplayerStore.getState>, 'mode' | 'solo' | 'teams' | 'team' | 'domination' | 'strike' | 'roomPrivate' | 'roomHost' | 'room' | 'hostGloc' | 'playerName'>
+  lobby: Pick<ReturnType<typeof useMultiplayerStore.getState>, 'mode' | 'solo' | 'teams' | 'team' | 'domination' | 'strike' | 'bots' | 'roomPrivate' | 'roomHost' | 'room' | 'hostGloc' | 'playerName'>
 }
 
 export function switchToMap(world: WorldId, start: Omit<Pending, 'lobby'>): void {
@@ -40,8 +40,8 @@ export function applyPendingStart(): void {
 
 /** The lobby as it is now, to restore it after a reload. */
 export function lobbyNow(): Pending['lobby'] {
-  const { mode, solo, teams, team, domination, strike, roomPrivate, roomHost, room, hostGloc, playerName } = useMultiplayerStore.getState()
-  return { mode, solo, teams, team, domination, strike, roomPrivate, roomHost, room, hostGloc, playerName }
+  const { mode, solo, teams, team, domination, strike, bots, roomPrivate, roomHost, room, hostGloc, playerName } = useMultiplayerStore.getState()
+  return { mode, solo, teams, team, domination, strike, bots, roomPrivate, roomHost, room, hostGloc, playerName }
 }
 
 /** Open the lobby as it was and, with `go`, fly from it. */

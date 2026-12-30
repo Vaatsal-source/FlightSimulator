@@ -8,6 +8,7 @@ import { STRIKE_DIFFICULTIES, STRIKE_LEVELS, STRIKE_MINUTES, TARGET_COUNT } from
 import { LENGTH_SETTINGS, RACE_AIRCRAFT, RACE_LENGTHS, clock, normaliseRaceSetup, onlineRacePlan } from '../game/races'
 import { cleanName, KILL_LIMIT_CHOICES, RACE_ROOM_DIFFICULTIES } from '../net/protocol'
 import { DIFFICULTIES, SQUAD_MAX, SQUAD_MIN } from '../net/soloDogfight'
+import { WINGMEN_MAX } from '../net/botMatch'
 import { DOGFIGHT_MAPS, mapForWorld, type DogfightMap } from '../game/dogfightMaps'
 import { arenaOfAirport } from '../config/arenas'
 import { AIRPORTS } from '../config/airports'
@@ -27,7 +28,7 @@ import { formatRunwayLength, shortAircraftName } from './format'
 import './Multiplayer.css'
 
 /** The order Domination's maps are offered in: the dogfight's maps first, then the two older ones. */
-const DOMINATION_ORDER: readonly DominationMapId[] = ['desert', 'country', 'sea', 'battlefield', 'snow', 'red', 'island', 'land', 'city']
+const DOMINATION_ORDER: readonly DominationMapId[] = ['desert', 'country', 'battlefield', 'snow', 'red', 'island']
 
 /** After this long still connecting, explain that the server may be waking up. */
 const WAKE_HINT_MS = 4000
@@ -75,6 +76,9 @@ export function MultiplayerLobby() {
   const teams = useMultiplayerStore((s) => s.teams)
   const domination = useMultiplayerStore((s) => s.domination) && mode === 'dogfight' && !solo
   const strike = useMultiplayerStore((s) => s.strike)
+  const bots = useMultiplayerStore((s) => s.bots) && domination
+  const botSetup = useMultiplayerStore((s) => s.botSetup)
+  const setBotSetup = useMultiplayerStore((s) => s.setBotSetup)
   const setStrike = useMultiplayerStore((s) => s.setStrike)
   const team = useMultiplayerStore((s) => s.team)
   const setTeam = useMultiplayerStore((s) => s.setTeam)
@@ -101,17 +105,21 @@ export function MultiplayerLobby() {
   const [raceError, setRaceError] = useState<string | null>(null)
   const progress = useCareerStore((s) => s.progress)
   const afRank = afRankFor(progress.stats.airForcePoints)
-  const needsAccount = mode !== 'free' && !solo
+  const needsAccount = mode !== 'free' && !solo && !bots
   // The picked map. It starts as the world this page is running (the city from the island's page); another one is only loaded
-  // when the pilot starts or joins. A race starts from a runway, so the carriers-only map is not offered for one.
+  // when the pilot starts or joins. Races are flown on the island only.
   const hasMaps = (mode === 'dogfight' && !domination) || mode === 'race'
-  const mapList = mode === 'race' ? DOGFIGHT_MAPS.filter((m) => m.id !== 'naval') : DOGFIGHT_MAPS
+  const mapList = mode === 'race' ? DOGFIGHT_MAPS.filter((m) => m.id === 'island') : DOGFIGHT_MAPS
   const [picked, setPicked] = useState(() => {
     // A race's map is the one its saved runway is on.
     const saved = mode === 'race' ? arenaOfAirport(raceSetup.airportId) : undefined
     return mapForWorld(saved ?? (IS_MAIN_WORLD ? lobbyMap.world : WORLD_ID))
   })
-  const [pickedBases, setPickedBases] = useState(() => (IS_MAIN_WORLD ? DOMINATION_MAPS.find((m) => m.id === 'desert')! : (dominationMapForWorld(WORLD_ID) ?? DOMINATION_MAPS[0])))
+  const [pickedBases, setPickedBases] = useState(() => {
+    // A page still running a map that is no longer offered starts on the desert.
+    const here = IS_MAIN_WORLD ? undefined : dominationMapForWorld(WORLD_ID)
+    return here && DOMINATION_ORDER.includes(here.id) ? here : DOMINATION_MAPS.find((m) => m.id === 'desert')!
+  })
   const [awayStart, setAwayStart] = useState<string | null>(null)
   const map: DogfightMap | undefined = hasMaps ? mapList.find((m) => m.id === picked?.id) ?? mapList[0] : undefined
   // The world the pick needs: another one (or the same arena laid out differently) has to be loaded first.
@@ -205,8 +213,8 @@ export function MultiplayerLobby() {
   return (
     <div className="screen screen-scroll theme-warm">
       <div className="mode-header">
-        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `Multiplayer · ${strike ? 'Search & Destroy' : 'Domination'} · ${pickedBases.name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
-        <button type="button" className="btn" onClick={() => goToHub(mode === 'dogfight' ? (solo ? 'dogfight' : domination ? 'modes' : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes')}>
+        <h2>{mode === 'race' ? 'Multiplayer · Reno race' : mode === 'dogfight' ? (solo ? 'Dogfight · single player' : domination ? `${bots ? 'Single player' : 'Multiplayer'} · ${strike ? 'Search & Destroy' : 'Domination'} · ${pickedBases.name} map` : 'Multiplayer · Dogfight') : 'Multiplayer'}</h2>
+        <button type="button" className="btn" onClick={() => goToHub(mode === 'dogfight' ? (solo ? 'dogfight' : domination ? (strike ? 'strike' : 'domination') : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes')}>
           Back
         </button>
       </div>
@@ -322,7 +330,45 @@ export function MultiplayerLobby() {
               </span>
             </div>
           )}
-          {solo && (
+          {bots && (
+            <>
+              <div className="field" role="radiogroup" aria-label="Battle">
+                <span className="field-label">Battle</span>
+                <div className="mp-difficulty">
+                  {([['duel', 'Duel'], ['squad', 'Squadron']] as const).map(([b, label]) => (
+                    <button key={b} type="button" role="radio" aria-checked={botSetup.battle === b} className={`btn ${botSetup.battle === b ? 'primary' : ''}`} disabled={busy} onClick={() => setBotSetup({ ...botSetup, battle: b })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {botSetup.battle === 'squad' && (
+                  <div className="mp-squad" role="group" aria-label="Number of bandits">
+                    <span className="field-label">Bandits at once</span>
+                    <div className="mp-difficulty">
+                      {Array.from({ length: SQUAD_MAX - SQUAD_MIN + 1 }, (_, i) => SQUAD_MIN + i).map((n) => (
+                        <button key={n} type="button" className={`btn ${squadSize === n ? 'primary' : ''}`} aria-pressed={squadSize === n} disabled={busy} onClick={() => setSquadSize(n)}>
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <span className="note">{botSetup.battle === 'duel' ? 'One bandit.' : `${squadSize} bandits.`} Whoever is shot down, you included, comes back at their base: the match is won on the {strike ? 'targets' : 'airbases'}.</span>
+              </div>
+              <div className="field" role="radiogroup" aria-label="Wingmen">
+                <span className="field-label">Wingmen</span>
+                <div className="mp-difficulty">
+                  {Array.from({ length: WINGMEN_MAX + 1 }, (_, n) => (
+                    <button key={n} type="button" role="radio" aria-checked={botSetup.wingmen === n} className={`btn ${botSetup.wingmen === n ? 'primary' : ''}`} disabled={busy} onClick={() => setBotSetup({ ...botSetup, wingmen: n })}>
+                      {n === 0 ? 'Alone' : n}
+                    </button>
+                  ))}
+                </div>
+                <span className="note">{botSetup.wingmen === 0 ? 'You against the bandits.' : 'AI wingmen fly on your team and report by radio (text on screen).'}</span>
+              </div>
+            </>
+          )}
+          {(solo || bots) && (
             <div className="field" role="radiogroup" aria-label="Difficulty">
               <span className="field-label">Difficulty</span>
               <div className="mp-difficulty">
@@ -333,7 +379,7 @@ export function MultiplayerLobby() {
                 ))}
               </div>
               {/* A duel ends at the first kill, so there is nothing to repair after one. Multi-Fight offers the repair on easy only; a squadron offers it on every difficulty. */}
-              {(soloMode === 'squad' || (difficulty === 'easy' && soloMode === 'multi')) && (
+              {solo && (soloMode === 'squad' || (difficulty === 'easy' && soloMode === 'multi')) && (
                 <label className="mp-repair">
                   <input type="checkbox" checked={repairOnKill} disabled={busy} onChange={(e) => setRepairOnKill(e.target.checked)} />
                   Repair my aircraft fully after every kill
@@ -342,7 +388,7 @@ export function MultiplayerLobby() {
               <span className="note">{difficulty === 'easy' ? 'A slow, poor shot with one missile and no flares. You take less damage.' : difficulty === 'normal' ? 'A fair opponent: some missiles, a few flares.' : 'A quick, accurate pilot with all its weapons. G-LOC is always on.'}</span>
             </div>
           )}
-          {solo && (
+          {(solo || bots) && (
             <div className="field" role="group" aria-label="G-LOC">
               <span className="field-label">G-LOC</span>
               <label className="mp-repair">
@@ -352,7 +398,7 @@ export function MultiplayerLobby() {
               <span className="note">{difficulty === 'hard' ? 'Always on in Hard, for you and the AI.' : 'Hard turns can grey you out and black you out, and the AI too.'}</span>
             </div>
           )}
-          {!solo && (
+          {!solo && !bots && (
             <div className="field" role="group" aria-label="Room">
               <span className="field-label">Room</span>
               <div className="mp-difficulty">
@@ -395,10 +441,10 @@ export function MultiplayerLobby() {
                   </button>
                 ))}
               </div>
-              <span className="note">Two teams: pilots on your team can't hurt or lock you, and your team's kills add up.</span>
+              <span className="note">{bots ? 'Your wingmen fly for this team, the bandits for the other.' : "Two teams: pilots on your team can't hurt or lock you, and your team's kills add up."}</span>
             </div>
           )}
-          {domination && strike && !(roomPrivate && !roomHost) && (
+          {domination && strike && (bots || !(roomPrivate && !roomHost)) && (
             <>
               <div className="field" role="group" aria-label="Match length">
                 <span className="field-label">Match length</span>
@@ -409,7 +455,7 @@ export function MultiplayerLobby() {
                     </button>
                   ))}
                 </div>
-                <span className="note">If time runs out before one team has destroyed every target, the team with the most hits wins. Pilots only meet if they pick the same map, length and toughness (or use the same private room code).</span>
+                <span className="note">If time runs out before one team has destroyed every target, the team with the most hits wins. {!bots && 'Pilots only meet if they pick the same map, length and toughness (or use the same private room code).'}</span>
               </div>
               <div className="field" role="group" aria-label="Target toughness">
                 <span className="field-label">Target toughness</span>
@@ -439,7 +485,7 @@ export function MultiplayerLobby() {
               <span className="note">{killLimit === 0 ? 'The match never ends: the scoreboard counts everyone’s kills.' : `The first pilot to ${killLimit} kills wins the match, then the scores start again.`}</span>
             </div>
           )}
-          {!solo && mode === 'dogfight' && roomPrivate && roomHost && (
+          {!solo && !bots && mode === 'dogfight' && roomPrivate && roomHost && (
             <label className="mp-repair">
               <input type="checkbox" checked={hostGloc} disabled={busy} onChange={(e) => setHostGloc(e.target.checked)} />
               G-LOC for everyone in my room (only the room owner can change it)
@@ -464,7 +510,7 @@ export function MultiplayerLobby() {
           </label>
           <div className="mp-join-field">
             <button type="button" className="btn primary" disabled={busy} onClick={join}>
-              {solo ? 'Start the dogfight' : needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
+              {solo ? 'Start the dogfight' : bots ? 'Start the match' : needsAccount && !user ? 'Sign in to join' : 'Join the sky'}
             </button>
             <span className="mp-join-where">{away && map ? `Spawn: ${starts.find((a) => a.id === startId)?.name ?? map.name}, ${map.name} map` : spawn}</span>
             <p className="mp-status" role="status">

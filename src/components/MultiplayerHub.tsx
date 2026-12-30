@@ -40,18 +40,21 @@ export function MultiplayerHub() {
   const setTeams = useMultiplayerStore((s) => s.setTeams)
   const setDomination = useMultiplayerStore((s) => s.setDomination)
   const setStrike = useMultiplayerStore((s) => s.setStrike)
+  const setBots = useMultiplayerStore((s) => s.setBots)
   const board = hubView === 'board'
+  const objective = hubView === 'domination' || hubView === 'strike' ? hubView : null
+  // Domination or Search and Destroy, against AI pilots or other people. The map is chosen in the lobby.
+  const openObjective = (kind: 'domination' | 'strike', bots: boolean) => {
+    setMode('dogfight')
+    setDomination(true)
+    setStrike(kind === 'strike' ? DEFAULT_STRIKE : null)
+    setBots(bots)
+    goToMultiplayer()
+  }
 
   const choose = (c: Choice) => {
     if (c.id === 'dogfight') return setHubView('dogfight')
-    if (c.id === 'domination' || c.id === 'strike') {
-      if (!user) return setSignIn(true)
-      // The map is chosen in the lobby, and loaded when the pilot joins.
-      setMode('dogfight')
-      setDomination(true)
-      setStrike(c.id === 'strike' ? DEFAULT_STRIKE : null)
-      return goToMultiplayer()
-    }
+    if (c.id === 'domination' || c.id === 'strike') return setHubView(c.id)
     if (c.id !== 'free' && !user) return setSignIn(true)
     if (c.id === 'race') return setHubView('raceMode')
     setMode(c.id === 'free' ? 'free' : c.id)
@@ -130,6 +133,25 @@ export function MultiplayerHub() {
           </button>
           <div className="fly-card-stack">
             <button type="button" className="fly-card" aria-label="Back to dogfight choices" onClick={() => setHubView('dogfight')}>
+              <h3>Back</h3>
+              <span className="fly-go">Back</span>
+            </button>
+          </div>
+        </div>
+      ) : objective ? (
+        <div className="fly-cards" aria-label={objective === 'domination' ? 'Domination' : 'Search & Destroy'}>
+          <button type="button" className="fly-card" aria-label="Single player" onClick={() => openObjective(objective, true)}>
+            <h3>Single player</h3>
+            <p>{objective === 'domination' ? 'Hold the three airbases against AI fighters' : 'Race AI fighters to destroy the marked targets'}: a duel or a squadron of bandits, alone or with AI wingmen on your radio. No account or server needed.</p>
+            <span className="fly-go">Play</span>
+          </button>
+          <button type="button" className="fly-card" aria-label="Online" onClick={() => (user ? openObjective(objective, false) : setSignIn(true))}>
+            <h3>Online</h3>
+            <p>Red against blue with other pilots, in a public sky or a private room.</p>
+            <span className="fly-go">{user ? 'Play' : 'Sign in to play'}</span>
+          </button>
+          <div className="fly-card-stack">
+            <button type="button" className="fly-card" aria-label="Back to modes" onClick={() => setHubView('modes')}>
               <h3>Back</h3>
               <span className="fly-go">Back</span>
             </button>

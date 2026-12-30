@@ -35,7 +35,7 @@ const PATHS: Record<Screen, string> = {
 }
 /** The pages of a commercial flight, which are flown (and shown) in the Delhi map. */
 const DELHI_SCREENS: readonly Screen[] = ['commercialAirport', 'commercialDestination', 'commercialAircraft', 'modeSelect']
-const HUB_PATHS: Record<HubView, string> = { modes: '/online', dogfight: '/online/dogfight', onlineMode: '/online/dogfight/online', raceMode: '/online/race', board: '/online/dogfight/leaderboard' }
+const HUB_PATHS: Record<HubView, string> = { modes: '/online', dogfight: '/online/dogfight', onlineMode: '/online/dogfight/online', raceMode: '/online/race', board: '/online/dogfight/leaderboard', domination: '/online/domination', strike: '/online/search-destroy' }
 
 /** One page of the game: a screen, and for the Multiplayer menu which of its pages. */
 export interface Page {
@@ -75,11 +75,11 @@ export function parentPage(page: Page): Page | null {
     case 'modeSelect':
       return { screen: 'commercialAircraft' }
     case 'multiplayerHub':
-      return page.hub === 'board' || page.hub === 'onlineMode' ? { screen: 'multiplayerHub', hub: 'dogfight' } : page.hub === 'dogfight' ? { screen: 'multiplayerHub', hub: 'modes' } : { screen: 'mainMenu' }
+      return page.hub === 'board' || page.hub === 'onlineMode' ? { screen: 'multiplayerHub', hub: 'dogfight' } : page.hub === 'dogfight' || page.hub === 'domination' || page.hub === 'strike' ? { screen: 'multiplayerHub', hub: 'modes' } : { screen: 'mainMenu' }
     case 'multiplayer': {
       const mode = useMultiplayerStore.getState().mode
       const mp = useMultiplayerStore.getState()
-      return { screen: 'multiplayerHub', hub: mode === 'dogfight' ? (mp.solo ? 'dogfight' : mp.domination ? 'modes' : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes' }
+      return { screen: 'multiplayerHub', hub: mode === 'dogfight' ? (mp.solo ? 'dogfight' : mp.domination ? (mp.strike ? 'strike' : 'domination') : 'onlineMode') : mode === 'race' ? 'raceMode' : 'modes' }
     }
     default:
       return { screen: 'mainMenu' }
@@ -95,6 +95,7 @@ export function addressFor(screen: Screen, search = window.location.search, hub?
   q.delete('race')
   q.delete('domination')
   q.delete('strike')
+  q.delete('bots')
   if (screen !== 'career') q.delete('tab')
   if (screen === 'multiplayer') {
     const mp = useMultiplayerStore.getState()
@@ -104,6 +105,7 @@ export function addressFor(screen: Screen, search = window.location.search, hub?
     if (mp.mode === 'race') q.set('race', mp.raceSetup.mode)
     if (mp.mode === 'dogfight' && !mp.solo && mp.domination) q.set('domination', '1')
     if (mp.mode === 'dogfight' && !mp.solo && mp.domination && mp.strike) q.set('strike', strikeKey(mp.strike))
+    if (mp.domination && mp.bots) q.set('bots', '1')
   }
   // `?world=delhi` belongs to the pages flown in the Delhi map only: the others (Fly, Career, the menus) have a plain address.
   // A flight in a city keeps it too, so that a reload starts it again in the same map.
@@ -134,6 +136,7 @@ function applyAddress(): void {
     useMultiplayerStore.getState().setTeams(mode === 'dogfight' && q.get('teams') === '1' && q.get('solo') !== '1')
     useMultiplayerStore.getState().setDomination(mode === 'dogfight' && q.get('domination') === '1' && q.get('solo') !== '1')
     if (useMultiplayerStore.getState().domination) useMultiplayerStore.getState().setStrike(q.get('strike') ? parseStrikeKey(q.get('strike')) : null)
+    useMultiplayerStore.getState().setBots(useMultiplayerStore.getState().domination && q.get('bots') === '1')
   }
   useGameStore.setState({ screen: page.screen, hubView: page.hub ?? 'modes', overlay: 'none', paused: false, result: null, newBest: false })
 }

@@ -15,7 +15,7 @@ export function glocRule(): GlocRule {
   const game = useGameStore.getState()
   const sky = mp.status !== 'idle' && mp.status !== 'error'
   const hard =
-    (sky && mp.mode === 'dogfight' && (mp.solo ? mp.difficulty === 'hard' : mp.strike?.difficulty === 'hard')) ||
+    (sky && mp.mode === 'dogfight' && (mp.solo || mp.bots ? mp.difficulty === 'hard' : mp.strike?.difficulty === 'hard')) ||
     (sky && mp.mode === 'race' && mp.raceRoom?.difficulty === 'hard') ||
     (game.screen === 'flight' && game.job?.race?.difficulty === 'hard')
   if (hard) return { on: true, by: 'hard', canChange: false }

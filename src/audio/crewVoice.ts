@@ -4,6 +4,7 @@
  * (kept between sessions) silences them; the text is always on screen too, so nothing depends on the speech.
  */
 
+import { useGameStore } from '../state/gameStore'
 import { create } from 'zustand'
 import type { Role } from '../game/departureProcedure'
 
@@ -112,6 +113,12 @@ function finish(): void {
   }, 250)
 }
 
+/** A Career race is flown without any spoken voices: the lines are still shown. */
+export function inCareerRace(): boolean {
+  const g = useGameStore.getState()
+  return g.screen === 'flight' && !!g.job?.race
+}
+
 /** Speak (and show) the next line, one at a time, so that the caption is on the screen exactly while the line is being said. */
 function pump(): void {
   if (current !== null || timer !== null) return
@@ -124,7 +131,7 @@ function pump(): void {
   const muted = useCrewVoice.getState().muted
   const ss = globalThis.speechSynthesis
   const readTime = 1600 + item.text.length * 55
-  if (muted || !ss || typeof SpeechSynthesisUtterance === 'undefined') {
+  if (muted || inCareerRace() || !ss || typeof SpeechSynthesisUtterance === 'undefined') {
     timer = setTimeout(finish, readTime)
     return
   }

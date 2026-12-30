@@ -33,11 +33,13 @@ import {
   type ServerMessage,
   type InFlightFlare,
   type InFlightMissile,
+  SERVER_TICK_HZ,
 } from '../net/protocol'
 import { RemotePoses, createRemotePose } from '../net/remotePoses'
 import { DIFFICULTIES, SOLO_MODES, SQUAD_MAX, SQUAD_MIN, SoloDogfight, SoloSquad, type Difficulty, type SoloEvent, type SoloGame, type SoloMode, type SoloView } from '../net/soloDogfight'
 import { emitCombat } from './combatFx'
 import { getTerrainSampler } from '../world/terrain/terrainSampler'
+import { BotMatch, WINGMEN_MAX, type BotSetup } from '../net/botMatch'
 import { onCarrierDeck } from '../config/carrier'
 import { getAirport } from '../config/airports'
 import { pickAiBase } from '../game/dogfightBase'
@@ -148,6 +150,13 @@ export interface MultiplayerState {
   setTeams(on: boolean): void
   /** Online dogfight: the Domination mode (two teams holding airbases) instead of a plain dogfight. */
   domination: boolean
+  /** Domination and Search and Destroy against AI pilots, in this browser: no server or account. */
+  bots: boolean
+  setBots(on: boolean): void
+  botSetup: BotSetup
+  setBotSetup(setup: BotSetup): void
+  /** Radio messages from the wingmen (text only), newest last. */
+  comms: { id: number; from: string; text: string }[]
   setDomination(on: boolean): void
   /** Online dogfight on a Domination map: Search and Destroy (hit the marked ground targets) with this difficulty and length; null otherwise. */
   strike: StrikeSetup | null
@@ -275,7 +284,18 @@ export function setMultiplayerTransport(factory: SocketFactory | undefined, url?
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
+const BOT_SETUP_KEY = 'flysim-bot-setup'
+function loadBotSetup(): BotSetup {
+  try {
+    const x = JSON.parse(globalThis.localStorage?.getItem(BOT_SETUP_KEY) ?? '') as Partial<BotSetup>
+    return { battle: x.battle === 'squad' ? 'squad' : 'duel', wingmen: Math.max(0, Math.min(WINGMEN_MAX, Math.round(x.wingmen ?? 0))) }
+  } catch {
+    return { battle: 'duel', wingmen: 0 }
+  }
+}
+
 const IDLE = {
+  comms: [] as { id: number; from: string; text: string }[],
   roomState: null as { owner: PlayerId; gloc: boolean } | null,
   zoneLeft: null as number | null,
   status: 'idle' as MultiplayerStatus,
@@ -387,7 +407,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
         set({ combat: { target: msg.target, winner: msg.winner, entries: msg.entries, ...(msg.teamKills ? { teamKills: msg.teamKills } : {}), ...(msg.domination ? { domination: msg.domination } : {}), ...(msg.strike ? { strike: msg.strike } : {}), ...(msg.winnerTeam !== undefined ? { winnerTeam: msg.winnerTeam } : {}) } })
         if (msg.winner && !wasOver && s.myId) {
           const me = msg.entries.find((e) => e.id === s.myId)
-          if (me) creditDogfight(me.kills, me.deaths, msg.strike ? msg.winnerTeam === s.team : msg.winner === s.myId, msg.strike ? strikeCredit(msg.strike, s.team) : undefined)
+          if (me) creditDogfight(me.kills, me.deaths, msg.strike || s.bots ? msg.winnerTeam === s.team : msg.winner === s.myId, msg.strike ? strikeCredit(msg.strike, s.team) : undefined)
         } else if (s.myId) {
           // Mid-match: every kill counts at once, so leaving early still pays out.
           const me = msg.entries.find((e) => e.id === s.myId)
@@ -487,7 +507,18 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     teams: false,
     setTeams: (teams) => set({ teams }),
     domination: false,
-    setDomination: (domination) => set({ domination, ...(domination ? { teams: true } : { strike: null }) }),
+    setDomination: (domination) => set({ domination, ...(domination ? { teams: true } : { strike: null, bots: false }) }),
+    bots: false,
+    setBots: (bots) => set({ bots }),
+    botSetup: loadBotSetup(),
+    setBotSetup: (botSetup) => {
+      set({ botSetup })
+      try {
+        globalThis.localStorage?.setItem(BOT_SETUP_KEY, JSON.stringify(botSetup))
+      } catch {
+        // storage blocked: the choice lasts for this visit
+      }
+    },
     strike: null,
     setStrike: (strike) => set({ strike, ...(strike ? { domination: true, teams: true } : {}) }),
     team: 'red' as Team,
@@ -572,7 +603,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     soloView: null,
     notice: null,
     ejecting: false,
-    setMode: (mode, solo = false) => set({ mode, solo: mode === 'dogfight' && solo, ...(mode !== 'dogfight' ? { domination: false, strike: null } : {}) }),
+    setMode: (mode, solo = false) => set({ mode, solo: mode === 'dogfight' && solo, ...(mode !== 'dogfight' ? { domination: false, strike: null, bots: false } : {}) }),
     startSoloDogfight: (aircraftId) => startSolo(aircraftId),
 
     setPlayerName: (playerName) => {
@@ -585,14 +616,16 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
     },
 
     joinSky: (aircraftId) => {
-      const name = cleanName(get().playerName)
+      const bots = get().bots
+      const name = cleanName(get().playerName) ?? (bots ? 'Pilot' : null)
       if (!name) return fail('BAD_NAME')
-      const wantsRoom = get().roomPrivate
+      const wantsRoom = !bots && get().roomPrivate
       const room = wantsRoom ? cleanRoomCode(get().room) : null
       if (wantsRoom && !room) return fail('BAD_ROOM')
-      const url = serverUrlOverride === undefined ? multiplayerServerUrl() : serverUrlOverride
+      const url = bots ? 'local' : serverUrlOverride === undefined ? multiplayerServerUrl() : serverUrlOverride
       if (!url) return fail('NO_SERVER')
       client?.close()
+      stopBots()
       remotePoses.clear()
       welcomed = false
       set({ ...IDLE, status: 'connecting', error: null, errorMessage: null })
@@ -609,11 +642,12 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
             if (client === c) fail(everOpened ? 'DISCONNECTED' : 'UNREACHABLE')
           },
         },
-        socketFactory,
+        bots ? createBotMatch(name).connectPlayer : socketFactory,
       )
       client = c
+      battleXpStart()
       const signedIn = useCareerStore.getState().user !== null
-      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit, ...(get().roomHost ? { host: true, gloc: get().hostGloc } : {}) } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && !get().domination && arenaMapId(WORLD_ID) ? { map: arenaMapId(WORLD_ID) } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(signedIn ? { getToken } : {}) })
+      c.start({ name, aircraftId, ...(get().mode !== 'free' ? { mode: get().mode } : {}), ...(get().mode === 'race' ? { race: get().raceSetup } : {}), ...(room ? { room } : {}), ...(room && get().mode === 'dogfight' ? { kills: get().killLimit, ...(get().roomHost ? { host: true, gloc: get().hostGloc } : {}) } : {}), ...(get().mode === 'dogfight' && get().teams ? { teams: true, team: get().team } : {}), ...(get().mode === 'dogfight' && !get().domination && arenaMapId(WORLD_ID) ? { map: arenaMapId(WORLD_ID) } : {}), ...(get().mode === 'dogfight' && get().domination ? { domination: true, dominationMap: currentDominationMap().id, ...(get().strike ? { strike: get().strike! } : {}) } : {}), ...(get().mode === 'dogfight' && !get().domination ? { spawn: { airportId: useGameStore.getState().airportId, runwayEnd: useGameStore.getState().runwayEnd } } : {}), ...(bots ? { getToken: () => Promise.resolve(name) } : signedIn ? { getToken } : {}) })
     },
 
     leaveSky: () => {
@@ -624,6 +658,7 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
       else if (mine) creditDogfight(mine.kills, mine.deaths)
       credited = { kills: 0, deaths: 0, hits: 0 }
       stopSolo()
+      stopBots()
       client?.close()
       client = null
       welcomed = false
@@ -914,15 +949,69 @@ export function creditDogfight(kills: number, deaths: number, won = false, strik
   const dh = hits - credited.hits
   if (dk <= 0 && dd <= 0 && dh <= 0 && !won) return
   credited = { kills, deaths, hits }
-  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won, ...(strike ? { strike: { difficulty: strike.difficulty, hits: dh } } : {}), ...(solo ? { solo: { difficulty: useMultiplayerStore.getState().difficulty } } : {}) })
-  if (solo) useMultiplayerStore.setState({ battleXp: useMultiplayerStore.getState().battleXp + outcome.xpGained })
+  const outcome = useCareerStore.getState().dogfight({ aircraft: useGameStore.getState().aircraftId, kills: dk, deaths: dd, won, ...(strike ? { strike: { difficulty: strike.difficulty, hits: dh } } : {}), ...(solo || botMatch ? { solo: { difficulty: useMultiplayerStore.getState().difficulty } } : {}) })
+  if (solo || botMatch) useMultiplayerStore.setState({ battleXp: useMultiplayerStore.getState().battleXp + outcome.xpGained })
+}
+
+// ---- Domination and Search & Destroy against bots ------------------------------------------------------------------------------------
+
+let botMatch: BotMatch | null = null
+let botTimer: ReturnType<typeof setInterval> | null = null
+let commsId = 0
+let commsAt = -Infinity
+const COMMS_SHOW_MS = 6000
+
+function battleXpStart(): void {
+  useMultiplayerStore.setState({ battleXp: 0 })
+}
+
+/** A wingman's radio line on screen for a few seconds; no more than one every second and a half. */
+function radio(from: string, text: string): void {
+  if (now() - commsAt < 1500) return
+  commsAt = now()
+  const id = ++commsId
+  useMultiplayerStore.setState((s) => ({ comms: [...s.comms, { id, from, text }].slice(-3) }))
+  setTimeout(() => useMultiplayerStore.setState((s) => ({ comms: s.comms.filter((c) => c.id !== id) })), COMMS_SHOW_MS)
+}
+
+function stopBots(): void {
+  if (botTimer) clearInterval(botTimer)
+  botTimer = null
+  botMatch = null
+  commsAt = -Infinity
+}
+
+function createBotMatch(playerName: string): BotMatch {
+  const st = useMultiplayerStore.getState()
+  const match = new BotMatch({
+    map: currentDominationMap().id,
+    strike: st.strike,
+    difficulty: st.difficulty,
+    team: st.team,
+    playerName,
+    bandits: st.botSetup.battle === 'squad' ? st.squadSize : 1,
+    wingmen: st.botSetup.wingmen,
+    fighters: SOLO_FIGHTERS,
+    terrain: getTerrainSampler(),
+    rng: Math.random,
+    gloc: () => glocRule().on,
+    comms: radio,
+  })
+  botMatch = match
+  botTimer = setInterval(() => {
+    // Paused (or on any screen but the flight): the whole fight stops, the bots included.
+    const gs = useGameStore.getState()
+    if (!gs.paused && gs.screen === 'flight' && useMultiplayerStore.getState().status === 'inSky') match.step()
+  }, 1000 / SERVER_TICK_HZ)
+  return match
 }
 
 /** Leave the battle for the single-player dogfight menu (what is owed to the career is paid first). */
 export function exitToDogfightMenu(): void {
   const mp = useMultiplayerStore.getState()
   mp.leaveSky()
-  useMultiplayerStore.getState().setMode('dogfight', true)
+  // A Domination or Search and Destroy match against bots goes back to its own lobby.
+  useMultiplayerStore.getState().setMode('dogfight', !mp.bots)
   useGameStore.getState().goToMultiplayer()
 }
 

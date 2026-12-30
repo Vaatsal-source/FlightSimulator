@@ -11,7 +11,10 @@ export const VERDICT_DELAY_MS = 2200
  * game goes back to the dogfight menu by itself. Shown for a duel won or lost and for a Multi-Fight that ended with the pilot shot down.
  */
 export function BattleVerdict() {
+  const bots = useMultiplayerStore((s) => s.bots)
   const solo = useMultiplayerStore((s) => s.solo)
+  const winnerTeam = useMultiplayerStore((s) => s.combat?.winnerTeam ?? null)
+  const team = useMultiplayerStore((s) => s.team)
   const winner = useMultiplayerStore((s) => s.combat?.winner ?? null)
   const target = useMultiplayerStore((s) => s.combat?.target ?? 1)
   const myId = useMultiplayerStore((s) => s.myId)
@@ -22,7 +25,7 @@ export function BattleVerdict() {
   const paused = useGameStore((s) => s.paused)
   const [shown, setShown] = useState(false)
   const [left, setLeft] = useState(VERDICT_EXIT_S)
-  const over = solo && winner !== null
+  const over = (solo || bots) && winner !== null
 
   // The panel comes up a moment after the end, so the last explosion is seen first; the countdown starts when it does.
   useEffect(() => {
@@ -46,7 +49,7 @@ export function BattleVerdict() {
   }, [shown, left])
 
   if (!over || !shown) return null
-  const won = winner === myId
+  const won = bots ? winnerTeam === team : winner === myId
   const multi = target === 0
   const title = multi ? 'Battle over' : won ? 'Victory' : 'Defeat'
   const line = multi

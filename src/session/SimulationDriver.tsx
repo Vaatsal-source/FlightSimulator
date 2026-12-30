@@ -1,3 +1,4 @@
+import { inCareerRace } from '../audio/crewVoice'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useState } from 'react'
 import { CalloutDetector, speak, stopSpeech } from '../audio/callouts'
@@ -86,7 +87,7 @@ export function SimulationDriver({ session, audio }: { session: FlightSession; a
       },
       delta,
     )
-    if (settings.voiceCallouts) for (const text of calls) speak(text, settings.masterVolume)
+    if (settings.voiceCallouts && !inCareerRace()) for (const text of calls) speak(text, settings.masterVolume)
   }, -1)
   return null
 }

@@ -3,7 +3,7 @@ import { getAircraft, runwayNeeded } from '../config/aircraftCatalog'
 import { AIRPORTS, AIRPORT_CLASS_LABEL, getAirport } from '../config/airports'
 import { longestRunway, runwayEnds } from '../game/airportGeometry'
 import { GAME_MODES, modeOffered } from '../game/modes'
-import { say } from '../audio/crewVoice'
+
 import { useGameStore, type Screen } from '../state/gameStore'
 import { formatRunwayLength, formatTime } from './format'
 import { Hangar } from './Hangar'
@@ -77,7 +77,6 @@ export function CommercialAirport() {
     const ends = runwayEnds(getAirport(id))
     const end = ends[Math.floor(Math.random() * ends.length)]
     selectAirport(id, end.designator)
-    say('atc', runwayCall(id, end.designator))
   }
 
   return (
