@@ -458,8 +458,6 @@ export const useMultiplayerStore = create<MultiplayerState>()((set, get) => {
             score: 0,
           },
         })
-        // The lock tone (faster once they have the lock). A missile on your tail has its own steady beeping (see LockWarning).
-        if (!msg.inbound && msg.tracked < 1 && msg.tracked > LOCK_WARN && armsTicks % 10 === 0) emitCombat({ kind: 'lockTone' })
         return
       }
       case 'weapons':
@@ -1070,12 +1068,6 @@ function startSolo(aircraftId: AircraftId): void {
     remotePoses.ingest({ t: 'snapshot', time: t, players: game.bandits().map((b, i) => ({ id: banditId(i), ...b.pose })) }, t)
     if (events.length) soloEvents(events)
     else if (soloTick % 5 === 0) publishSolo()
-    // The missile warning beeps about twice a second while one is chasing you; short of that, the lock tone
-    // warbles once a second while the enemy's radar is locking on (and twice a second once it has the lock).
-    if (soloTick % 10 === 0) {
-      const v = game.view()
-      if (!v.inbound && v.tracked < 1 && v.tracked > LOCK_WARN && soloTick % 20 === 0) emitCombat({ kind: 'lockTone' })
-    }
     soloTick++
   }, SOLO_STEP_MS)
   enterMultiplayerFlight()

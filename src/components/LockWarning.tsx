@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { playCombatSound } from '../audio/combatSounds'
-import { preloadWeaponSounds, startInboundAlarm, startLockAlarm, startLockedTone, startLockingTone } from '../audio/weaponSounds'
+import { preloadWeaponSounds, startEnemyLockingTone, startInboundAlarm, startLockAlarm, startLockedTone, startLockingTone } from '../audio/weaponSounds'
 import { onCombat } from '../state/combatFx'
 import { useGameStore } from '../state/gameStore'
 import { fireMissile, LOCK_WARN, useMultiplayerStore } from '../state/multiplayerStore'
@@ -74,10 +74,12 @@ export function LockWarning() {
   const locked = !!view && view.tracked >= 1 && !view.inbound && live
   const lockedOn = !!view && view.lock >= 1 && live
   const locking = !!view && view.lock > 0 && view.lock < 1 && live
+  const beingLocked = !!view && view.tracked > LOCK_WARN && view.tracked < 1 && !view.inbound && live
   const fighting = !!view
+  // Asked again on every update until they are all on their way: nothing can be fetched before the first key or click lets audio start.
   useEffect(() => {
     if (fighting) preloadWeaponSounds()
-  }, [fighting])
+  })
   // A missile on your trail: the warning, from the launch until it hits or misses.
   useEffect(() => {
     if (!inbound) return
@@ -97,6 +99,11 @@ export function LockWarning() {
     if (!lockedOn) return
     return startLockedTone(volume) ?? undefined
   }, [lockedOn, volume])
+  // The enemy is locking on to you.
+  useEffect(() => {
+    if (!beingLocked) return
+    return startEnemyLockingTone(volume) ?? undefined
+  }, [beingLocked, volume])
   // The enemy has a lock on you.
   useEffect(() => {
     if (!locked) return

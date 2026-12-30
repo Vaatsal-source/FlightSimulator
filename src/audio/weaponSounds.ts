@@ -21,6 +21,9 @@ export type SampleName = keyof typeof FILES
 export const LOCK_LOOP = { from: 0, to: 3 }
 export const LOCKING_LOOP = { from: 0, to: 2 }
 export const LOCKED_LOOP = { from: 4, to: 7 }
+export const ENEMY_LOCKING_LOOP = { from: 9, to: 13 }
+/** The lock tones sit under the rest, so that a hit and its blast are heard over them. */
+const TONE_LEVEL = 0.55
 /** The warning plays through once, then this stretch (the beep) repeats. */
 export const INBOUND_LOOP = { from: 2, to: 3 }
 /** Steady fire in the minigun recording, and steady hits in the impacts one. */
@@ -89,12 +92,37 @@ export function playExplosion(volume: number): boolean {
   if (!r) return false
   if (r.ctx.currentTime - lastExplosion < 2.5) return true
   lastExplosion = r.ctx.currentTime
-  const s = source(r.ctx, r.buffer, volume)
-  s.level.gain.setValueAtTime(Math.min(1, volume), r.ctx.currentTime + EXPLOSION_S - 0.4)
-  s.level.gain.linearRampToValueAtTime(0, r.ctx.currentTime + EXPLOSION_S)
-  s.src.start()
-  s.src.stop(r.ctx.currentTime + EXPLOSION_S)
+  const src = r.ctx.createBufferSource()
+  src.buffer = r.buffer
+  blastChain(r.ctx, src, r.ctx.destination, Math.min(1, volume), r.ctx.currentTime)
+  src.start()
+  src.stop(r.ctx.currentTime + EXPLOSION_S)
   return true
+}
+
+/**
+ * The explosion recording is nearly all deep bass, which small speakers cannot play. So besides the recording itself, a driven copy of it
+ * is mixed in: the overdrive makes overtones of that bass higher up, where it is heard. A limiter keeps the sum from clipping.
+ */
+export function blastChain(ctx: BaseAudioContext, src: AudioNode, out: AudioNode, volume: number, at: number): void {
+  const level = ctx.createGain()
+  level.gain.setValueAtTime(volume, at)
+  level.gain.setValueAtTime(volume, at + EXPLOSION_S - 0.4)
+  level.gain.linearRampToValueAtTime(0, at + EXPLOSION_S)
+  const limiter = ctx.createDynamicsCompressor()
+  limiter.threshold.value = -6
+  limiter.ratio.value = 12
+  limiter.attack.value = 0.003
+  const drive = ctx.createWaveShaper()
+  drive.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 9))
+  const audible = ctx.createBiquadFilter()
+  audible.type = 'highpass'
+  audible.frequency.value = 180
+  const boost = ctx.createGain()
+  boost.gain.value = 0.9
+  src.connect(limiter)
+  src.connect(drive).connect(audible).connect(boost).connect(limiter)
+  limiter.connect(level).connect(out)
 }
 
 interface Held {
@@ -132,7 +160,7 @@ export const playImpacts = (volume: number): boolean => hold('impacts', IMPACT_L
 function repeat(name: SampleName, part: { from: number; to: number }, volume: number): (() => void) | null {
   const r = ready(name, volume)
   if (!r) return null
-  const s = source(r.ctx, r.buffer, volume)
+  const s = source(r.ctx, r.buffer, volume * TONE_LEVEL)
   s.src.loop = true
   s.src.loopStart = part.from
   s.src.loopEnd = part.to
@@ -145,6 +173,8 @@ export const startLockAlarm = (volume: number) => repeat('lock', LOCK_LOOP, volu
 /** Your own seeker is closing on an enemy: 0:00 to 0:02. Once it has the lock: 0:04 to 0:07, until the lock is let go. */
 export const startLockingTone = (volume: number) => repeat('locking', LOCKING_LOOP, volume)
 export const startLockedTone = (volume: number) => repeat('locking', LOCKED_LOOP, volume)
+/** The enemy's seeker is closing on you (not yet locked): 0:09 to 0:13 of the same recording. */
+export const startEnemyLockingTone = (volume: number) => repeat('locking', ENEMY_LOCKING_LOOP, volume)
 
 /** A missile is on its way: the whole warning, then its beeping stretch repeats, until the returned function is called. */
 export function startInboundAlarm(volume: number): (() => void) | null {

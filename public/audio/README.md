@@ -30,7 +30,7 @@ From freesound.org; the parts used are set in `src/audio/weaponSounds.ts`. The t
 | File | Used for | Author | Licence |
 | --- | --- | --- | --- |
 | `151858__nhmwretched__missile-firing-fl.mp3` | a missile launch | NHMWretched | CC0 |
-| `873919__jonathanarcher__missile-lock.wav` | your aircraft locking on (0:00-0:02, repeated), then locked (0:04-0:07, repeated) | JonathanArcher | CC0 |
+| `873919__jonathanarcher__missile-lock.wav` | your aircraft locking on (0:00-0:02, repeated), then locked (0:04-0:07, repeated); an enemy locking on to you (0:09-0:13, repeated) | JonathanArcher | CC0 |
 | `189327__alxy__missile-lock-on-sound.mp3` | the enemy has a lock on you (0:00-0:03, repeated) | Alxy | CC0 |
 | `882940__qvantor__missile-lock-warning.wav` | a missile inbound (then 0:02-0:03 repeated) | Qvantor | CC0 |
 | `474125__soundfxstudio__m134-minigun-firing.wav` | your guns | SoundFX.studio | CC BY-NC 4.0 |
