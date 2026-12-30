@@ -39,6 +39,8 @@ import { onCarrierDeck } from '../config/carrier'
 import { getAirport } from '../config/airports'
 import { pickAiBase } from '../game/dogfightBase'
 import { useGameStore } from './gameStore'
+import { glocRule } from './glocRule'
+import { fxBus } from './fxBus'
 import { useTerrainLoad } from './terrainLoad'
 import { currentDominationMap } from '../game/domination'
 import { strikeTargets, type StrikeDifficulty, type StrikeSetup, type StrikeView } from '../game/searchDestroy'
@@ -681,7 +683,7 @@ export function setFiring(on: boolean): void {
   if (!client) return
   // Online: the server decides what each burst hits; the tracers are drawn here, the same as against the computer.
   const burst = () => {
-    if (!client) return
+    if (!client || fxBus.passedOut) return
     client.sendFire()
     emitCombat({ kind: 'gunFire' })
   }
@@ -810,7 +812,7 @@ function soloEvents(events: SoloEvent[]): void {
 }
 
 function soloFire(): void {
-  if (solo) soloEvents(solo.fireGuns())
+  if (solo && !fxBus.passedOut) soloEvents(solo.fireGuns())
 }
 
 const onlineDogfight = () => useMultiplayerStore.getState().mode === 'dogfight' && useMultiplayerStore.getState().status === 'inSky'
@@ -820,7 +822,7 @@ export function fireMissile(): void {
   const game = useGameStore.getState()
   const match = useMultiplayerStore.getState()
   if (game.paused || game.overlay !== 'none' || game.screen === 'results' || !useTerrainLoad.getState().ready) return
-  if (match.pendingCrash || match.crashReason || match.combat?.winner) return
+  if (match.pendingCrash || match.crashReason || match.combat?.winner || fxBus.passedOut) return
   if (solo) soloEvents(solo.fireMissile())
   else if (onlineDogfight() && client) {
     const v = useMultiplayerStore.getState().soloView
@@ -834,6 +836,7 @@ export function fireMissile(): void {
 
 /** Flares (key O): a magazine of 15, then a reload. */
 export function dropFlares(): void {
+  if (fxBus.passedOut) return
   if (solo) soloEvents(solo.dropFlares())
   else if (onlineDogfight() && client) {
     if (!useMultiplayerStore.getState().soloView) return say('This game server has no flares yet: it needs updating')
@@ -938,7 +941,7 @@ function startSolo(aircraftId: AircraftId): void {
   const mine = getAirport(here.airportId)
   const base = pickAiBase({ playerAirportId: here.airportId, from: mine.center, rng: Math.random })
   const st = useMultiplayerStore.getState()
-  const common = { groundAt: (x: number, z: number) => terrain.heightAt(x, z), terrain, rng: Math.random, difficulty: st.difficulty, autoRestart: false, onDeck: (x: number, z: number) => onCarrierDeck(x, z, 20), base: base ?? undefined }
+  const common = { groundAt: (x: number, z: number) => terrain.heightAt(x, z), terrain, rng: Math.random, difficulty: st.difficulty, gloc: () => glocRule().on, autoRestart: false, onDeck: (x: number, z: number) => onCarrierDeck(x, z, 20), base: base ?? undefined }
   const squad = st.soloMode === 'squad'
   // A squadron: the pilot's chosen number of bandits, each in a different fighter where there are enough of them.
   const squadAircraft = squad ? [...others].sort(() => Math.random() - 0.5) : [aiAircraft]

@@ -33,6 +33,8 @@ export const fxBus = {
   rain: 0,
   /** What a fighter pilot's g-load does to eyes and ears (game/gloc.ts), all 0..1. */
   g: { grey: 0, tunnel: 0, black: 0, red: 0, blur: 0, muffle: 0 },
+  /** G-LOC has the pilot out cold: no weapon can be used. */
+  passedOut: false,
   /** A hit on you in a dogfight: effects and the camera react when `id` changes (strength 0..1). */
   hitShake: { id: 0, strength: 0 },
   crash: { id: 0, kind: 'impact', breakup: false, hits: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, speed: 0, size: 10 } as CrashEvent,

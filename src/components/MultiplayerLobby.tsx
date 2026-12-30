@@ -76,6 +76,8 @@ export function MultiplayerLobby() {
   // Hosting (a code made for you) or joining (a code you type); a saved code starts as hosting.
   const roomHost = useMultiplayerStore((s) => s.roomHost)
   const setRoomHost = useMultiplayerStore((s) => s.setRoomHost)
+  const gloc = useGameStore((s) => s.settings.gloc)
+  const updateSettings = useGameStore((s) => s.updateSettings)
   const hostGloc = useMultiplayerStore((s) => s.hostGloc)
   const setHostGloc = useMultiplayerStore((s) => s.setHostGloc)
   const setRoom = useMultiplayerStore((s) => s.setRoom)
@@ -303,6 +305,16 @@ export function MultiplayerLobby() {
                 </label>
               )}
               <span className="note">{difficulty === 'easy' ? 'A slow, poor shot with one missile and no flares. You take less damage.' : difficulty === 'normal' ? 'A fair opponent: some missiles, a few flares.' : 'A quick, accurate pilot with all its weapons. G-LOC is always on.'}</span>
+            </div>
+          )}
+          {solo && (
+            <div className="field" role="group" aria-label="G-LOC">
+              <span className="field-label">G-LOC</span>
+              <label className="mp-repair">
+                <input type="checkbox" checked={difficulty === 'hard' || gloc} disabled={busy || difficulty === 'hard'} onChange={(e) => updateSettings({ gloc: e.target.checked })} />
+                G-LOC on
+              </label>
+              <span className="note">{difficulty === 'hard' ? 'Always on in Hard, for you and the AI.' : 'Hard turns can grey you out and black you out, and the AI too.'}</span>
             </div>
           )}
           {!solo && (

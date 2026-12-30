@@ -706,3 +706,54 @@ describe('a squadron battle', () => {
     }
   })
 })
+
+describe('G-LOC on the AI', () => {
+  /** A hard AI with its target always just off its wing, so it has to keep turning. Returns the most strain its pilot reached. */
+  const chase = (gloc: boolean, gEase = SKILLS.hard.gEase) => {
+    const kept = SKILLS.hard.gEase
+    SKILLS.hard.gEase = gEase
+    const g = new SoloDogfight({ ...flat, rng: () => 0.5, difficulty: 'hard', gloc: () => gloc, autoRestart: false })
+    g.setPlayer(player())
+    let strain = 0
+    for (let t = 0; t < 60; t += 0.05) {
+      const { p, q } = g.aiPose()
+      const right = { x: 1 - 2 * (q!.y * q!.y + q!.z * q!.z), z: 2 * (q!.x * q!.z - q!.w * q!.y) }
+      g.setPlayer(player({ position: { x: p.x + right.x * 500, y: Math.max(2500, p.y), z: p.z + right.z * 500 }, velocity: { x: 0, y: 0, z: -280 } }))
+      g.step(0.05)
+      strain = Math.max(strain, g.aiG.strain)
+    }
+    SKILLS.hard.gEase = kept
+    return strain
+  }
+
+  it('leaves the AI untouched when off', () => {
+    expect(chase(false)).toBe(0)
+  })
+
+  it('strains the AI under g, and less when it eases off in time', () => {
+    const never = chase(true, 2)
+    const eases = chase(true, 0.3)
+    expect(never).toBeGreaterThan(0.5)
+    expect(eases).toBeLessThan(never)
+  }, 60000)
+
+  it('cannot shoot while passed out', () => {
+    const shots = (out: boolean) => {
+      const g = new SoloDogfight({ ...flat, rng: () => 0, gloc: () => true, autoRestart: false })
+      g.setPlayer(player())
+      g.step(0.05)
+      if (out) Object.assign(g.aiG, { phase: 'out', time: 0, duration: 30 })
+      const events: SoloEvent[] = []
+      for (let i = 0; i < 100; i++) {
+        // Always dead ahead of it, in gun range.
+        const { p, q } = g.aiPose()
+        const nose = forwardOf(q!)
+        g.setPlayer(player({ position: { x: p.x + nose.x * 400, y: p.y + nose.y * 400, z: p.z + nose.z * 400 } }))
+        events.push(...g.step(0.05))
+      }
+      return events.filter((e) => e.type === 'hit').length
+    }
+    expect(shots(true)).toBe(0)
+    expect(shots(false)).toBeGreaterThan(0)
+  })
+})

@@ -1150,10 +1150,12 @@ export class FlightSession {
   private applyGLoad(controls: ControlInputs, dt: number): void {
     const state = this.physics.state
     if (!glocRule().on || !isFighter(this.aircraftId) || state.crashed) {
+      fxBus.passedOut = false
       if (this.g.strain > 0 || this.g.red > 0 || this.g.phase !== 'awake') this.clearGLoad()
       return
     }
     stepG(this.g, state.gForce, dt)
+    fxBus.passedOut = this.g.phase === 'out'
     gEffects(this.g, fxBus.g)
     const k = controlAuthority(this.g)
     if (k >= 1) {

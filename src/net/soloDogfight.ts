@@ -11,6 +11,7 @@ import type { AircraftId } from '../config/aircraftCatalog'
 import { AircraftPhysics } from '../simulation/AircraftPhysics'
 import type { Quat, TerrainSampler, Vec3 } from '../simulation/types'
 import { AiPilot, type PilotSkill } from './aiPilot'
+import { controlAuthority, newGState, stepG, type GState } from '../game/gloc'
 
 const DEG = Math.PI / 180
 
@@ -98,13 +99,18 @@ export interface Skill {
   reaction: number
   /** How much of each hit the player's aircraft takes. */
   damageScale: number
+  /** With G-LOC on: the strain (0..1) at which it lets up on the stick before it passes out. 1 is never, until it is too late. */
+  gEase: number
 }
 
 export const SKILLS: Record<Difficulty, Skill> = {
-  easy: { pilot: { maxPull: 0.4, rollGain: 0.5, lag: 0.55, aimError: 0.08 }, speedScale: 0.85, fireInterval: 1.0, coneDeg: 2.5, hitScale: 0.3, missiles: 1, missileWait: 45, lockTime: 3.5, flares: 0, reaction: 2.5, damageScale: 0.55 },
-  normal: { pilot: { maxPull: 0.7, rollGain: 0.8, lag: 0.28, aimError: 0.03 }, speedScale: 0.95, fireInterval: 0.65, coneDeg: 3.2, hitScale: 0.6, missiles: 2, missileWait: 25, lockTime: 2.4, flares: 3, reaction: 1.2, damageScale: 0.8 },
-  hard: { pilot: { maxPull: 1, rollGain: 1, lag: 0.08, aimError: 0.01 }, speedScale: 1, fireInterval: 0.45, coneDeg: 4, hitScale: 1, missiles: 3, missileWait: 15, lockTime: 1.6, flares: 6, reaction: 0.7, damageScale: 1 },
+  easy: { pilot: { maxPull: 0.4, rollGain: 0.5, lag: 0.55, aimError: 0.08 }, speedScale: 0.85, fireInterval: 1.0, coneDeg: 2.5, hitScale: 0.3, missiles: 1, missileWait: 45, lockTime: 3.5, flares: 0, reaction: 2.5, damageScale: 0.55, gEase: 1 },
+  normal: { pilot: { maxPull: 0.7, rollGain: 0.8, lag: 0.28, aimError: 0.03 }, speedScale: 0.95, fireInterval: 0.65, coneDeg: 3.2, hitScale: 0.6, missiles: 2, missileWait: 25, lockTime: 2.4, flares: 3, reaction: 1.2, damageScale: 0.8, gEase: 0.85 },
+  hard: { pilot: { maxPull: 1, rollGain: 1, lag: 0.08, aimError: 0.01 }, speedScale: 1, fireInterval: 0.45, coneDeg: 4, hitScale: 1, missiles: 3, missileWait: 15, lockTime: 1.6, flares: 6, reaction: 0.7, damageScale: 1, gEase: 0.7 },
 }
+
+/** The stick an AI that is easing off under g will still pull. */
+const EASED_PULL = 0.2
 
 export type Weapon = 'gun' | 'missile'
 
@@ -235,6 +241,8 @@ export interface SoloOptions {
   repairOnKill?: boolean
   /** 'duel' (the default): the battle ends at the first kill. 'multi': Multi-Fight, new bandits keep coming until the player is shot down. */
   mode?: SoloMode
+  /** Whether G-LOC is on: the AI then greys out and passes out under g by the same rules as the player. Asked each step. */
+  gloc?(): boolean
   /** One of several bandits at once (squadron): which, so they do not all start on top of each other. */
   slot?: number
   /** After a battle is over, start a new one by itself after a pause (the default). The game turns it off: the pilot is shown the verdict and leaves. */
@@ -345,6 +353,9 @@ export class SoloDogfight implements SoloGame {
   private readonly pilot: AiPilot
   /** The AI's aircraft in the air: the same flight model as the player's. */
   private phys: AircraftPhysics | null = null
+  /** What g has done to the AI's pilot, and the throttle as it was left when they passed out. */
+  private g: GState = newGState()
+  private gThrottle = 1
   /** Where the AI is in its flight: waiting on the runway, taking off, climbing out, or free in the air. */
   private phase: 'parked' | 'rolling' | 'climbing' | 'air' = 'air'
   /** Seconds the AI has waited on its own base before it starts its take-off roll. */
@@ -529,6 +540,8 @@ export class SoloDogfight implements SoloGame {
 
   /** Put the AI's aircraft into the flight model, where it is and the way it is going. */
   private startPhysics(): void {
+    // A new aircraft, a fresh pilot.
+    this.g = newGState()
     this.phys = new AircraftPhysics({
       terrain: this.terrain,
       aircraft: this.opts.aircraft,
@@ -543,6 +556,11 @@ export class SoloDogfight implements SoloGame {
         gearUp: true,
       },
     })
+  }
+
+  /** How the AI's pilot is under g. */
+  get aiG(): Readonly<GState> {
+    return this.g
   }
 
   /** The AI is on the runway or taking off (not yet in the fight). */
@@ -626,10 +644,17 @@ export class SoloDogfight implements SoloGame {
     const look = (k: number) => this.opts.groundAt(this.pos.x + this.dir.x * this.speed * k, this.pos.z + this.dir.z * this.speed * k)
     const ground = Math.max(this.opts.groundAt(this.pos.x, this.pos.z), look(3), look(6))
     const cmd = this.pilot.command(ph.state, want, wantSpeed, ground, dt)
-    ph.setControls({ pitch: cmd.pitch, roll: cmd.roll, yaw: cmd.yaw, throttle: cmd.throttle })
+    const gloc = this.opts.gloc?.() ?? false
+    if (!gloc) this.g = newGState()
+    // Passed out, the stick is slack and the throttle stays where it was; coming round, little gets through.
+    const k = controlAuthority(this.g)
+    if (k >= 1) this.gThrottle = cmd.throttle
+    const pitch = gloc && this.g.strain >= this.skill.gEase ? Math.min(cmd.pitch, EASED_PULL) : cmd.pitch
+    ph.setControls({ pitch: pitch * k, roll: cmd.roll * k, yaw: cmd.yaw * k, throttle: this.gThrottle + (cmd.throttle - this.gThrottle) * k })
     const n = Math.max(1, Math.round(dt / ph.fixedDt))
     for (let i = 0; i < n; i++) ph.step()
     const st = ph.state
+    if (gloc) stepG(this.g, st.gForce, dt, this.opts.rng)
     this.pos = { ...st.position }
     this.dir = forwardOf(st.orientation)
     this.speed = st.airspeed
@@ -648,7 +673,7 @@ export class SoloDogfight implements SoloGame {
     }
 
     // Shoot when the player is on the nose.
-    if (hunting && this.playerGrace <= 0 && this.aiCooldown <= 0) {
+    if (hunting && this.playerGrace <= 0 && this.aiCooldown <= 0 && this.g.phase !== 'out') {
       const to = { x: p.position.x - this.pos.x, y: p.position.y - this.pos.y, z: p.position.z - this.pos.z }
       const dist = len(to)
       if (dist >= GUN_MIN_RANGE_M && dist <= AI_RANGE_M && Math.acos(Math.max(-1, Math.min(1, dot(norm(to), this.dir)))) < this.skill.coneDeg * DEG) {
@@ -882,7 +907,7 @@ export class SoloDogfight implements SoloGame {
     const toPlayer = { x: -toAi.x, y: -toAi.y, z: -toAi.z }
     const aiOnNose = hunting && len(toPlayer) >= 1200 && len(toPlayer) <= LOCK_MAX_RANGE_M && Math.acos(Math.max(-1, Math.min(1, dot(norm(toPlayer), this.dir)))) < LOCK_CONE_DEG * DEG
     this.aiLock = aiOnNose && this.playerGrace <= 0 ? Math.min(1, this.aiLock + dt / this.skill.lockTime) : Math.max(0, this.aiLock - dt * 2)
-    if (this.aiLock >= 1 && this.aiMissiles > 0 && this.aiMissileWait <= 0) {
+    if (this.aiLock >= 1 && this.aiMissiles > 0 && this.aiMissileWait <= 0 && this.g.phase !== 'out') {
       this.aiMissiles--
       this.aiMissileWait = this.skill.missileWait
       this.aiLock = 0
@@ -893,7 +918,7 @@ export class SoloDogfight implements SoloGame {
     // The AI sees a missile coming at it, thinks about it for a moment, then drops flares (from a small magazine, with a pause).
     const comingAtAi = this.missiles.some((m) => m.target === 'ai' && len({ x: m.pos.x - this.pos.x, y: m.pos.y - this.pos.y, z: m.pos.z - this.pos.z }) < FLARE_DECOY_RANGE_M)
     this.aiReact = comingAtAi ? this.aiReact + dt : 0
-    if (aiUp && this.aiReact >= this.skill.reaction && this.aiFlares > 0 && this.aiFlareWait <= 0) {
+    if (aiUp && this.g.phase !== 'out' && this.aiReact >= this.skill.reaction && this.aiFlares > 0 && this.aiFlareWait <= 0) {
       this.aiFlares--
       this.aiFlareWait = AI_FLARE_COOLDOWN_S
       this.releaseFlares('ai', this.pos, { x: this.dir.x * this.speed, y: this.dir.y * this.speed, z: this.dir.z * this.speed }, AI_FLARES_PER_BURST, FLARE_DECOY_CHANCE)
